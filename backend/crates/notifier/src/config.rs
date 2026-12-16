@@ -1,0 +1,73 @@
+use std::path::PathBuf;
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub database_url: String,
+    /// my.telegram.org → API development tools
+    pub api_id: i32,
+    pub api_hash: String,
+    /// TDLib sessiyasi saqlanadigan papka (login bir marta qilinadi)
+    pub tdlib_dir: PathBuf,
+    /// Ovozli fayllar vaqtincha saqlanadigan papka
+    pub voice_dir: PathBuf,
+    pub tts: TtsConfig,
+    /// Xabarlar orasidagi pauza (spam-filtrga tushmaslik uchun)
+    pub send_interval_secs: u64,
+    pub max_attempts: i32,
+    pub poll_interval_secs: u64,
+}
+
+#[derive(Clone, Debug)]
+pub enum TtsConfig {
+    /// Azure Speech: o'zbek neural ovozlari (uz-UZ-MadinaNeural / uz-UZ-SardorNeural)
+    Azure {
+        key: String,
+        region: String,
+        voice: String,
+    },
+    /// Istalgan lokal TTS dasturi: matnni stdin'dan oladi, `{out}` ga WAV yozadi.
+    /// Masalan: `python3 scripts/mms_tts.py {out}` (facebook/mms-tts-uzb-script_latin)
+    Command { cmd: String },
+    /// Ovozli xabar yuborilmaydi, faqat matn
+    None,
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let req = |k: &str| get(k).ok_or_else(|| anyhow::anyhow!("{k} .env da berilmagan"));
+        let tts = match get("TTS_PROVIDER").as_deref().unwrap_or("none") {
+            "azure" => TtsConfig::Azure {
+                key: req("AZURE_SPEECH_KEY")?,
+                region: req("AZURE_SPEECH_REGION")?,
+                voice: get("AZURE_VOICE").unwrap_or_else(|| "uz-UZ-MadinaNeural".into()),
+            },
+            "command" => TtsConfig::Command {
+                cmd: req("TTS_COMMAND")?,
+            },
+            "none" => TtsConfig::None,
+            other => anyhow::bail!("TTS_PROVIDER noma'lum: {other} (azure | command | none)"),
+        };
+        Ok(Self {
+            database_url: req("DATABASE_URL")?,
+            api_id: req("TG_API_ID")?.parse()?,
+            api_hash: req("TG_API_HASH")?,
+            tdlib_dir: get("TDLIB_DIR")
+                .unwrap_or_else(|| "./data/tdlib".into())
+                .into(),
+            voice_dir: get("VOICE_DIR")
+                .unwrap_or_else(|| "./data/voice".into())
+                .into(),
+            tts,
+            send_interval_secs: get("SEND_INTERVAL_SECS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(3),
+            max_attempts: get("MAX_ATTEMPTS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5),
+            poll_interval_secs: get("POLL_INTERVAL_SECS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5),
+        })
+    }
+}

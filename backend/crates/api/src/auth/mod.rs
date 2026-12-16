@@ -1,0 +1,157 @@
+//! Autentifikatsiya va rollar.
+//!
+//! Hamma foydalanuvchi bitta `persons` jadvalida, faqat `role` farq qiladi.
+//! Handler'da `AuthUser` extractor'ini olib, `user.require(&[..])?` bilan tekshiriladi.
+
+use argon2::{
+    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
+    password_hash::{SaltString, rand_core::OsRng},
+};
+use axum::{extract::FromRequestParts, http::request::Parts};
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{error::AppError, state::AppState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Role {
+    Owner,
+    Admin,
+    Manager,
+    Teacher,
+    Student,
+}
+
+impl Role {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Role::Owner => "owner",
+            Role::Admin => "admin",
+            Role::Manager => "manager",
+            Role::Teacher => "teacher",
+            Role::Student => "student",
+        }
+    }
+
+    /// Kim kimni qo'sha oladi:
+    /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → teacher/student
+    pub fn can_create(&self, target: Role) -> bool {
+        match self {
+            Role::Owner => target != Role::Owner,
+            Role::Admin => matches!(target, Role::Manager | Role::Teacher | Role::Student),
+            Role::Manager => matches!(target, Role::Teacher | Role::Student),
+            _ => false,
+        }
+    }
+
+    /// Boshqaruv xodimlari (kurs/guruh yaratish, yo'qlamani tuzatish va h.k.)
+    pub fn is_staff(&self) -> bool {
+        matches!(self, Role::Owner | Role::Admin | Role::Manager)
+    }
+}
+
+pub const STAFF: &[Role] = &[Role::Owner, Role::Admin, Role::Manager];
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Claims {
+    pub sub: Uuid,
+    pub role: Role,
+    pub exp: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub id: Uuid,
+    pub role: Role,
+}
+
+impl AuthUser {
+    pub fn require(&self, allowed: &[Role]) -> Result<(), AppError> {
+        if allowed.contains(&self.role) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for AuthUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let token = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .ok_or(AppError::Unauthorized)?;
+        let data = decode::<Claims>(
+            token,
+            &DecodingKey::from_secret(state.cfg.jwt_secret.as_bytes()),
+            &Validation::default(),
+        )
+        .map_err(|_| AppError::Unauthorized)?;
+        Ok(AuthUser {
+            id: data.claims.sub,
+            role: data.claims.role,
+        })
+    }
+}
+
+pub fn issue_token(state: &AppState, id: Uuid, role: Role) -> Result<String, AppError> {
+    let exp = (chrono::Utc::now() + chrono::Duration::hours(state.cfg.jwt_ttl_hours)).timestamp();
+    encode(
+        &Header::default(),
+        &Claims { sub: id, role, exp },
+        &EncodingKey::from_secret(state.cfg.jwt_secret.as_bytes()),
+    )
+    .map_err(|e| AppError::Other(e.into()))
+}
+
+pub fn hash_password(password: &str) -> Result<String, AppError> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| AppError::Other(anyhow::anyhow!("hash: {e}")))
+}
+
+pub fn verify_password(password: &str, hash: &str) -> bool {
+    PasswordHash::new(hash)
+        .map(|h| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &h)
+                .is_ok()
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_hierarchy() {
+        assert!(Role::Owner.can_create(Role::Admin));
+        assert!(!Role::Owner.can_create(Role::Owner));
+        assert!(Role::Admin.can_create(Role::Manager));
+        assert!(!Role::Admin.can_create(Role::Admin));
+        assert!(Role::Manager.can_create(Role::Student));
+        assert!(Role::Manager.can_create(Role::Teacher));
+        assert!(!Role::Manager.can_create(Role::Manager));
+        assert!(!Role::Teacher.can_create(Role::Student));
+    }
+
+    #[test]
+    fn password_roundtrip() {
+        let h = hash_password("secret123").unwrap();
+        assert!(verify_password("secret123", &h));
+        assert!(!verify_password("wrong", &h));
+    }
+}

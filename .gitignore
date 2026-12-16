@@ -1,0 +1,16 @@
+# Rust
+backend/target/
+# Node
+node_modules/
+admin/dist/
+landing/.next/
+landing/next-env.d.ts
+*.tsbuildinfo
+# Sirlar va sessiyalar
+.env
+.env.local
+backend/data/
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json

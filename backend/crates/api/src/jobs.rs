@@ -1,0 +1,57 @@
+//! Fon vazifalari (har 10 daqiqada):
+//! - vaqti o'tgan, lekin yo'qlama qilinmagan darslarni `completed` qiladi
+//! - barcha darslari o'tgan guruhlarni `finished`, o'quvchilarini `finished` qiladi
+
+use std::time::Duration;
+
+use crate::state::AppState;
+
+pub fn spawn(st: AppState) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(600));
+        loop {
+            tick.tick().await;
+            if let Err(e) = run_once(&st).await {
+                tracing::warn!(error = ?e, "fon vazifasi xatosi");
+            }
+        }
+    });
+}
+
+async fn run_once(st: &AppState) -> anyhow::Result<()> {
+    let today = st.today();
+    let now = st.now_time();
+    let done = sqlx::query(
+        "UPDATE lessons SET status = 'completed'
+         WHERE status = 'scheduled' AND (date < $1 OR (date = $1 AND end_time < $2))",
+    )
+    .bind(today)
+    .bind(now)
+    .execute(&st.db)
+    .await?
+    .rows_affected();
+
+    let finished: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "UPDATE groups g SET status = 'finished'
+         WHERE g.status = 'active'
+           AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.group_id = g.id AND l.status = 'scheduled')
+           AND EXISTS (SELECT 1 FROM lessons l WHERE l.group_id = g.id)
+         RETURNING g.id",
+    )
+    .fetch_all(&st.db)
+    .await?;
+    if !finished.is_empty() {
+        sqlx::query("UPDATE enrollments SET status = 'finished' WHERE group_id = ANY($1) AND status = 'active'")
+            .bind(&finished)
+            .execute(&st.db)
+            .await?;
+    }
+    if done > 0 || !finished.is_empty() {
+        tracing::info!(
+            lessons_completed = done,
+            groups_finished = finished.len(),
+            "fon vazifasi"
+        );
+    }
+    Ok(())
+}

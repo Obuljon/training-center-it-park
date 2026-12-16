@@ -1,0 +1,123 @@
+//! Navbatdagi xabarlarni (`notification_jobs`) olib, Telegram'ga yuboradi.
+//!
+//! Bir nechta notifier nusxasi ishlasa ham xavfsiz: `FOR UPDATE SKIP LOCKED`.
+
+use std::time::Duration;
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::{config::Config, telegram::Telegram, tts::Tts};
+
+#[derive(Debug, sqlx::FromRow)]
+struct Job {
+    id: Uuid,
+    attempts: i32,
+    send_text: bool,
+    send_voice: bool,
+    text: String,
+    parent_id: Uuid,
+    parent_name: String,
+    phone: String,
+    telegram_username: Option<String>,
+    telegram_user_id: Option<i64>,
+}
+
+pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Result<()> {
+    // Avvalgi ishga tushirishda "processing"da qolib ketganlarni qaytaramiz
+    sqlx::query("UPDATE notification_jobs SET status='pending' WHERE status='processing'")
+        .execute(&db)
+        .await?;
+    tts.cleanup_old().await;
+    tracing::info!(
+        tts = tts.enabled(),
+        "worker ishga tushdi, navbat kuzatilmoqda"
+    );
+
+    loop {
+        match claim(&db).await {
+            Ok(Some(job)) => {
+                let id = job.id;
+                let attempts = job.attempts;
+                match process(&tg, &tts, &db, job).await {
+                    Ok(()) => {
+                        sqlx::query("UPDATE notification_jobs SET status='sent', sent_at=now(), last_error=NULL WHERE id=$1")
+                            .bind(id)
+                            .execute(&db)
+                            .await?;
+                        tracing::info!(%id, "yuborildi");
+                    }
+                    Err(e) => {
+                        let msg = format!("{e:#}");
+                        let failed = attempts >= cfg.max_attempts;
+                        // Eksponensial kutish: 1, 2, 4, 8 ... daqiqa
+                        let backoff = 60i64 * 2i64.pow((attempts - 1).clamp(0, 6) as u32);
+                        sqlx::query(
+                            "UPDATE notification_jobs SET status = $2, last_error = $3,
+                                    send_after = now() + make_interval(secs => $4) WHERE id = $1",
+                        )
+                        .bind(id)
+                        .bind(if failed { "failed" } else { "pending" })
+                        .bind(&msg)
+                        .bind(backoff as f64)
+                        .execute(&db)
+                        .await?;
+                        tracing::warn!(%id, attempts, failed, error = %msg, "yuborilmadi");
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(cfg.send_interval_secs)).await;
+            }
+            Ok(None) => tokio::time::sleep(Duration::from_secs(cfg.poll_interval_secs)).await,
+            Err(e) => {
+                tracing::error!(error = ?e, "navbatni o'qishda xato");
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        }
+    }
+}
+
+async fn claim(db: &PgPool) -> sqlx::Result<Option<Job>> {
+    sqlx::query_as(
+        "WITH next AS (
+            SELECT id FROM notification_jobs
+            WHERE status = 'pending' AND send_after <= now()
+            ORDER BY send_after FOR UPDATE SKIP LOCKED LIMIT 1
+         ), upd AS (
+            UPDATE notification_jobs n SET status = 'processing', attempts = n.attempts + 1
+            FROM next WHERE n.id = next.id
+            RETURNING n.id, n.attempts, n.send_text, n.send_voice, n.text, n.parent_contact_id
+         )
+         SELECT upd.id, upd.attempts, upd.send_text, upd.send_voice, upd.text,
+                pc.id AS parent_id, pc.full_name AS parent_name, pc.phone, pc.telegram_username, pc.telegram_user_id
+         FROM upd JOIN parent_contacts pc ON pc.id = upd.parent_contact_id",
+    )
+    .fetch_optional(db)
+    .await
+}
+
+async fn process(tg: &Telegram, tts: &Tts, db: &PgPool, job: Job) -> anyhow::Result<()> {
+    let to = tg
+        .resolve(
+            job.telegram_user_id,
+            job.telegram_username.as_deref(),
+            &job.phone,
+            &job.parent_name,
+        )
+        .await?;
+    if job.telegram_user_id != Some(to.user_id) {
+        sqlx::query("UPDATE parent_contacts SET telegram_user_id = $2 WHERE id = $1")
+            .bind(job.parent_id)
+            .bind(to.user_id)
+            .execute(db)
+            .await?;
+    }
+    if job.send_text {
+        tg.send_text(to.chat_id, &job.text).await?;
+    }
+    if job.send_voice && tts.enabled() {
+        let voice = tts.synthesize(&job.text, &job.id.to_string()).await?;
+        tg.send_voice(to.chat_id, &voice.path, voice.duration_secs)
+            .await?;
+    }
+    Ok(())
+}

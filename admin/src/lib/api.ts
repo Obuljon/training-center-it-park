@@ -1,0 +1,245 @@
+import axios, { AxiosError } from "axios"
+
+import { auth } from "@/lib/auth"
+
+export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL ?? "/api" })
+
+api.interceptors.request.use((config) => {
+  const token = auth.getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+api.interceptors.response.use(
+  (r) => r,
+  (error: AxiosError) => {
+    if (error.response?.status === 401 && !location.pathname.startsWith("/login")) {
+      auth.logout()
+      location.href = "/login"
+    }
+    return Promise.reject(error)
+  }
+)
+
+/** Backend xato xabarini olish: { error, message } */
+export function errorMessage(e: unknown): string {
+  if (e instanceof AxiosError) {
+    const data = e.response?.data as { message?: string } | undefined
+    return data?.message ?? e.message
+  }
+  return e instanceof Error ? e.message : "Noma'lum xato"
+}
+
+// ======== Tiplar (backend DTO'lari bilan bir xil) ========
+
+export type Role = "owner" | "admin" | "manager" | "teacher" | "student"
+
+export interface Person {
+  id: string
+  full_name: string
+  phone: string | null
+  role: Role
+  status: "active" | "inactive"
+  birth_date: string | null
+  photo_url: string | null
+  bio: string | null
+  show_on_landing: boolean
+  created_by: string | null
+  created_at: string
+}
+
+export type Relation = "father" | "mother" | "guardian" | "parent"
+
+export interface ParentInput {
+  full_name: string
+  relation: Relation
+  phone: string
+  telegram_username: string
+  notify_text: boolean
+  notify_voice: boolean
+}
+
+export interface ParentContact extends Omit<ParentInput, "telegram_username"> {
+  id: string
+  student_id: string
+  telegram_username: string | null
+  telegram_user_id: number | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface StudentRow {
+  id: string
+  full_name: string
+  phone: string | null
+  status: string
+  created_at: string
+  parents_count: number
+  telegram_linked: boolean
+  groups: string[]
+}
+
+export interface StudentDetail extends Person {
+  parents: ParentContact[]
+  groups: {
+    group_id: string
+    group_name: string
+    course_name: string
+    enrollment_status: string
+    joined_at: string
+  }[]
+}
+
+export interface CourseModule {
+  position?: number
+  title: string
+  topics: string[]
+}
+
+export interface Course {
+  id: string
+  slug: string
+  name: string
+  short_desc: string
+  description: string
+  level: "beginner" | "intermediate" | "advanced"
+  price: number
+  total_lessons: number
+  image_url: string | null
+  is_published: boolean
+  created_at: string
+}
+
+export interface CourseDetail extends Course {
+  modules: CourseModule[]
+}
+
+export interface Room {
+  id: string
+  name: string
+  capacity: number
+}
+
+export interface Holiday {
+  date: string
+  name: string
+}
+
+export type GroupStatus = "draft" | "active" | "finished" | "cancelled"
+
+export interface Group {
+  id: string
+  name: string
+  course_id: string
+  course_name: string
+  teacher_id: string
+  teacher_name: string
+  room_id: string | null
+  room_name: string | null
+  start_date: string
+  week_days: number[]
+  start_time: string
+  end_time: string
+  total_lessons: number
+  capacity: number
+  status: GroupStatus
+  is_open_for_enrollment: boolean
+  students_count: number
+  lessons_done: number
+  end_date: string | null
+  created_at: string
+}
+
+export interface GroupStudent {
+  student_id: string
+  full_name: string
+  phone: string | null
+  status: string
+  joined_at: string
+  absences: number
+}
+
+export interface Lesson {
+  id: string
+  lesson_no: number
+  date: string
+  start_time: string
+  end_time: string
+  teacher_id: string
+  status: "scheduled" | "completed" | "cancelled"
+  present: number
+  absent: number
+  marked: boolean
+}
+
+export interface TodayLesson {
+  id: string
+  group_id: string
+  group_name: string
+  course_name: string
+  teacher_name: string
+  room_name: string | null
+  lesson_no: number
+  total_lessons: number
+  date: string
+  start_time: string
+  end_time: string
+  status: string
+  students_count: number
+  marked: boolean
+}
+
+export type AttendanceStatus = "present" | "absent" | "late" | "excused"
+
+export interface AttendanceSheet {
+  lesson_id: string
+  group_name: string
+  course_name: string
+  date: string
+  start_time: string
+  editable: boolean
+  rows: { student_id: string; full_name: string; status: AttendanceStatus | null; has_parent_telegram: boolean }[]
+}
+
+export interface Lead {
+  id: string
+  full_name: string
+  phone: string
+  course_id: string | null
+  course_name: string | null
+  group_id: string | null
+  source: string
+  status: "new" | "contacted" | "trial" | "enrolled" | "rejected"
+  note: string | null
+  student_id: string | null
+  created_at: string
+}
+
+export interface NotificationJob {
+  id: string
+  kind: string
+  student_name: string
+  parent_name: string
+  parent_phone: string
+  telegram_username: string | null
+  send_text: boolean
+  send_voice: boolean
+  text: string
+  status: "pending" | "processing" | "sent" | "failed" | "cancelled"
+  attempts: number
+  last_error: string | null
+  send_after: string
+  sent_at: string | null
+  created_at: string
+}
+
+export interface Stats {
+  students: number
+  teachers: number
+  active_groups: number
+  new_leads: number
+  lessons_today: number
+  absent_today: number
+  notifications_week: { sent: number; failed: number }
+  attendance_trend: { date: string; present: number; total: number; rate: number }[]
+}

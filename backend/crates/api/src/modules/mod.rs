@@ -1,0 +1,96 @@
+use axum::{
+    Router,
+    routing::{delete, get, patch, post, put},
+};
+
+use crate::state::AppState;
+
+pub mod audit;
+pub mod auth;
+pub mod courses;
+pub mod groups;
+pub mod leads;
+pub mod lessons;
+pub mod notifications;
+pub mod persons;
+pub mod public;
+pub mod rooms;
+pub mod stats;
+pub mod students;
+
+pub fn router() -> Router<AppState> {
+    let api = Router::new()
+        // auth
+        .route("/auth/login", post(auth::login))
+        .route("/auth/me", get(auth::me))
+        // xodimlar va umumiy odamlar
+        .route("/persons", get(persons::list).post(persons::create))
+        .route(
+            "/persons/{id}",
+            get(persons::get_one)
+                .patch(persons::update)
+                .delete(persons::remove),
+        )
+        // o'quvchilar + ota-ona nazorati
+        .route("/students", get(students::list).post(students::create))
+        .route("/students/{id}", get(students::get_one))
+        .route("/students/{id}/parents", put(students::replace_parents))
+        .route(
+            "/students/{id}/attendance",
+            get(students::attendance_history),
+        )
+        // kurslar
+        .route("/courses", get(courses::list).post(courses::create))
+        .route(
+            "/courses/{id}",
+            get(courses::get_one)
+                .put(courses::update)
+                .delete(courses::remove),
+        )
+        // xonalar va bayramlar
+        .route("/rooms", get(rooms::list).post(rooms::create))
+        .route("/rooms/{id}", delete(rooms::remove))
+        .route(
+            "/holidays",
+            get(rooms::list_holidays).post(rooms::create_holiday),
+        )
+        .route("/holidays/{date}", delete(rooms::remove_holiday))
+        // guruhlar
+        .route("/groups", get(groups::list).post(groups::create))
+        .route("/groups/{id}", get(groups::get_one).patch(groups::update))
+        .route(
+            "/groups/{id}/students",
+            get(groups::students).post(groups::enroll),
+        )
+        .route(
+            "/groups/{id}/students/{student_id}",
+            delete(groups::unenroll),
+        )
+        .route("/groups/{id}/start", post(groups::start))
+        .route("/groups/{id}/lessons", get(groups::lessons))
+        // darslar va yo'qlama
+        .route("/lessons/today", get(lessons::today))
+        .route("/lessons/{id}", patch(lessons::update))
+        .route(
+            "/lessons/{id}/attendance",
+            get(lessons::get_attendance).put(lessons::mark_attendance),
+        )
+        // lidlar
+        .route("/leads", get(leads::list))
+        .route("/leads/{id}", patch(leads::update))
+        .route("/leads/{id}/convert", post(leads::convert))
+        // xabarnomalar
+        .route("/notifications", get(notifications::list))
+        .route("/notifications/{id}/retry", post(notifications::retry))
+        // statistika
+        .route("/stats", get(stats::dashboard))
+        // ommaviy (landing) — auth talab qilinmaydi
+        .route("/public/courses", get(public::courses))
+        .route("/public/courses/{slug}", get(public::course_detail))
+        .route("/public/teachers", get(public::teachers))
+        .route("/public/leads", post(public::create_lead));
+
+    Router::new()
+        .nest("/api", api)
+        .route("/health", get(|| async { "ok" }))
+}

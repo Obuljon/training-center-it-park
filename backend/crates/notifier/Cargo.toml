@@ -1,0 +1,33 @@
+[package]
+name = "notifier"
+version = "0.1.0"
+edition = "2024"
+description = "Ota-onalarga Telegram (TDLib, user-account) orqali matn + ovozli xabar yuboruvchi worker"
+
+[features]
+default = ["download-tdlib"]
+# TDLib'ni GitHub releases'dan avtomatik yuklab oladi (tavsiya)
+download-tdlib = ["tdlib-rs/download-tdlib"]
+# Tizimga o'rnatilgan TDLib (LOCAL_TDLIB_PATH)
+local-tdlib = ["tdlib-rs/local-tdlib"]
+
+[dependencies]
+tdlib-rs = "1.4.0"
+tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+tdlib-rs = { version = "1.4.0" }
+
+[[bin]]
+name = "notifier"
+path = "src/main.rs"
