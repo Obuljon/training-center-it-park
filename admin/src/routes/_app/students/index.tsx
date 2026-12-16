@@ -10,11 +10,13 @@ import { Card, CardContent } from "@/components/ui/card"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, type StudentRow } from "@/lib/api"
+import { useT } from "@/i18n"
 import { auth, isStaff } from "@/lib/auth"
 
 export const Route = createFileRoute("/_app/students/")({ component: Students })
 
 function Students() {
+  const t = useT()
   const [q, setQ] = useState("")
   const staff = isStaff(auth.getUser()?.role)
   const { data, isLoading } = useQuery({
@@ -25,14 +27,14 @@ function Students() {
   return (
     <>
       <PageHeader
-        title="O'quvchilar"
-        description="Barcha o'quvchilar va ularning ota-ona nazorati holati"
+        title={t.students.title}
+        description={t.students.desc}
         actions={
           staff && (
             <Button asChild>
               <Link to="/students/new">
                 <PlusIcon data-icon="inline-start" />
-                O'quvchi qo'shish
+                {t.students.add}
               </Link>
             </Button>
           )
@@ -42,22 +44,22 @@ function Students() {
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>
-        <InputGroupInput placeholder="Ism yoki telefon..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <InputGroupInput placeholder={t.common.searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} />
       </InputGroup>
       {isLoading ? (
         <TableSkeleton />
       ) : data?.length === 0 ? (
-        <EmptyState icon={<UsersIcon />} title="O'quvchi topilmadi" description="Yangi o'quvchi qo'shing yoki qidiruvni o'zgartiring" />
+        <EmptyState icon={<UsersIcon />} title={t.students.empty} description={t.students.emptyDesc} />
       ) : (
         <Card className="py-0">
           <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">O'quvchi</TableHead>
-                  <TableHead>Guruhlar</TableHead>
-                  <TableHead>Ota-ona nazorati</TableHead>
-                  <TableHead className="pr-4">Holat</TableHead>
+                  <TableHead className="pl-4">{t.students.student}</TableHead>
+                  <TableHead>{t.students.groups}</TableHead>
+                  <TableHead>{t.students.parentControl}</TableHead>
+                  <TableHead className="pr-4">{t.students.status}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -71,24 +73,30 @@ function Students() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
-                        {s.groups.length ? s.groups.map((g) => <Badge key={g} variant="secondary">{g}</Badge>) : "—"}
+                        {s.groups.length
+                          ? s.groups.map((g) => (
+                              <Badge key={g} variant="secondary">
+                                {g}
+                              </Badge>
+                            ))
+                          : "—"}
                       </div>
                     </TableCell>
                     <TableCell>
                       {s.parents_count === 0 ? (
-                        <Badge variant="outline">Kiritilmagan</Badge>
+                        <Badge variant="outline">{t.students.notEntered}</Badge>
                       ) : s.telegram_linked ? (
                         <Badge>
                           <SendIcon />
-                          Telegram ({s.parents_count})
+                          {t.students.telegram(s.parents_count)}
                         </Badge>
                       ) : (
-                        <Badge variant="secondary">Faqat telefon ({s.parents_count})</Badge>
+                        <Badge variant="secondary">{t.students.phoneOnly(s.parents_count)}</Badge>
                       )}
                     </TableCell>
                     <TableCell className="pr-4">
                       <Badge variant={s.status === "active" ? "default" : "secondary"}>
-                        {s.status === "active" ? "Faol" : "Nofaol"}
+                        {s.status === "active" ? t.common.active : t.common.inactive}
                       </Badge>
                     </TableCell>
                   </TableRow>

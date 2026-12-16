@@ -1,5 +1,6 @@
 import axios, { AxiosError } from "axios"
 
+import { currentLang } from "@/i18n"
 import { auth } from "@/lib/auth"
 
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL ?? "/api" })
@@ -7,18 +8,23 @@ export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL ?? "/api
 api.interceptors.request.use((config) => {
   const token = auth.getToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
+  // Server xatolari tanlangan tilda qaytadi
+  config.headers["Accept-Language"] = currentLang()
   return config
 })
 
 api.interceptors.response.use(
   (r) => r,
-  (error: AxiosError) => {
+  (error: AxiosError<{ error?: string }>) => {
     if (error.response?.status === 401 && !location.pathname.startsWith("/login")) {
       auth.logout()
       location.href = "/login"
     }
+    if (error.response?.data?.error === "password_change_required" && !location.pathname.startsWith("/account")) {
+      location.href = "/account"
+    }
     return Promise.reject(error)
-  }
+  },
 )
 
 /** Backend xato xabarini olish: { error, message } */
@@ -38,17 +44,33 @@ export interface Person {
   id: string
   full_name: string
   phone: string | null
+  username: string | null
   role: Role
   status: "active" | "inactive"
   birth_date: string | null
   photo_url: string | null
   bio: string | null
   show_on_landing: boolean
+  /** Default owner birinchi kirganda true — login va parolni yangilamaguncha boshqa sahifalar yopiq */
+  must_change_password: boolean
+  language: Lang
   created_by: string | null
   created_at: string
 }
 
 export type Relation = "father" | "mother" | "guardian" | "parent"
+export type Lang = "uz" | "ru" | "en"
+
+/** Backend xato kodi (`error` maydoni) */
+export function errorCode(e: unknown): string | undefined {
+  return e instanceof AxiosError ? (e.response?.data as { error?: string } | undefined)?.error : undefined
+}
+
+export interface CaptchaChallenge {
+  id: string
+  image: string
+  length: number
+}
 
 export interface ParentInput {
   full_name: string
@@ -57,6 +79,7 @@ export interface ParentInput {
   telegram_username: string
   notify_text: boolean
   notify_voice: boolean
+  language: Lang
 }
 
 export interface ParentContact extends Omit<ParentInput, "telegram_username"> {
@@ -225,6 +248,7 @@ export interface NotificationJob {
   send_text: boolean
   send_voice: boolean
   text: string
+  language: Lang
   status: "pending" | "processing" | "sent" | "failed" | "cancelled"
   attempts: number
   last_error: string | null

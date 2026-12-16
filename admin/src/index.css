@@ -118,3 +118,171 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* =====================================================================
+   Asosiy rang (accent): <html data-accent="..."> — default "green" (IT Park)
+   Har bir rang yorug' va qorong'i rejim uchun alohida.
+   ===================================================================== */
+[data-accent="green"] {
+  --primary: oklch(0.627 0.194 149.214);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --ring: oklch(0.627 0.194 149.214);
+  --sidebar-primary: oklch(0.627 0.194 149.214);
+  --sidebar-primary-foreground: oklch(0.982 0.018 155.826);
+  --sidebar-ring: oklch(0.627 0.194 149.214);
+  --chart-2: oklch(0.627 0.194 149.214);
+}
+.dark[data-accent="green"] {
+  --primary: oklch(0.723 0.219 149.579);
+  --primary-foreground: oklch(0.266 0.065 152.934);
+  --ring: oklch(0.527 0.154 150.069);
+  --sidebar-primary: oklch(0.723 0.219 149.579);
+  --sidebar-primary-foreground: oklch(0.266 0.065 152.934);
+  --sidebar-ring: oklch(0.527 0.154 150.069);
+  --chart-2: oklch(0.723 0.219 149.579);
+}
+[data-accent="blue"] {
+  --primary: oklch(0.546 0.245 262.881);
+  --primary-foreground: oklch(0.97 0.014 254.604);
+  --ring: oklch(0.546 0.245 262.881);
+  --sidebar-primary: oklch(0.546 0.245 262.881);
+  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+  --sidebar-ring: oklch(0.546 0.245 262.881);
+  --chart-2: oklch(0.546 0.245 262.881);
+}
+.dark[data-accent="blue"] {
+  --primary: oklch(0.623 0.214 259.815);
+  --primary-foreground: oklch(0.97 0.014 254.604);
+  --ring: oklch(0.488 0.243 264.376);
+  --sidebar-primary: oklch(0.623 0.214 259.815);
+  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+  --sidebar-ring: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.623 0.214 259.815);
+}
+[data-accent="sky"] {
+  --primary: oklch(0.588 0.158 241.966);
+  --primary-foreground: oklch(0.977 0.013 236.62);
+  --ring: oklch(0.588 0.158 241.966);
+  --sidebar-primary: oklch(0.588 0.158 241.966);
+  --sidebar-primary-foreground: oklch(0.977 0.013 236.62);
+  --sidebar-ring: oklch(0.588 0.158 241.966);
+  --chart-2: oklch(0.588 0.158 241.966);
+}
+.dark[data-accent="sky"] {
+  --primary: oklch(0.685 0.169 237.323);
+  --primary-foreground: oklch(0.293 0.066 243.157);
+  --ring: oklch(0.5 0.134 242.749);
+  --sidebar-primary: oklch(0.685 0.169 237.323);
+  --sidebar-primary-foreground: oklch(0.293 0.066 243.157);
+  --sidebar-ring: oklch(0.5 0.134 242.749);
+  --chart-2: oklch(0.685 0.169 237.323);
+}
+[data-accent="yellow"] {
+  --primary: oklch(0.795 0.184 86.047);
+  --primary-foreground: oklch(0.286 0.066 53.813);
+  --ring: oklch(0.795 0.184 86.047);
+  --sidebar-primary: oklch(0.795 0.184 86.047);
+  --sidebar-primary-foreground: oklch(0.286 0.066 53.813);
+  --sidebar-ring: oklch(0.795 0.184 86.047);
+  --chart-2: oklch(0.795 0.184 86.047);
+}
+.dark[data-accent="yellow"] {
+  --primary: oklch(0.852 0.199 91.936);
+  --primary-foreground: oklch(0.286 0.066 53.813);
+  --ring: oklch(0.681 0.162 75.834);
+  --sidebar-primary: oklch(0.852 0.199 91.936);
+  --sidebar-primary-foreground: oklch(0.286 0.066 53.813);
+  --sidebar-ring: oklch(0.681 0.162 75.834);
+  --chart-2: oklch(0.852 0.199 91.936);
+}
+[data-accent="pink"] {
+  --primary: oklch(0.592 0.249 0.584);
+  --primary-foreground: oklch(0.971 0.014 343.198);
+  --ring: oklch(0.592 0.249 0.584);
+  --sidebar-primary: oklch(0.592 0.249 0.584);
+  --sidebar-primary-foreground: oklch(0.971 0.014 343.198);
+  --sidebar-ring: oklch(0.592 0.249 0.584);
+  --chart-2: oklch(0.592 0.249 0.584);
+}
+.dark[data-accent="pink"] {
+  --primary: oklch(0.656 0.241 354.308);
+  --primary-foreground: oklch(0.971 0.014 343.198);
+  --ring: oklch(0.525 0.223 3.958);
+  --sidebar-primary: oklch(0.656 0.241 354.308);
+  --sidebar-primary-foreground: oklch(0.971 0.014 343.198);
+  --sidebar-ring: oklch(0.525 0.223 3.958);
+  --chart-2: oklch(0.656 0.241 354.308);
+}
+[data-accent="brown"] {
+  --primary: oklch(0.553 0.135 66.442);
+  --primary-foreground: oklch(0.987 0.022 95.277);
+  --ring: oklch(0.553 0.135 66.442);
+  --sidebar-primary: oklch(0.553 0.135 66.442);
+  --sidebar-primary-foreground: oklch(0.987 0.022 95.277);
+  --sidebar-ring: oklch(0.553 0.135 66.442);
+  --chart-2: oklch(0.553 0.135 66.442);
+}
+.dark[data-accent="brown"] {
+  --primary: oklch(0.666 0.179 58.318);
+  --primary-foreground: oklch(0.279 0.077 45.635);
+  --ring: oklch(0.473 0.137 46.201);
+  --sidebar-primary: oklch(0.666 0.179 58.318);
+  --sidebar-primary-foreground: oklch(0.279 0.077 45.635);
+  --sidebar-ring: oklch(0.473 0.137 46.201);
+  --chart-2: oklch(0.666 0.179 58.318);
+}
+[data-accent="red"] {
+  --primary: oklch(0.577 0.245 27.325);
+  --primary-foreground: oklch(0.971 0.013 17.38);
+  --ring: oklch(0.577 0.245 27.325);
+  --sidebar-primary: oklch(0.577 0.245 27.325);
+  --sidebar-primary-foreground: oklch(0.971 0.013 17.38);
+  --sidebar-ring: oklch(0.577 0.245 27.325);
+  --chart-2: oklch(0.577 0.245 27.325);
+}
+.dark[data-accent="red"] {
+  --primary: oklch(0.637 0.237 25.331);
+  --primary-foreground: oklch(0.971 0.013 17.38);
+  --ring: oklch(0.505 0.213 27.518);
+  --sidebar-primary: oklch(0.637 0.237 25.331);
+  --sidebar-primary-foreground: oklch(0.971 0.013 17.38);
+  --sidebar-ring: oklch(0.505 0.213 27.518);
+  --chart-2: oklch(0.637 0.237 25.331);
+}
+[data-accent="violet"] {
+  --primary: oklch(0.541 0.281 293.009);
+  --primary-foreground: oklch(0.969 0.016 293.756);
+  --ring: oklch(0.541 0.281 293.009);
+  --sidebar-primary: oklch(0.541 0.281 293.009);
+  --sidebar-primary-foreground: oklch(0.969 0.016 293.756);
+  --sidebar-ring: oklch(0.541 0.281 293.009);
+  --chart-2: oklch(0.541 0.281 293.009);
+}
+.dark[data-accent="violet"] {
+  --primary: oklch(0.606 0.25 292.717);
+  --primary-foreground: oklch(0.969 0.016 293.756);
+  --ring: oklch(0.491 0.27 292.581);
+  --sidebar-primary: oklch(0.606 0.25 292.717);
+  --sidebar-primary-foreground: oklch(0.969 0.016 293.756);
+  --sidebar-ring: oklch(0.491 0.27 292.581);
+  --chart-2: oklch(0.606 0.25 292.717);
+}
+[data-accent="orange"] {
+  --primary: oklch(0.646 0.222 41.116);
+  --primary-foreground: oklch(0.98 0.016 73.684);
+  --ring: oklch(0.646 0.222 41.116);
+  --sidebar-primary: oklch(0.646 0.222 41.116);
+  --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
+  --sidebar-ring: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.646 0.222 41.116);
+}
+.dark[data-accent="orange"] {
+  --primary: oklch(0.705 0.213 47.604);
+  --primary-foreground: oklch(0.98 0.016 73.684);
+  --ring: oklch(0.553 0.195 38.402);
+  --sidebar-primary: oklch(0.705 0.213 47.604);
+  --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
+  --sidebar-ring: oklch(0.553 0.195 38.402);
+  --chart-2: oklch(0.705 0.213 47.604);
+}
+/* neutral — :root / .dark dagi standart shadcn qiymatlari */

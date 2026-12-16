@@ -45,11 +45,3 @@ export const getCourses = () => get<Course[]>("/courses", [])
 export const getTeachers = () => get<Teacher[]>("/teachers", [])
 export const getCourse = (slug: string) => get<CourseFull | null>(`/courses/${slug}`, null)
 
-export const LEVEL = { beginner: "Boshlang'ich", intermediate: "O'rta", advanced: "Yuqori" } as const
-export const DAYS = ["", "Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
-const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]
-export const uzDate = (d: string) => {
-  const [, m, day] = d.split("-").map(Number)
-  return `${day}-${MONTHS[m - 1]}`
-}
-export const money = (n: number) => new Intl.NumberFormat("uz-UZ").format(n) + " so'm"

@@ -26,7 +26,17 @@ export function TableSkeleton({ rows = 5 }: { rows?: number }) {
   )
 }
 
-export function EmptyState({ icon, title, description, children }: { icon: ReactNode; title: string; description?: string; children?: ReactNode }) {
+export function EmptyState({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  description?: string
+  children?: ReactNode
+}) {
   return (
     <Empty className="border">
       <EmptyHeader>

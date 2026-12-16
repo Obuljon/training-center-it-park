@@ -35,20 +35,14 @@ pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<
     ))
 }
 
-pub async fn create(
-    user: AuthUser,
-    State(st): State<AppState>,
-    Json(r): Json<RoomInput>,
-) -> AppResult<Json<Room>> {
+pub async fn create(user: AuthUser, State(st): State<AppState>, Json(r): Json<RoomInput>) -> AppResult<Json<Room>> {
     user.require(STAFF)?;
     Ok(Json(
-        sqlx::query_as(
-            "INSERT INTO rooms (name, capacity) VALUES ($1,$2) RETURNING id, name, capacity",
-        )
-        .bind(r.name.trim())
-        .bind(r.capacity)
-        .fetch_one(&st.db)
-        .await?,
+        sqlx::query_as("INSERT INTO rooms (name, capacity) VALUES ($1,$2) RETURNING id, name, capacity")
+            .bind(r.name.trim())
+            .bind(r.capacity)
+            .fetch_one(&st.db)
+            .await?,
     ))
 }
 
@@ -71,10 +65,7 @@ pub struct Holiday {
     pub name: String,
 }
 
-pub async fn list_holidays(
-    user: AuthUser,
-    State(st): State<AppState>,
-) -> AppResult<Json<Vec<Holiday>>> {
+pub async fn list_holidays(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Vec<Holiday>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
     Ok(Json(
         sqlx::query_as("SELECT date, name FROM holidays ORDER BY date")

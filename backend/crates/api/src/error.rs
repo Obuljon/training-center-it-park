@@ -13,6 +13,11 @@ pub enum AppError {
     Unauthorized,
     #[error("Bu amal uchun ruxsat yo'q")]
     Forbidden,
+    #[error("Davom etishdan oldin login va parolni yangilang")]
+    PasswordChangeRequired,
+    /// Frontend `error == "captcha"` ni ko'rib, yangi captcha so'raydi
+    #[error("{0}")]
+    Captcha(&'static str),
     #[error("{0} topilmadi")]
     NotFound(&'static str),
     #[error("{0}")]
@@ -42,6 +47,8 @@ impl IntoResponse for AppError {
         let (status, code) = match &self {
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::PasswordChangeRequired => (StatusCode::FORBIDDEN, "password_change_required"),
+            AppError::Captcha(_) => (StatusCode::BAD_REQUEST, "captcha"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
@@ -49,7 +56,14 @@ impl IntoResponse for AppError {
             AppError::Db(sqlx::Error::Database(e)) if e.is_unique_violation() => {
                 return (
                     StatusCode::CONFLICT,
-                    Json(json!({ "error": "conflict", "message": "Bunday yozuv allaqachon mavjud (masalan, telefon raqam)" })),
+                    Json(json!({ "error": "conflict", "message": crate::i18n::t("Bunday yozuv allaqachon mavjud (masalan, telefon raqam)") })),
+                )
+                    .into_response();
+            }
+            AppError::Db(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "bad_request", "message": crate::i18n::t("Bog'langan yozuv topilmadi — sahifani yangilang") })),
                 )
                     .into_response();
             }
@@ -57,14 +71,14 @@ impl IntoResponse for AppError {
                 tracing::error!(error = ?self, "ichki xato");
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "error": "internal", "message": "Serverda xato yuz berdi" })),
+                    Json(json!({ "error": "internal", "message": crate::i18n::t("Serverda xato yuz berdi") })),
                 )
                     .into_response();
             }
         };
         (
             status,
-            Json(json!({ "error": code, "message": self.to_string() })),
+            Json(json!({ "error": code, "message": crate::i18n::t(&self.to_string()) })),
         )
             .into_response()
     }

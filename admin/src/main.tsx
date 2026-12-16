@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { I18nProvider } from "@/i18n"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
@@ -19,11 +21,15 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-        <Toaster richColors position="top-right" />
-      </QueryClientProvider>
-    </ThemeProvider>
-  </StrictMode>
+    <I18nProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+            <Toaster richColors position="top-right" />
+          </QueryClientProvider>
+        </TooltipProvider>
+      </ThemeProvider>
+    </I18nProvider>
+  </StrictMode>,
 )

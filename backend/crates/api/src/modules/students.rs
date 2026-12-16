@@ -16,6 +16,7 @@ use validator::Validate;
 use crate::{
     auth::{AuthUser, Role, STAFF},
     error::{AppError, AppResult},
+    i18n::Lang,
     modules::{
         audit,
         persons::{CreatePerson, PERSON_COLS, Person, insert_person, normalize_phone},
@@ -34,12 +35,14 @@ pub struct ParentContact {
     pub telegram_user_id: Option<i64>,
     pub notify_text: bool,
     pub notify_voice: bool,
+    /// Xabar tili (matn va ovoz): uz | ru | en
+    pub language: Lang,
     pub is_active: bool,
     pub created_at: DateTime<Utc>,
 }
 
 const PARENT_COLS: &str = "id, student_id, full_name, relation, phone, telegram_username, telegram_user_id, \
-                           notify_text, notify_voice, is_active, created_at";
+                           notify_text, notify_voice, language, is_active, created_at";
 
 #[derive(Debug, Deserialize, Validate, Clone)]
 pub struct ParentInput {
@@ -54,6 +57,8 @@ pub struct ParentInput {
     pub notify_text: bool,
     #[serde(default = "yes")]
     pub notify_voice: bool,
+    #[serde(default)]
+    pub language: Lang,
 }
 fn default_relation() -> String {
     "parent".into()
@@ -65,25 +70,14 @@ fn yes() -> bool {
 /// "@Aziz_Karimov" yoki "https://t.me/aziz_karimov" → "aziz_karimov"
 pub fn normalize_username(u: &str) -> Option<String> {
     let u = u.trim();
-    let u = u
-        .rsplit('/')
-        .next()
-        .unwrap_or(u)
-        .trim_start_matches('@')
-        .trim();
-    if u.is_empty() {
-        None
-    } else {
-        Some(u.to_lowercase())
-    }
+    let u = u.rsplit('/').next().unwrap_or(u).trim_start_matches('@').trim();
+    if u.is_empty() { None } else { Some(u.to_lowercase()) }
 }
 
 fn validate_parent(p: &ParentInput) -> AppResult<()> {
     p.validate()?;
     if !["father", "mother", "guardian", "parent"].contains(&p.relation.as_str()) {
-        return Err(AppError::bad(
-            "relation: father | mother | guardian | parent",
-        ));
+        return Err(AppError::bad("relation: father | mother | guardian | parent"));
     }
     if let Some(u) = p.telegram_username.as_deref().and_then(normalize_username) {
         let ok = u.len() >= 5 && u.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -102,8 +96,8 @@ async fn insert_parents(
     let mut out = Vec::with_capacity(parents.len());
     for p in parents {
         let row: ParentContact = sqlx::query_as(&format!(
-            "INSERT INTO parent_contacts (student_id, full_name, relation, phone, telegram_username, notify_text, notify_voice)
-             VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {PARENT_COLS}"
+            "INSERT INTO parent_contacts (student_id, full_name, relation, phone, telegram_username, notify_text, notify_voice, language)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING {PARENT_COLS}"
         ))
         .bind(student_id)
         .bind(p.full_name.trim())
@@ -112,6 +106,7 @@ async fn insert_parents(
         .bind(p.telegram_username.as_deref().and_then(normalize_username))
         .bind(p.notify_text)
         .bind(p.notify_voice)
+        .bind(p.language)
         .fetch_one(&mut *tx)
         .await?;
         out.push(row);
@@ -287,10 +282,12 @@ pub async fn replace_parents(
         validate_parent(p)?;
     }
     let mut tx = st.db.begin().await?;
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM persons WHERE id=$1 AND role='student' AND deleted_at IS NULL)")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM persons WHERE id=$1 AND role='student' AND deleted_at IS NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     if !exists {
         return Err(AppError::NotFound("O'quvchi"));
     }
@@ -351,10 +348,7 @@ mod tests {
 
     #[test]
     fn usernames() {
-        assert_eq!(
-            normalize_username("@Aziz_Karimov").as_deref(),
-            Some("aziz_karimov")
-        );
+        assert_eq!(normalize_username("@Aziz_Karimov").as_deref(), Some("aziz_karimov"));
         assert_eq!(
             normalize_username("https://t.me/aziz_karimov").as_deref(),
             Some("aziz_karimov")

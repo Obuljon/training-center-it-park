@@ -19,6 +19,7 @@ use crate::{
     auth::{AuthUser, Role, STAFF},
     domain::messages::{AbsenceMessage, absence_text},
     error::{AppError, AppResult},
+    i18n::Lang,
     modules::audit,
     state::AppState,
 };
@@ -41,10 +42,7 @@ pub struct TodayLesson {
     pub marked: bool,
 }
 
-pub async fn today(
-    user: AuthUser,
-    State(st): State<AppState>,
-) -> AppResult<Json<Vec<TodayLesson>>> {
+pub async fn today(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Vec<TodayLesson>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
     let teacher = (user.role == Role::Teacher).then_some(user.id);
     let rows = sqlx::query_as(
@@ -233,10 +231,7 @@ pub async fn mark_attendance(
     let today = st.today();
     if !can_edit(&user, &l, today) {
         return Err(if user.role == Role::Teacher && l.teacher_id == user.id {
-            AppError::Conflict(
-                "Yo'qlama faqat dars kuni qilinadi. Tuzatish uchun managerga murojaat qiling"
-                    .into(),
-            )
+            AppError::Conflict("Yo'qlama faqat dars kuni qilinadi. Tuzatish uchun managerga murojaat qiling".into())
         } else {
             AppError::Forbidden
         });
@@ -247,20 +242,19 @@ pub async fn mark_attendance(
         }
     }
 
-    let center_name = st.cfg.center_name.clone();
+    let cfg = st.cfg.clone();
     let send_after = chrono::Utc::now() + Duration::minutes(st.cfg.notify_delay_minutes);
     let mut tx = st.db.begin().await?;
     let mut queued = 0u64;
 
     for it in &req.items {
         // Faqat shu guruh o'quvchisini belgilash mumkin
-        let enrolled: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM enrollments WHERE group_id=$1 AND student_id=$2)",
-        )
-        .bind(l.group_id)
-        .bind(it.student_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let enrolled: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM enrollments WHERE group_id=$1 AND student_id=$2)")
+                .bind(l.group_id)
+                .bind(it.student_id)
+                .fetch_one(&mut *tx)
+                .await?;
         if !enrolled {
             return Err(AppError::bad("O'quvchi bu guruhda emas"));
         }
@@ -276,7 +270,7 @@ pub async fn mark_attendance(
         .await?;
 
         if it.status == "absent" && l.date == today {
-            queued += enqueue_absence(&mut tx, &l, it.student_id, &center_name, send_after).await?;
+            queued += enqueue_absence(&mut tx, &l, it.student_id, &cfg, send_after).await?;
         } else {
             // Xato tuzatildi — hali yuborilmagan xabarlarni bekor qilamiz
             sqlx::query(
@@ -313,35 +307,37 @@ async fn enqueue_absence(
     tx: &mut sqlx::PgConnection,
     l: &LessonInfo,
     student_id: Uuid,
-    center_name: &str,
+    cfg: &crate::config::Config,
     send_after: chrono::DateTime<chrono::Utc>,
 ) -> AppResult<u64> {
     let student_name: String = sqlx::query_scalar("SELECT full_name FROM persons WHERE id = $1")
         .bind(student_id)
         .fetch_one(&mut *tx)
         .await?;
-    let parents: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
-        "SELECT id, full_name, notify_text, notify_voice FROM parent_contacts
+    let parents: Vec<(Uuid, String, bool, bool, Lang)> = sqlx::query_as(
+        "SELECT id, full_name, notify_text, notify_voice, language FROM parent_contacts
          WHERE student_id = $1 AND is_active AND (notify_text OR notify_voice)",
     )
     .bind(student_id)
     .fetch_all(&mut *tx)
     .await?;
     let mut n = 0;
-    for (pid, parent_name, t, v) in parents {
+    for (pid, parent_name, t, v, lang) in parents {
+        // Xabar ota-onaning tilida (panel foydalanuvchisining tilida emas)
         let text = absence_text(&AbsenceMessage {
+            lang,
             parent_name: &parent_name,
             student_name: &student_name,
             course_name: &l.course_name,
             date: l.date,
             start_time: l.start_time,
-            center_name,
+            center_name: cfg.center_name(lang),
         });
         let r = sqlx::query(
-            "INSERT INTO notification_jobs (student_id, parent_contact_id, lesson_id, send_text, send_voice, text, send_after)
-             VALUES ($1,$2,$3,$4,$5,$6,$7)
+            "INSERT INTO notification_jobs (student_id, parent_contact_id, lesson_id, send_text, send_voice, text, send_after, language)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
              ON CONFLICT (parent_contact_id, lesson_id) DO UPDATE
-               SET status = 'pending', send_after = EXCLUDED.send_after, text = EXCLUDED.text
+               SET status = 'pending', send_after = EXCLUDED.send_after, text = EXCLUDED.text, language = EXCLUDED.language
                WHERE notification_jobs.status = 'cancelled'",
         )
         .bind(student_id)
@@ -351,6 +347,7 @@ async fn enqueue_absence(
         .bind(v)
         .bind(text)
         .bind(send_after)
+        .bind(lang)
         .execute(&mut *tx)
         .await?;
         n += r.rows_affected();

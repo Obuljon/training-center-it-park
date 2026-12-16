@@ -4,6 +4,7 @@ import { CheckCheckIcon, LockIcon, SendIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
+import { InfoHint } from "@/components/info-hint"
 import { PageHeader, TableSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -12,14 +13,17 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useT } from "@/i18n"
 import { api, errorMessage, type AttendanceSheet, type AttendanceStatus } from "@/lib/api"
-import { ATTENDANCE_LABEL, date, hhmm } from "@/lib/format"
+import { hhmm, useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/attendance/$lessonId")({ component: MarkAttendance })
 
 const OPTIONS: AttendanceStatus[] = ["present", "late", "excused", "absent"]
 
 function MarkAttendance() {
+  const t = useT()
+  const { date } = useFmt()
   const { lessonId } = Route.useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -43,8 +47,8 @@ function MarkAttendance() {
         })
         .then((r) => r.data),
     onSuccess: (r) => {
-      toast.success("Yo'qlama saqlandi", {
-        description: r.notifications_queued ? `${r.notifications_queued} ta ota-onaga Telegram xabar navbatga qo'yildi` : undefined,
+      toast.success(t.attendance.saved, {
+        description: r.notifications_queued ? t.attendance.queued(r.notifications_queued) : undefined,
       })
       qc.invalidateQueries({ queryKey: ["lessons"] })
       qc.invalidateQueries({ queryKey: ["attendance", lessonId] })
@@ -61,17 +65,20 @@ function MarkAttendance() {
   return (
     <>
       <PageHeader
-        title={`${s.group_name} — yo'qlama`}
+        title={t.attendance.sheetTitle(s.group_name)}
         description={`${s.course_name} · ${date(s.date)}, ${hhmm(s.start_time)}`}
         actions={
           s.editable && (
-            <Button
-              variant="outline"
-              onClick={() => setMarks(Object.fromEntries(s.rows.map((r) => [r.student_id, marks[r.student_id] ?? "present"])))}
-            >
-              <CheckCheckIcon data-icon="inline-start" />
-              Qolganlar keldi
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setMarks(Object.fromEntries(s.rows.map((r) => [r.student_id, marks[r.student_id] ?? "present"])))}
+              >
+                <CheckCheckIcon data-icon="inline-start" />
+                {t.attendance.allPresent}
+              </Button>
+              <InfoHint help={t.help.attendanceAllPresent} />
+            </>
           )
         }
       />
@@ -79,8 +86,8 @@ function MarkAttendance() {
       {!s.editable && (
         <Alert>
           <LockIcon />
-          <AlertTitle>Yo'qlama qulflangan</AlertTitle>
-          <AlertDescription>Yo'qlama faqat dars kuni qilinadi. Tuzatish kerak bo'lsa, managerga murojaat qiling.</AlertDescription>
+          <AlertTitle>{t.attendance.lockedTitle}</AlertTitle>
+          <AlertDescription>{t.attendance.lockedBody}</AlertDescription>
         </Alert>
       )}
 
@@ -90,8 +97,13 @@ function MarkAttendance() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10 pl-4">#</TableHead>
-                <TableHead>O'quvchi</TableHead>
-                <TableHead className="pr-4 text-right">Holat</TableHead>
+                <TableHead>{t.attendance.student}</TableHead>
+                <TableHead className="pr-4">
+                  <div className="flex items-center justify-end gap-1">
+                    {t.attendance.status}
+                    <InfoHint help={t.help.attendanceStatuses} />
+                  </div>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -106,7 +118,7 @@ function MarkAttendance() {
                           <TooltipTrigger asChild>
                             <SendIcon className="size-3.5 text-muted-foreground" />
                           </TooltipTrigger>
-                          <TooltipContent>Kelmasa ota-onaga Telegram xabar boradi</TooltipContent>
+                          <TooltipContent>{t.attendance.tgTooltip}</TooltipContent>
                         </Tooltip>
                       )}
                     </div>
@@ -123,7 +135,7 @@ function MarkAttendance() {
                       >
                         {OPTIONS.map((o) => (
                           <ToggleGroupItem key={o} value={o}>
-                            {ATTENDANCE_LABEL[o]}
+                            {t.attendanceStatus[o]}
                           </ToggleGroupItem>
                         ))}
                       </ToggleGroup>
@@ -137,12 +149,15 @@ function MarkAttendance() {
         {s.editable && (
           <CardFooter className="justify-between gap-4 border-t py-4">
             <span className="text-sm text-muted-foreground">
-              {unmarked > 0 ? `${unmarked} ta o'quvchi belgilanmagan` : `Kelmaganlar: ${absent}`}
+              {unmarked > 0 ? t.attendance.unmarked(unmarked) : t.attendance.absentCount(absent)}
             </span>
-            <Button onClick={() => save.mutate()} disabled={save.isPending || Object.keys(marks).length === 0}>
-              {save.isPending && <Spinner data-icon="inline-start" />}
-              Saqlash
-            </Button>
+            <div className="flex items-center gap-1">
+              <InfoHint help={t.help.attendanceSave} />
+              <Button onClick={() => save.mutate()} disabled={save.isPending || Object.keys(marks).length === 0}>
+                {save.isPending && <Spinner data-icon="inline-start" />}
+                {t.common.save}
+              </Button>
+            </div>
           </CardFooter>
         )}
       </Card>

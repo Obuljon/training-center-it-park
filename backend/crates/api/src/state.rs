@@ -14,9 +14,7 @@ pub struct AppState {
 impl AppState {
     /// Markaz mahalliy vaqtidagi bugungi sana
     pub fn today(&self) -> NaiveDate {
-        chrono::Utc::now()
-            .with_timezone(&self.cfg.timezone)
-            .date_naive()
+        chrono::Utc::now().with_timezone(&self.cfg.timezone).date_naive()
     }
     pub fn now_time(&self) -> NaiveTime {
         chrono::Utc::now().with_timezone(&self.cfg.timezone).time()

@@ -4,6 +4,7 @@ import { BanIcon, MoreHorizontalIcon, PlayIcon, UserMinusIcon, UserPlusIcon } fr
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { InfoHint } from "@/components/info-hint"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import {
   AlertDialog,
@@ -20,7 +21,15 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +44,15 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, errorMessage, type Group, type GroupStudent, type Lesson, type StudentRow } from "@/lib/api"
+import { useT } from "@/i18n"
 import { auth, isStaff } from "@/lib/auth"
-import { GROUP_STATUS_LABEL, date, hhmm, weekDaysText } from "@/lib/format"
+import { hhmm, useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/groups/$id")({ component: GroupPage })
 
 function GroupPage() {
+  const t = useT()
+  const { date, weekDays } = useFmt()
   const { id } = Route.useParams()
   const qc = useQueryClient()
   const staff = isStaff(auth.getUser()?.role)
@@ -59,7 +71,7 @@ function GroupPage() {
     mutationFn: () =>
       api.post<{ lessons_created: number; first_lesson: string; last_lesson: string }>(`/groups/${id}/start`).then((r) => r.data),
     onSuccess: (r) => {
-      toast.success(`${r.lessons_created} ta dars yaratildi`, {
+      toast.success(t.groups.started(r.lessons_created), {
         description: `${date(r.first_lesson)} — ${date(r.last_lesson)}`,
       })
       refresh()
@@ -77,7 +89,7 @@ function GroupPage() {
   const cancelLesson = useMutation({
     mutationFn: (lid: string) => api.patch(`/lessons/${lid}`, { status: "cancelled" }),
     onSuccess: () => {
-      toast.success("Dars bekor qilindi")
+      toast.success(t.groups.lessonCancelled)
       refresh()
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -93,27 +105,26 @@ function GroupPage() {
         description={`${g.course_name} · ${g.teacher_name}`}
         actions={
           <>
-            <StatusBadge status={g.status}>{GROUP_STATUS_LABEL[g.status]}</StatusBadge>
+            <StatusBadge status={g.status}>{t.groupStatus[g.status]}</StatusBadge>
             {staff && g.status === "draft" && (
               <AlertDialog>
+                <InfoHint help={t.help.groupStart} side="bottom" />
                 <AlertDialogTrigger asChild>
                   <Button>
                     <PlayIcon data-icon="inline-start" />
-                    Start berish
+                    {t.groups.start}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Guruhga start berilsinmi?</AlertDialogTitle>
+                    <AlertDialogTitle>{t.groups.startConfirmTitle}</AlertDialogTitle>
                     <AlertDialogDescription>
-                      {date(g.start_date)} dan boshlab {weekDaysText(g.week_days)} kunlari, {hhmm(g.start_time)} da{" "}
-                      {g.total_lessons} ta dars yaratiladi. Bayram kunlari tashlab ketiladi. Shundan keyin jadvalni
-                      faqat alohida darslar bo'yicha o'zgartirish mumkin.
+                      {t.groups.startConfirmBody(date(g.start_date), weekDays(g.week_days), hhmm(g.start_time), g.total_lessons)}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Bekor qilish</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => start.mutate()}>Start</AlertDialogAction>
+                    <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => start.mutate()}>{t.groups.startConfirm}</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -123,25 +134,30 @@ function GroupPage() {
       />
 
       <div className="grid gap-4 md:grid-cols-4">
-        <Info label="Jadval" value={weekDaysText(g.week_days)} hint={`${hhmm(g.start_time)}–${hhmm(g.end_time)}`} />
-        <Info label="Muddat" value={date(g.start_date)} hint={g.end_date ? `${date(g.end_date)} gacha` : "Start berilmagan"} />
-        <Info label="O'quvchilar" value={`${g.students_count}/${g.capacity}`} hint={g.room_name ?? "Xona belgilanmagan"} />
-        <Info label="Darslar" value={`${g.lessons_done}/${g.total_lessons}`} hint="o'tilgan / jami" />
+        <Info label={t.groups.infoSchedule} value={weekDays(g.week_days)} hint={`${hhmm(g.start_time)}–${hhmm(g.end_time)}`} />
+        <Info
+          label={t.groups.infoTerm}
+          value={date(g.start_date)}
+          hint={g.end_date ? t.groups.untilDate(date(g.end_date)) : t.groups.notStarted}
+        />
+        <Info label={t.groups.infoStudents} value={`${g.students_count}/${g.capacity}`} hint={g.room_name ?? t.groups.noRoom} />
+        <Info label={t.groups.infoLessons} value={`${g.lessons_done}/${g.total_lessons}`} hint={t.groups.doneOfTotal} />
       </div>
 
       <Tabs defaultValue="students">
         <TabsList>
-          <TabsTrigger value="students">O'quvchilar</TabsTrigger>
-          <TabsTrigger value="lessons">Darslar ({lessons.data?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="students">{t.groups.tabStudents}</TabsTrigger>
+          <TabsTrigger value="lessons">{t.groups.tabLessons(lessons.data?.length ?? 0)}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="students">
           <Card>
             <CardHeader>
-              <CardTitle>O'quvchilar</CardTitle>
-              <CardDescription>Guruhga biriktirilgan o'quvchilar</CardDescription>
+              <CardTitle>{t.groups.students}</CardTitle>
+              <CardDescription>{t.groups.studentsCardDesc}</CardDescription>
               {staff && g.status !== "finished" && (
-                <CardAction>
+                <CardAction className="flex items-center gap-1">
+                  <InfoHint help={t.help.groupEnroll} />
                   <EnrollDialog groupId={id} existing={students.data?.map((s) => s.student_id) ?? []} onDone={refresh} />
                 </CardAction>
               )}
@@ -150,11 +166,15 @@ function GroupPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>O'quvchi</TableHead>
-                    <TableHead>Qo'shilgan</TableHead>
-                    <TableHead>Qoldirgan</TableHead>
-                    <TableHead>Holat</TableHead>
-                    {staff && <TableHead className="w-10" />}
+                    <TableHead>{t.attendance.student}</TableHead>
+                    <TableHead>{t.groups.joined}</TableHead>
+                    <TableHead>{t.groups.absences}</TableHead>
+                    <TableHead>{t.groups.status}</TableHead>
+                    {staff && (
+                      <TableHead className="w-10">
+                        <InfoHint help={t.help.groupUnenroll} />
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -168,12 +188,19 @@ function GroupPage() {
                       <TableCell>{date(s.joined_at)}</TableCell>
                       <TableCell>{s.absences > 0 ? <Badge variant="destructive">{s.absences}</Badge> : "0"}</TableCell>
                       <TableCell>
-                        <StatusBadge status={s.status} />
+                        <StatusBadge status={s.status}>
+                          {t.enrollmentStatus[s.status as keyof typeof t.enrollmentStatus] ?? s.status}
+                        </StatusBadge>
                       </TableCell>
                       {staff && (
                         <TableCell>
                           {s.status === "active" && (
-                            <Button variant="ghost" size="icon" onClick={() => unenroll.mutate(s.student_id)} aria-label="Guruhdan chiqarish">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => unenroll.mutate(s.student_id)}
+                              aria-label={t.groups.removeFromGroup}
+                            >
                               <UserMinusIcon />
                             </Button>
                           )}
@@ -194,11 +221,15 @@ function GroupPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4">#</TableHead>
-                    <TableHead>Sana</TableHead>
-                    <TableHead>Vaqt</TableHead>
-                    <TableHead>Davomat</TableHead>
-                    <TableHead>Holat</TableHead>
-                    {staff && <TableHead className="w-10 pr-4" />}
+                    <TableHead>{t.groups.date}</TableHead>
+                    <TableHead>{t.groups.time}</TableHead>
+                    <TableHead>{t.groups.attendance}</TableHead>
+                    <TableHead>{t.groups.status}</TableHead>
+                    {staff && (
+                      <TableHead className="w-10 pr-4">
+                        <InfoHint help={t.help.lessonCancel} />
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -213,16 +244,16 @@ function GroupPage() {
                       <TableCell className="tabular-nums">
                         {hhmm(l.start_time)}–{hhmm(l.end_time)}
                       </TableCell>
-                      <TableCell>{l.marked ? `${l.present} keldi · ${l.absent} kelmadi` : "—"}</TableCell>
+                      <TableCell>{l.marked ? t.groups.attendanceSummary(l.present, l.absent) : "—"}</TableCell>
                       <TableCell>
-                        <StatusBadge status={l.status} />
+                        <StatusBadge status={l.status}>{t.lessonStatus[l.status]}</StatusBadge>
                       </TableCell>
                       {staff && (
                         <TableCell className="pr-4">
                           {l.status === "scheduled" && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" aria-label="Amallar">
+                                <Button variant="ghost" size="icon" aria-label={t.groups.actions}>
                                   <MoreHorizontalIcon />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -230,7 +261,7 @@ function GroupPage() {
                                 <DropdownMenuGroup>
                                   <DropdownMenuItem variant="destructive" onClick={() => cancelLesson.mutate(l.id)}>
                                     <BanIcon />
-                                    Darsni bekor qilish
+                                    {t.groups.cancelLesson}
                                   </DropdownMenuItem>
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>
@@ -243,7 +274,7 @@ function GroupPage() {
                   {lessons.data?.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center text-muted-foreground">
-                        Start berilgach darslar shu yerda paydo bo'ladi
+                        {t.groups.noLessonsYet}
                       </TableCell>
                     </TableRow>
                   )}
@@ -270,6 +301,7 @@ function Info({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 function EnrollDialog({ groupId, existing, onDone }: { groupId: string; existing: string[]; onDone: () => void }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
   const [picked, setPicked] = useState<string[]>([])
@@ -281,7 +313,7 @@ function EnrollDialog({ groupId, existing, onDone }: { groupId: string; existing
   const enroll = useMutation({
     mutationFn: () => api.post(`/groups/${groupId}/students`, { student_ids: picked }),
     onSuccess: () => {
-      toast.success(`${picked.length} ta o'quvchi qo'shildi`)
+      toast.success(t.groups.enrolled(picked.length))
       setPicked([])
       setOpen(false)
       onDone()
@@ -295,19 +327,19 @@ function EnrollDialog({ groupId, existing, onDone }: { groupId: string; existing
       <DialogTrigger asChild>
         <Button size="sm">
           <UserPlusIcon data-icon="inline-start" />
-          Qo'shish
+          {t.groups.addStudents}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Guruhga o'quvchi qo'shish</DialogTitle>
-          <DialogDescription>Yangi o'quvchi bo'lsa, avval "O'quvchilar" bo'limida yarating</DialogDescription>
+          <DialogTitle>{t.groups.enrollTitle}</DialogTitle>
+          <DialogDescription>{t.groups.enrollDesc}</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="enroll-q" className="sr-only">
-            Qidirish
+            {t.common.search}
           </FieldLabel>
-          <Input id="enroll-q" placeholder="Ism yoki telefon..." value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input id="enroll-q" placeholder={t.common.searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} />
         </Field>
         <ScrollArea className="h-72 rounded-md border">
           <div className="flex flex-col">
@@ -324,13 +356,13 @@ function EnrollDialog({ groupId, existing, onDone }: { groupId: string; existing
                 </FieldLabel>
               </Field>
             ))}
-            {available.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Topilmadi</p>}
+            {available.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">{t.common.notFound}</p>}
           </div>
         </ScrollArea>
         <DialogFooter>
           <Button onClick={() => enroll.mutate()} disabled={!picked.length || enroll.isPending}>
             {enroll.isPending && <Spinner data-icon="inline-start" />}
-            {picked.length || ""} ta qo'shish
+            {t.groups.enrollSubmit(picked.length)}
           </Button>
         </DialogFooter>
       </DialogContent>

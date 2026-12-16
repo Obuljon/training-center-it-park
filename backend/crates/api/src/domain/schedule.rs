@@ -87,20 +87,14 @@ mod tests {
     fn start_in_middle_of_week() {
         // Payshanba kuni start, darslar Du/Chor/Ju
         let dates = generate_lesson_dates(d("2027-01-07"), &[1, 3, 5], 3, &HashSet::new()).unwrap();
-        assert_eq!(
-            dates,
-            vec![d("2027-01-08"), d("2027-01-11"), d("2027-01-13")]
-        );
+        assert_eq!(dates, vec![d("2027-01-08"), d("2027-01-11"), d("2027-01-13")]);
     }
 
     #[test]
     fn holiday_is_skipped_and_lesson_moves_to_end() {
         let holidays: HashSet<_> = [d("2027-01-06")].into();
         let dates = generate_lesson_dates(d("2027-01-04"), &[1, 3, 5], 3, &holidays).unwrap();
-        assert_eq!(
-            dates,
-            vec![d("2027-01-04"), d("2027-01-08"), d("2027-01-11")]
-        );
+        assert_eq!(dates, vec![d("2027-01-04"), d("2027-01-08"), d("2027-01-11")]);
     }
 
     #[test]

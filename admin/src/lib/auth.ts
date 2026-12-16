@@ -13,6 +13,9 @@ export const auth = {
     localStorage.setItem(TOKEN, token)
     localStorage.setItem(USER, JSON.stringify(user))
   },
+  setUser(user: Person) {
+    localStorage.setItem(USER, JSON.stringify(user))
+  },
   logout() {
     localStorage.removeItem(TOKEN)
     localStorage.removeItem(USER)

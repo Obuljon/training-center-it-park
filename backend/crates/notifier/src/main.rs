@@ -4,7 +4,7 @@
 //! Buyruqlar:
 //!   notifier login              — markaz Telegram akkauntiga bir marta kirish (telefon + kod)
 //!   notifier run                — navbatni kuzatib xabar yuborish (asosiy rejim)
-//!   notifier tts "matn"         — faqat TTS ni sinash: ./data/voice/test.ogg yaratadi
+//!   notifier tts "matn" [uz|ru|en] — faqat TTS ni sinash: ./data/voice/test.ogg yaratadi
 //!   notifier send-test @user    — bitta test xabar (matn + ovoz) yuborish
 
 mod config;
@@ -21,9 +21,7 @@ use crate::{config::Config, telegram::Telegram, tts::Tts};
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| "notifier=info".into()),
-        )
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "notifier=info".into()))
         .init();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +34,8 @@ async fn main() -> anyhow::Result<()> {
         let text = args.get(1).cloned().unwrap_or_else(|| {
             "Assalomu alaykum. Farzandingiz bugun darsga kelmadi. Hurmat bilan, IT Park o'quv markazi.".into()
         });
-        let v = tts.synthesize(&text, "test").await?;
+        let lang = args.get(2).map(String::as_str).unwrap_or("uz");
+        let v = tts.synthesize(&text, lang, "test").await?;
         println!("Tayyor: {} ({} soniya)", v.path.display(), v.duration_secs);
         return Ok(());
     }
@@ -47,10 +46,7 @@ async fn main() -> anyhow::Result<()> {
     match cmd {
         "login" => {
             tg.authorize(true).await?;
-            println!(
-                "Kirildi: {}. Endi `notifier run` ni ishga tushiring.",
-                tg.me().await?
-            );
+            println!("Kirildi: {}. Endi `notifier run` ni ishga tushiring.", tg.me().await?);
         }
         "send-test" => {
             let target = args
@@ -67,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
             tg.send_text(to.chat_id, text).await?;
             let tts = Tts::new(cfg.tts.clone(), cfg.voice_dir.clone())?;
             if tts.enabled() {
-                let v = tts.synthesize(text, "send-test").await?;
+                let v = tts.synthesize(text, "uz", "send-test").await?;
                 tg.send_voice(to.chat_id, &v.path, v.duration_secs).await?;
             }
             println!("Yuborildi ✓");
@@ -94,7 +90,7 @@ fn config_tts_only() -> anyhow::Result<config::TtsConfig> {
         ("TG_API_ID", "0"),
         ("TG_API_HASH", "unused"),
     ] {
-        if std::env::var(k).is_err() {
+        if std::env::var(k).map(|v| v.is_empty()).unwrap_or(true) {
             unsafe { std::env::set_var(k, v) };
         }
     }

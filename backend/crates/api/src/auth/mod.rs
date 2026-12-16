@@ -36,6 +36,7 @@ impl Role {
         }
     }
 
+    /// Owner tizimda yagona: uni hech kim (o'zi ham) qo'sha olmaydi — faqat API start'da bootstrap qilinadi.
     /// Kim kimni qo'sha oladi:
     /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → teacher/student
     pub fn can_create(&self, target: Role) -> bool {
@@ -60,7 +61,13 @@ pub struct Claims {
     pub sub: Uuid,
     pub role: Role,
     pub exp: i64,
+    /// Parolni majburiy yangilash kerak (default owner birinchi kirganda)
+    #[serde(default)]
+    pub pwc: bool,
 }
+
+/// `pwc` token bilan faqat shu yo'llarga ruxsat bor
+const ALLOWED_BEFORE_PASSWORD_CHANGE: &[&str] = &["/api/auth/me", "/api/auth/credentials", "/api/auth/language"];
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -81,10 +88,7 @@ impl AuthUser {
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let token = parts
             .headers
             .get(axum::http::header::AUTHORIZATION)
@@ -97,6 +101,15 @@ impl FromRequestParts<AppState> for AuthUser {
             &Validation::default(),
         )
         .map_err(|_| AppError::Unauthorized)?;
+        // `nest("/api", ..)` ichida `parts.uri` prefiksiz bo'ladi — asl yo'lni olamiz
+        let path = parts
+            .extensions
+            .get::<axum::extract::OriginalUri>()
+            .map(|u| u.0.path().to_owned())
+            .unwrap_or_else(|| parts.uri.path().to_owned());
+        if data.claims.pwc && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(&path.as_str()) {
+            return Err(AppError::PasswordChangeRequired);
+        }
         Ok(AuthUser {
             id: data.claims.sub,
             role: data.claims.role,
@@ -104,11 +117,16 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
-pub fn issue_token(state: &AppState, id: Uuid, role: Role) -> Result<String, AppError> {
+pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool) -> Result<String, AppError> {
     let exp = (chrono::Utc::now() + chrono::Duration::hours(state.cfg.jwt_ttl_hours)).timestamp();
     encode(
         &Header::default(),
-        &Claims { sub: id, role, exp },
+        &Claims {
+            sub: id,
+            role,
+            exp,
+            pwc,
+        },
         &EncodingKey::from_secret(state.cfg.jwt_secret.as_bytes()),
     )
     .map_err(|e| AppError::Other(e.into()))
@@ -124,11 +142,7 @@ pub fn hash_password(password: &str) -> Result<String, AppError> {
 
 pub fn verify_password(password: &str, hash: &str) -> bool {
     PasswordHash::new(hash)
-        .map(|h| {
-            Argon2::default()
-                .verify_password(password.as_bytes(), &h)
-                .is_ok()
-        })
+        .map(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
         .unwrap_or(false)
 }
 

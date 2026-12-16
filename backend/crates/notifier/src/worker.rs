@@ -16,6 +16,7 @@ struct Job {
     send_text: bool,
     send_voice: bool,
     text: String,
+    language: String,
     parent_id: Uuid,
     parent_name: String,
     phone: String,
@@ -29,10 +30,7 @@ pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Res
         .execute(&db)
         .await?;
     tts.cleanup_old().await;
-    tracing::info!(
-        tts = tts.enabled(),
-        "worker ishga tushdi, navbat kuzatilmoqda"
-    );
+    tracing::info!(tts = tts.enabled(), "worker ishga tushdi, navbat kuzatilmoqda");
 
     loop {
         match claim(&db).await {
@@ -41,10 +39,12 @@ pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Res
                 let attempts = job.attempts;
                 match process(&tg, &tts, &db, job).await {
                     Ok(()) => {
-                        sqlx::query("UPDATE notification_jobs SET status='sent', sent_at=now(), last_error=NULL WHERE id=$1")
-                            .bind(id)
-                            .execute(&db)
-                            .await?;
+                        sqlx::query(
+                            "UPDATE notification_jobs SET status='sent', sent_at=now(), last_error=NULL WHERE id=$1",
+                        )
+                        .bind(id)
+                        .execute(&db)
+                        .await?;
                         tracing::info!(%id, "yuborildi");
                     }
                     Err(e) => {
@@ -85,9 +85,9 @@ async fn claim(db: &PgPool) -> sqlx::Result<Option<Job>> {
          ), upd AS (
             UPDATE notification_jobs n SET status = 'processing', attempts = n.attempts + 1
             FROM next WHERE n.id = next.id
-            RETURNING n.id, n.attempts, n.send_text, n.send_voice, n.text, n.parent_contact_id
+            RETURNING n.id, n.attempts, n.send_text, n.send_voice, n.text, n.language, n.parent_contact_id
          )
-         SELECT upd.id, upd.attempts, upd.send_text, upd.send_voice, upd.text,
+         SELECT upd.id, upd.attempts, upd.send_text, upd.send_voice, upd.text, upd.language,
                 pc.id AS parent_id, pc.full_name AS parent_name, pc.phone, pc.telegram_username, pc.telegram_user_id
          FROM upd JOIN parent_contacts pc ON pc.id = upd.parent_contact_id",
     )
@@ -115,9 +115,8 @@ async fn process(tg: &Telegram, tts: &Tts, db: &PgPool, job: Job) -> anyhow::Res
         tg.send_text(to.chat_id, &job.text).await?;
     }
     if job.send_voice && tts.enabled() {
-        let voice = tts.synthesize(&job.text, &job.id.to_string()).await?;
-        tg.send_voice(to.chat_id, &voice.path, voice.duration_secs)
-            .await?;
+        let voice = tts.synthesize(&job.text, &job.language, &job.id.to_string()).await?;
+        tg.send_voice(to.chat_id, &voice.path, voice.duration_secs).await?;
     }
     Ok(())
 }

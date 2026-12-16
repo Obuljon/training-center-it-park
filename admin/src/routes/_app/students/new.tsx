@@ -1,37 +1,45 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { LabelInfo } from "@/components/info-hint"
 import { PageHeader } from "@/components/page"
-import { ParentsFields, emptyParent, parentSchema } from "@/components/parents-fields"
+import { ParentsFields, emptyParent, makeParentSchema } from "@/components/parents-fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { useI18n } from "@/i18n"
 import { api, errorMessage, type Group, type StudentDetail } from "@/lib/api"
 
 export const Route = createFileRoute("/_app/students/new")({ component: NewStudent })
 
-const schema = z.object({
-  full_name: z.string().trim().min(2, "Ismni kiriting"),
-  phone: z.string().trim(),
-  birth_date: z.string(),
-  group_id: z.string(),
-  parents: z.array(parentSchema),
-})
-type FormValues = z.infer<typeof schema>
-
 function NewStudent() {
+  const { t, lang } = useI18n()
   const navigate = useNavigate()
+  const schema = useMemo(
+    () =>
+      z.object({
+        full_name: z.string().trim().min(2, t.students.v.name),
+        phone: z.string().trim(),
+        birth_date: z.string(),
+        group_id: z.string(),
+        parents: z.array(makeParentSchema(t.parents.v)),
+      }),
+    [t],
+  )
+  type FormValues = z.infer<typeof schema>
+
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api.get<Group[]>("/groups").then((r) => r.data) })
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { full_name: "", phone: "+998", birth_date: "", group_id: "", parents: [emptyParent()] },
+    defaultValues: { full_name: "", phone: "+998", birth_date: "", group_id: "", parents: [emptyParent(lang)] },
   })
   const { errors } = form.formState
 
@@ -47,7 +55,7 @@ function NewStudent() {
         })
         .then((r) => r.data),
     onSuccess: (s) => {
-      toast.success(`${s.full_name} qo'shildi`)
+      toast.success(t.students.created(s.full_name))
       navigate({ to: "/students/$id", params: { id: s.id } })
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -57,39 +65,50 @@ function NewStudent() {
 
   return (
     <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="flex max-w-3xl flex-col gap-6">
-      <PageHeader title="Yangi o'quvchi" description="O'quvchi ma'lumotlari va ota-ona nazorati" />
+      <PageHeader title={t.students.newTitle} description={t.students.newDesc} />
 
       <Card>
         <CardHeader>
-          <CardTitle>O'quvchi</CardTitle>
-          <CardDescription>Asosiy ma'lumotlar</CardDescription>
+          <CardTitle>{t.students.card}</CardTitle>
+          <CardDescription>{t.students.cardDesc}</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <Field data-invalid={!!errors.full_name}>
-              <FieldLabel htmlFor="full_name">F.I.Sh.</FieldLabel>
-              <Input id="full_name" placeholder="Karimov Aziz" aria-invalid={!!errors.full_name} {...form.register("full_name")} />
+              <LabelInfo htmlFor="full_name" help={t.help.studentFullName}>
+                {t.students.fullName}
+              </LabelInfo>
+              <Input
+                id="full_name"
+                placeholder="Karimov Aziz"
+                aria-invalid={!!errors.full_name}
+                {...form.register("full_name")}
+              />
               <FieldError>{errors.full_name?.message}</FieldError>
             </Field>
             <div className="grid gap-6 md:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="phone">Telefon (ixtiyoriy)</FieldLabel>
+                <LabelInfo htmlFor="phone" help={t.help.studentPhone}>
+                  {t.students.phone} ({t.common.optional})
+                </LabelInfo>
                 <Input id="phone" type="tel" {...form.register("phone")} />
               </Field>
               <Field>
-                <FieldLabel htmlFor="birth_date">Tug'ilgan sana</FieldLabel>
+                <LabelInfo htmlFor="birth_date" help={t.help.studentBirthDate}>
+                  {t.students.birthDate}
+                </LabelInfo>
                 <Input id="birth_date" type="date" {...form.register("birth_date")} />
               </Field>
             </div>
             <Field>
-              <FieldLabel>Guruhga qo'shish</FieldLabel>
+              <LabelInfo help={t.help.studentGroup}>{t.students.addToGroup}</LabelInfo>
               <Controller
                 control={form.control}
                 name="group_id"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Keyinroq qo'shaman" />
+                      <SelectValue placeholder={t.students.laterGroup} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
@@ -103,7 +122,7 @@ function NewStudent() {
                   </Select>
                 )}
               />
-              <FieldDescription>Faqat qoralama va faol guruhlar ko'rsatiladi</FieldDescription>
+              <FieldDescription>{t.students.groupHint}</FieldDescription>
             </Field>
           </FieldGroup>
         </CardContent>
@@ -111,23 +130,19 @@ function NewStudent() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Ota-ona nazorati</CardTitle>
-          <CardDescription>Davomat haqida xabar oladigan ota-ona yoki vasiy</CardDescription>
+          <CardTitle>{t.students.parentControl}</CardTitle>
+          <CardDescription>{t.students.parentsCardDesc}</CardDescription>
         </CardHeader>
         <CardContent>
-          <ParentsFields
-            control={form.control as never}
-            register={form.register as never}
-            errors={errors.parents as never}
-          />
+          <ParentsFields control={form.control as never} register={form.register as never} errors={errors.parents as never} />
         </CardContent>
         <CardFooter className="justify-end gap-2 border-t">
           <Button type="button" variant="outline" onClick={() => navigate({ to: "/students" })}>
-            Bekor qilish
+            {t.common.cancel}
           </Button>
           <Button type="submit" disabled={create.isPending}>
             {create.isPending && <Spinner data-icon="inline-start" />}
-            Saqlash
+            {t.common.save}
           </Button>
         </CardFooter>
       </Card>

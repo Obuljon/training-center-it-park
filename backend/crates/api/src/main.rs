@@ -6,6 +6,7 @@ mod auth;
 mod config;
 mod domain;
 mod error;
+mod i18n;
 mod jobs;
 mod modules;
 mod state;
@@ -23,9 +24,7 @@ use crate::{auth::hash_password, config::Config, state::AppState};
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| "api=info,tower_http=info".into()),
-        )
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "api=info,tower_http=info".into()))
         .init();
 
     let cfg = Config::from_env()?;
@@ -37,10 +36,7 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("../../migrations").run(&db).await?;
     tracing::info!("migratsiyalar bajarildi");
 
-    let state = AppState {
-        db,
-        cfg: Arc::new(cfg),
-    };
+    let state = AppState { db, cfg: Arc::new(cfg) };
     bootstrap_owner(&state).await?;
     jobs::spawn(state.clone());
 
@@ -53,53 +49,58 @@ async fn main() -> anyhow::Result<()> {
                 .filter_map(|o| o.parse::<HeaderValue>().ok())
                 .collect::<Vec<_>>(),
         )
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-        ])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT_LANGUAGE]);
 
     let app = modules::router()
         .with_state(state.clone())
+        // Accept-Language / ?lang= → xabarlar tili (uz | ru | en)
+        .layer(axum::middleware::from_fn(i18n::lang_layer))
         .layer(cors)
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(&state.cfg.bind_addr).await?;
     tracing::info!("API: http://{}", state.cfg.bind_addr);
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 
-/// Bazada owner bo'lmasa — OWNER_PHONE / OWNER_PASSWORD dan yaratadi
+/// Bazada owner bo'lmasa default owner yaratadi: login `OWNER_LOGIN` (default "owner"),
+/// parol `OWNER_PASSWORD` (default "owner12345"). Birinchi kirishda login va parol majburiy yangilanadi.
 async fn bootstrap_owner(st: &AppState) -> anyhow::Result<()> {
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM persons WHERE role = 'owner' AND deleted_at IS NULL)",
-    )
-    .fetch_one(&st.db)
-    .await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM persons WHERE role = 'owner' AND deleted_at IS NULL)")
+            .fetch_one(&st.db)
+            .await?;
     if exists {
         return Ok(());
     }
-    let (Some(phone), Some(pass)) = (&st.cfg.owner_phone, &st.cfg.owner_password) else {
-        tracing::warn!("Owner yo'q: OWNER_PHONE va OWNER_PASSWORD ni .env da bering");
-        return Ok(());
-    };
-    let hash = hash_password(pass).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-    sqlx::query(
-        "INSERT INTO persons (full_name, phone, role, password_hash) VALUES ($1, $2, 'owner', $3)",
+    let hash = hash_password(&st.cfg.owner_password).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    // Bir vaqtda bir nechta API nusxasi ishga tushsa ham owner bitta bo'ladi (persons_single_owner indeksi)
+    let res = sqlx::query(
+        "INSERT INTO persons (full_name, username, role, password_hash, must_change_password)
+         VALUES ($1, $2, 'owner', $3, TRUE)",
     )
     .bind(&st.cfg.owner_name)
-    .bind(modules::persons::normalize_phone(phone))
+    .bind(&st.cfg.owner_login)
     .bind(hash)
     .execute(&st.db)
-    .await?;
-    tracing::info!("Owner yaratildi: {phone}");
+    .await;
+    match res {
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+            tracing::info!("Owner boshqa nusxa tomonidan allaqachon yaratilgan");
+            return Ok(());
+        }
+        r => {
+            r?;
+        }
+    }
+    tracing::warn!(
+        login = %st.cfg.owner_login,
+        "Default owner yaratildi. Panelga shu login va OWNER_PASSWORD bilan kiring — \
+         birinchi kirishda login va parolni yangilash talab qilinadi."
+    );
     Ok(())
 }
 

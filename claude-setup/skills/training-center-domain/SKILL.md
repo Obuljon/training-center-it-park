@@ -10,6 +10,16 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 ## Odamlar va rollar
 
 - Hamma bitta `persons` jadvalida: `owner`, `admin`, `manager`, `teacher`, `student`. Farq faqat `role`.
+- **Owner yagona**: tizimda faqat bitta faol owner. Kafolatlar: `persons_single_owner` unique indeksi (baza),
+  `Role::can_create` hech kimga owner yaratishga ruxsat bermaydi, owner'ni nofaol qilish yoki o'chirish taqiqlangan,
+  bootstrap parallel ishga tushishda unique xatoni yutib yuboradi.
+- **Default owner**: bazada owner bo'lmasa API start'da `OWNER_LOGIN`/`OWNER_PASSWORD` (default `owner`/`owner12345`)
+  bilan `must_change_password = true` holda yaratiladi. Login javobidagi JWT'da `pwc: true` bo'ladi va
+  `AuthUser` extractor `/api/auth/me` va `/api/auth/credentials` dan boshqa hamma joyda
+  `403 password_change_required` qaytaradi. `POST /auth/credentials` yangi login (default'dan farqli)
+  va parolni o'rnatadi, `pwc`siz yangi token beradi. Frontend: `/account` sahifasi, `_app` redirect.
+- Kirish: **login (username) yoki telefon** + parol. Login `^[a-z0-9_.]{3,32}$`, faqat raqam bo'lmasin;
+  parol ≥ 8 belgi, harf + raqam, loginni o'z ichiga olmasin (`modules/auth.rs` ↔ `routes/_app/account.tsx`).
 - Kim kimni qo'shadi (`Role::can_create`, frontendda `creatableRoles`):
   - owner → admin, manager, teacher, student
   - admin → manager, teacher, student
@@ -54,6 +64,15 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - `/api/public/*` — auth yo'q. **Hech qachon** o'quvchilar, telefonlar, ota-ona ma'lumotlarini qaytarmang.
 - Ariza → `leads` (`new → contacted → trial → enrolled/rejected`). `convert` lidni o'quvchiga aylantiradi.
 - Spam himoyasi: honeypot maydon `website` + bitta raqamdan 10 daqiqada ≤3 ariza.
+
+## Tillar va captcha
+
+- 3 til: uz (asosiy), ru, en. Panel tili — `persons.language` (POST /auth/language), ota-ona xabar tili —
+  `parent_contacts.language` → `notification_jobs.language` → matn shabloni va TTS ovozi.
+- Markaz nomi har tilda: `CENTER_NAME`, `CENTER_NAME_RU`, `CENTER_NAME_EN`.
+- Captcha: `GET /api/captcha` → `{id, image}`; himoyalangan so'rovlar `captcha_id` + `captcha` yuboradi.
+  Javob `captchas` jadvalida, tekshiruvda (to'g'ri/noto'g'ri) o'chiriladi. Xato kodi `"captcha"` → frontend yangisini oladi.
+- Kurs nomi/tavsifi hozircha bitta tilda (kiritilgan tilda) saqlanadi — ko'p tilli kurs kontenti keyingi bosqich.
 
 ## Keyingi bosqichlar (hali yo'q)
 

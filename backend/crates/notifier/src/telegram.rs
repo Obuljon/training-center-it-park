@@ -45,10 +45,7 @@ impl Telegram {
         let res = results.clone();
         tokio::spawn(async move {
             loop {
-                let got = tokio::task::spawn_blocking(tdlib_rs::receive)
-                    .await
-                    .ok()
-                    .flatten();
+                let got = tokio::task::spawn_blocking(tdlib_rs::receive).await.ok().flatten();
                 match got {
                     Some((update, _)) => handle_update(update, &auth_tx, &res),
                     None => tokio::time::sleep(Duration::from_millis(20)).await,
@@ -107,11 +104,7 @@ impl Telegram {
             match state {
                 Some(AuthorizationState::Ready) => return Ok(()),
                 Some(AuthorizationState::WaitTdlibParameters) | None => {}
-                Some(
-                    AuthorizationState::Closed
-                    | AuthorizationState::Closing
-                    | AuthorizationState::LoggingOut,
-                ) => {
+                Some(AuthorizationState::Closed | AuthorizationState::Closing | AuthorizationState::LoggingOut) => {
                     bail!("TDLib sessiyasi yopildi")
                 }
                 Some(other) if !interactive => {
@@ -121,42 +114,32 @@ impl Telegram {
                 }
                 Some(AuthorizationState::WaitPhoneNumber) => {
                     let phone = ask("Markaz Telegram raqami (+998...): ");
-                    if let Err(e) =
-                        functions::set_authentication_phone_number(phone, None, self.client_id)
-                            .await
-                    {
+                    if let Err(e) = functions::set_authentication_phone_number(phone, None, self.client_id).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitCode(_)) => {
                     let code = ask("Telegram'ga kelgan kod: ");
-                    if let Err(e) = functions::check_authentication_code(code, self.client_id).await
-                    {
+                    if let Err(e) = functions::check_authentication_code(code, self.client_id).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitPassword(_)) => {
                     let pass = ask("Ikki bosqichli parol (2FA): ");
-                    if let Err(e) =
-                        functions::check_authentication_password(pass, self.client_id).await
-                    {
+                    if let Err(e) = functions::check_authentication_password(pass, self.client_id).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitEmailAddress(_)) => {
                     let email = ask("Email: ");
-                    if let Err(e) =
-                        functions::set_authentication_email_address(email, self.client_id).await
-                    {
+                    if let Err(e) = functions::set_authentication_email_address(email, self.client_id).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitEmailCode(_)) => {
                     let code = ask("Emailga kelgan kod: ");
                     let r = functions::check_authentication_email_code(
-                        enums::EmailAddressAuthentication::Code(
-                            types::EmailAddressAuthenticationCode { code },
-                        ),
+                        enums::EmailAddressAuthentication::Code(types::EmailAddressAuthenticationCode { code }),
                         self.client_id,
                     )
                     .await;
@@ -168,9 +151,7 @@ impl Telegram {
                     println!("Boshqa qurilmada tasdiqlang: {}", x.link);
                 }
                 Some(AuthorizationState::WaitRegistration(_)) => {
-                    bail!(
-                        "Bu raqam Telegram'da ro'yxatdan o'tmagan — avval telefonda Telegram'ga kiring"
-                    )
+                    bail!("Bu raqam Telegram'da ro'yxatdan o'tmagan — avval telefonda Telegram'ga kiring")
                 }
                 Some(other) => tracing::debug!(?other, "auth holati"),
             }
@@ -200,8 +181,7 @@ impl Telegram {
         display_name: &str,
     ) -> anyhow::Result<Recipient> {
         if let Some(uid) = cached_user_id
-            && let Ok(enums::Chat::Chat(chat)) =
-                functions::create_private_chat(uid, false, self.client_id).await
+            && let Ok(enums::Chat::Chat(chat)) = functions::create_private_chat(uid, false, self.client_id).await
         {
             return Ok(Recipient {
                 chat_id: chat.id,
@@ -232,10 +212,9 @@ impl Telegram {
         match functions::import_contacts(vec![contact], self.client_id).await {
             Ok(enums::ImportedContacts::ImportedContacts(r)) => match r.user_ids.first() {
                 Some(&uid) if uid != 0 => {
-                    let enums::Chat::Chat(chat) =
-                        functions::create_private_chat(uid, false, self.client_id)
-                            .await
-                            .map_err(|e| anyhow!(e.message))?;
+                    let enums::Chat::Chat(chat) = functions::create_private_chat(uid, false, self.client_id)
+                        .await
+                        .map_err(|e| anyhow!(e.message))?;
                     return Ok(Recipient {
                         chat_id: chat.id,
                         user_id: uid,
@@ -262,12 +241,7 @@ impl Telegram {
         self.send(chat_id, content, Duration::from_secs(30)).await
     }
 
-    pub async fn send_voice(
-        &self,
-        chat_id: i64,
-        path: &std::path::Path,
-        duration: i32,
-    ) -> anyhow::Result<()> {
+    pub async fn send_voice(&self, chat_id: i64, path: &std::path::Path, duration: i32) -> anyhow::Result<()> {
         let path = std::fs::canonicalize(path).context("ovozli fayl topilmadi")?;
         let content = InputMessageContent::InputMessageVoiceNote(types::InputMessageVoiceNote {
             voice_note: InputFile::Local(types::InputFileLocal {
@@ -283,16 +257,10 @@ impl Telegram {
     }
 
     /// Xabar yuboradi va Telegram serveri qabul qilganini (MessageSendSucceeded) kutadi.
-    async fn send(
-        &self,
-        chat_id: i64,
-        content: InputMessageContent,
-        timeout: Duration,
-    ) -> anyhow::Result<()> {
-        let enums::Message::Message(msg) =
-            functions::send_message(chat_id, None, None, None, content, self.client_id)
-                .await
-                .map_err(|e| anyhow!("sendMessage: {}", e.message))?;
+    async fn send(&self, chat_id: i64, content: InputMessageContent, timeout: Duration) -> anyhow::Result<()> {
+        let enums::Message::Message(msg) = functions::send_message(chat_id, None, None, None, content, self.client_id)
+            .await
+            .map_err(|e| anyhow!("sendMessage: {}", e.message))?;
         let temp_id = msg.id;
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
@@ -307,11 +275,7 @@ impl Telegram {
     }
 }
 
-fn handle_update(
-    update: Update,
-    auth_tx: &watch::Sender<Option<AuthorizationState>>,
-    results: &SendResults,
-) {
+fn handle_update(update: Update, auth_tx: &watch::Sender<Option<AuthorizationState>>, results: &SendResults) {
     match update {
         Update::AuthorizationState(u) => {
             let _ = auth_tx.send(Some(u.authorization_state));
@@ -320,10 +284,10 @@ fn handle_update(
             results.lock().unwrap().insert(u.old_message_id, Ok(()));
         }
         Update::MessageSendFailed(u) => {
-            results.lock().unwrap().insert(
-                u.old_message_id,
-                Err(format!("{} ({})", u.error.message, u.error.code)),
-            );
+            results
+                .lock()
+                .unwrap()
+                .insert(u.old_message_id, Err(format!("{} ({})", u.error.message, u.error.code)));
         }
         _ => {}
     }

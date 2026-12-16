@@ -33,8 +33,7 @@ pub struct Lead {
     pub created_at: DateTime<Utc>,
 }
 
-const LEAD_SELECT: &str =
-    "SELECT l.id, l.full_name, l.phone, l.course_id, c.name AS course_name, l.group_id, l.source,
+const LEAD_SELECT: &str = "SELECT l.id, l.full_name, l.phone, l.course_id, c.name AS course_name, l.group_id, l.source,
     l.status, l.note, l.assigned_manager_id, l.student_id, l.created_at
     FROM leads l LEFT JOIN courses c ON c.id = l.course_id";
 
@@ -109,9 +108,7 @@ pub async fn convert(
         .await?
         .ok_or(AppError::NotFound("Lid"))?;
     if lead.student_id.is_some() {
-        return Err(AppError::Conflict(
-            "Lid allaqachon o'quvchiga aylantirilgan".into(),
-        ));
+        return Err(AppError::Conflict("Lid allaqachon o'quvchiga aylantirilgan".into()));
     }
     let mut tx = st.db.begin().await?;
     let p = insert_person(
@@ -137,15 +134,7 @@ pub async fn convert(
         .bind(p.id)
         .execute(&mut *tx)
         .await?;
-    audit::log(
-        &mut *tx,
-        user.id,
-        "convert",
-        "lead",
-        id,
-        json!({ "student": p.id }),
-    )
-    .await;
+    audit::log(&mut *tx, user.id, "convert", "lead", id, json!({ "student": p.id })).await;
     tx.commit().await?;
     Ok(Json(json!({ "ok": true, "student_id": p.id })))
 }

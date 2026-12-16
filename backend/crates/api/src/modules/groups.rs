@@ -77,11 +77,7 @@ async fn fetch_group(st: &AppState, id: Uuid) -> AppResult<GroupRow> {
         .ok_or(AppError::NotFound("Guruh"))
 }
 
-pub async fn get_one(
-    user: AuthUser,
-    State(st): State<AppState>,
-    Path(id): Path<Uuid>,
-) -> AppResult<Json<GroupRow>> {
+pub async fn get_one(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<GroupRow>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
     let g = fetch_group(&st, id).await?;
     if user.role == Role::Teacher && g.teacher_id != user.id {
@@ -126,9 +122,7 @@ pub async fn create(
 ) -> AppResult<Json<GroupRow>> {
     user.require(STAFF)?;
     if req.end_time <= req.start_time {
-        return Err(AppError::bad(
-            "Tugash vaqti boshlanish vaqtidan keyin bo'lishi kerak",
-        ));
+        return Err(AppError::bad("Tugash vaqti boshlanish vaqtidan keyin bo'lishi kerak"));
     }
     if req.week_days.is_empty() || req.week_days.iter().any(|d| !(1..=7).contains(d)) {
         return Err(AppError::bad(
@@ -162,15 +156,7 @@ pub async fn create(
     .bind(user.id)
     .fetch_one(&st.db)
     .await?;
-    audit::log(
-        &st.db,
-        user.id,
-        "create",
-        "group",
-        id,
-        json!({ "name": req.name }),
-    )
-    .await;
+    audit::log(&st.db, user.id, "create", "group", id, json!({ "name": req.name })).await;
     Ok(Json(fetch_group(&st, id).await?))
 }
 
@@ -280,11 +266,7 @@ pub async fn students(
     Ok(Json(rows))
 }
 
-pub async fn enroll_in_tx(
-    tx: &mut sqlx::PgConnection,
-    group_id: Uuid,
-    student_id: Uuid,
-) -> AppResult<()> {
+pub async fn enroll_in_tx(tx: &mut sqlx::PgConnection, group_id: Uuid, student_id: Uuid) -> AppResult<()> {
     let (capacity, status): (i32, String) =
         sqlx::query_as("SELECT capacity, status FROM groups WHERE id = $1 FOR UPDATE")
             .bind(group_id)
@@ -294,16 +276,12 @@ pub async fn enroll_in_tx(
     if status == "finished" || status == "cancelled" {
         return Err(AppError::Conflict("Guruh yopilgan".into()));
     }
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM enrollments WHERE group_id = $1 AND status = 'active'",
-    )
-    .bind(group_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM enrollments WHERE group_id = $1 AND status = 'active'")
+        .bind(group_id)
+        .fetch_one(&mut *tx)
+        .await?;
     if count >= capacity as i64 {
-        return Err(AppError::Conflict(format!(
-            "Guruh to'lgan ({capacity} o'rin)"
-        )));
+        return Err(AppError::Conflict(format!("Guruh to'lgan ({capacity} o'rin)")));
     }
     sqlx::query(
         "INSERT INTO enrollments (group_id, student_id, joined_at) VALUES ($1, $2, CURRENT_DATE)
@@ -386,20 +364,14 @@ pub async fn start(
     if g.status != "draft" {
         return Err(AppError::Conflict("Guruh allaqachon boshlangan".into()));
     }
-    let holidays: HashSet<NaiveDate> =
-        sqlx::query_scalar("SELECT date FROM holidays WHERE date >= $1")
-            .bind(g.start_date)
-            .fetch_all(&st.db)
-            .await?
-            .into_iter()
-            .collect();
-    let dates = generate_lesson_dates(
-        g.start_date,
-        &g.week_days,
-        g.total_lessons as usize,
-        &holidays,
-    )
-    .map_err(|e| AppError::bad(e.to_string()))?;
+    let holidays: HashSet<NaiveDate> = sqlx::query_scalar("SELECT date FROM holidays WHERE date >= $1")
+        .bind(g.start_date)
+        .fetch_all(&st.db)
+        .await?
+        .into_iter()
+        .collect();
+    let dates = generate_lesson_dates(g.start_date, &g.week_days, g.total_lessons as usize, &holidays)
+        .map_err(|e| AppError::bad(e.to_string()))?;
 
     let mut tx = st.db.begin().await?;
 
@@ -426,10 +398,7 @@ pub async fn start(
             .iter()
             .map(|c| format!("{} — {} ({})", c.date, c.group_name, c.reason))
             .collect();
-        return Err(AppError::Conflict(format!(
-            "Jadval to'qnashuvi: {}",
-            list.join("; ")
-        )));
+        return Err(AppError::Conflict(format!("Jadval to'qnashuvi: {}", list.join("; "))));
     }
 
     let nums: Vec<i32> = (1..=dates.len() as i32).collect();

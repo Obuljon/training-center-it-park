@@ -4,7 +4,11 @@ O'quv markazi uchun to'liq tizim:
 
 - **Boshqaruv paneli** (shadcn/ui): owner → admin → manager → o'qituvchi → o'quvchi rollari, kurslar, guruhlar, avtomatik dars jadvali, yo'qlama, arizalar.
 - **Ota-ona nazorati**: o'quvchi qo'shilganda ota-onaning telefoni va Telegram username'i kiritiladi. O'quvchi darsga kelmasa, ota-onaga **matnli va ovozli** xabar avtomatik yuboriladi (TDLib orqali, xuddi odam yozgandek).
-- **Landing**: o'qishga kirmoqchi bo'lganlar kurslar, dastur, yaqin guruhlar va bo'sh joylarni ko'radi va ariza qoldiradi.
+- **Landing**: o'qishga kirmoqchi bo'lganlar kurslar, dastur, yaqin guruhlar va bo'sh joylarni ko'radi va ariza qoldiradi (IT Park yashil dizayni).
+- **3 til — o'zbekcha, ruscha, inglizcha**: panel, landing (`/uz`, `/ru`, `/en`), server xabarlari va ota-onaga boradigan xabarlar (har bir ota-ona o'z tilida).
+- **(i) tugmalari**: panelda har bir maydon va sozlama yonida — bosilganda u aynan nima qilishi batafsil tushuntiriladi.
+- **Ko'rinish**: yorug' / qorong'i / tizim rejimi va 10 ta asosiy rang (yashil, ko'k, moviy, sariq, pushti, malla, qizil, binafsha, to'q sariq, kulrang).
+- **Captcha**: kirish, parolni yangilash va ariza formasida 5 belgili rasm (bir martalik — parolni terib ko'rishdan himoya).
 
 ```
 landing (Next.js) ──┐                    ┌── admin (React + shadcn/ui)
@@ -21,6 +25,31 @@ landing (Next.js) ──┐                    ┌── admin (React + shadcn/u
 
 Talablar: Rust (stable), Node 20+, Docker (yoki PostgreSQL 16), ffmpeg.
 
+### Bitta buyruq bilan
+
+```bash
+./start.sh                 # baza + API + panel + landing (+ notifier, agar sozlangan bo'lsa)
+./start.sh --no-landing    # landing'siz
+./start.sh --release       # Rust release rejimida
+```
+
+Skript o'zi: talablarni va band portlarni tekshiradi, `backend/.env` ni (tasodifiy `JWT_SECRET` bilan) yaratadi,
+PostgreSQL'ni Docker orqali ko'taradi (yoki lokal bazadan foydalanadi), `npm install` va `cargo build` qiladi,
+API tayyor bo'lishini kutadi, so'ng panel va landing'ni ishga tushiradi. Hamma loglar terminalda rangli prefiks bilan
+va `./logs/*.log` da. **Ctrl+C** — hammasi birga to'xtaydi; xizmatlardan biri yiqilsa, qolganlari ham to'xtatiladi.
+
+**Lokal PostgreSQL'da `password authentication failed` chiqsa** — `start.sh` buni o'zi aniqlab, loyiha uchun alohida
+foydalanuvchi va baza yaratishni taklif qiladi. Qo'lda: `bash backend/scripts/setup-db.sh` (`sudo -u postgres` orqali
+yoki superuser paroli so'raladi; `backend/.env` dagi `DATABASE_URL` avtomatik yangilanadi, qayta ishga tushirish xavfsiz).
+
+| Xizmat | Manzil |
+|---|---|
+| API | http://localhost:8080 |
+| Boshqaruv paneli | http://localhost:5173 |
+| Landing | http://localhost:3000 |
+
+### Qo'lda (alohida-alohida)
+
 ```bash
 # 1. Baza
 docker compose up -d
@@ -33,13 +62,29 @@ cargo run -p api              # http://localhost:8080, migratsiyalar avtomatik, 
 # 3. Panel
 cd ../admin
 npm install
-npm run dev                   # http://localhost:5173  (login: OWNER_PHONE / OWNER_PASSWORD)
+npm run dev                   # http://localhost:5173
 
 # 4. Landing
 cd ../landing
 npm install
 npm run dev                   # http://localhost:3000
 ```
+
+## Birinchi kirish (default owner)
+
+Tizimda **faqat bitta owner** bo'ladi (baza darajasida kafolatlangan; uni o'chirib yoki nofaol qilib bo'lmaydi).
+API birinchi marta ishga tushganda bazada owner bo'lmasa, avtomatik yaratiladi:
+
+| Login | Parol |
+|---|---|
+| `owner` | `owner12345` |
+
+(`.env` dagi `OWNER_LOGIN` / `OWNER_PASSWORD` bilan o'zgartirish mumkin.)
+
+Shu ma'lumotlar bilan kirganingizda panel **faqat "Hisobni sozlash" sahifasini** ochadi: yangi login, parol
+(kamida 8 belgi, harf + raqam), ism va telefonni kiritmaguningizcha boshqa bo'limlar va API yopiq
+(`403 password_change_required`). Keyin login **yoki** telefon raqam bilan kirasiz. Parolni keyinroq
+"Profil va parol" sahifasidan o'zgartirish mumkin.
 
 ## Ota-onaga Telegram xabarlari (notifier)
 

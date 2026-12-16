@@ -18,19 +18,24 @@ use crate::{
     state::AppState,
 };
 
-pub const PERSON_COLS: &str = "id, full_name, phone, role, status, birth_date, photo_url, bio, show_on_landing, created_by, created_at";
+pub const PERSON_COLS: &str = "id, full_name, phone, username, role, status, birth_date, photo_url, bio, \
+     show_on_landing, must_change_password, language, created_by, created_at";
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct Person {
     pub id: Uuid,
     pub full_name: String,
     pub phone: Option<String>,
+    pub username: Option<String>,
     pub role: Role,
     pub status: String,
     pub birth_date: Option<NaiveDate>,
     pub photo_url: Option<String>,
     pub bio: Option<String>,
     pub show_on_landing: bool,
+    pub must_change_password: bool,
+    /// Panel tili
+    pub language: crate::i18n::Lang,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
 }
@@ -77,11 +82,7 @@ pub struct CreatePerson {
 }
 
 /// Rol ierarxiyasini tekshirib odam qo'shadi. `students.rs` ham shu funksiyadan foydalanadi.
-pub async fn insert_person(
-    tx: &mut sqlx::PgConnection,
-    actor: &AuthUser,
-    req: &CreatePerson,
-) -> AppResult<Person> {
+pub async fn insert_person(tx: &mut sqlx::PgConnection, actor: &AuthUser, req: &CreatePerson) -> AppResult<Person> {
     if !actor.role.can_create(req.role) {
         return Err(AppError::Forbidden);
     }
@@ -128,11 +129,7 @@ pub async fn create(
     Ok(Json(p))
 }
 
-pub async fn get_one(
-    user: AuthUser,
-    State(st): State<AppState>,
-    Path(id): Path<Uuid>,
-) -> AppResult<Json<Person>> {
+pub async fn get_one(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<Person>> {
     if user.id != id {
         user.require(STAFF)?;
     }
@@ -164,15 +161,18 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(req): Json<UpdatePerson>,
 ) -> AppResult<Json<Person>> {
-    let target_role: Role =
-        sqlx::query_scalar("SELECT role FROM persons WHERE id = $1 AND deleted_at IS NULL")
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or(AppError::NotFound("Odam"))?;
+    let target_role: Role = sqlx::query_scalar("SELECT role FROM persons WHERE id = $1 AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or(AppError::NotFound("Odam"))?;
     // O'zini tahrirlash mumkin; boshqani — faqat ierarxiya bo'yicha yuqoridagi xodim
     if user.id != id && !user.role.can_create(target_role) {
         return Err(AppError::Forbidden);
+    }
+    // Owner yagona — uni nofaol qilib bo'lmaydi (aks holda tizim egasiz qoladi)
+    if target_role == Role::Owner && req.status.as_deref().is_some_and(|s| s != "active") {
+        return Err(AppError::bad("Owner'ni nofaol qilib bo'lmaydi"));
     }
     if let Some(s) = &req.status
         && !["active", "inactive"].contains(&s.as_str())
@@ -217,21 +217,21 @@ pub async fn remove(
     State(st): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
-    let target_role: Role =
-        sqlx::query_scalar("SELECT role FROM persons WHERE id = $1 AND deleted_at IS NULL")
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or(AppError::NotFound("Odam"))?;
+    let target_role: Role = sqlx::query_scalar("SELECT role FROM persons WHERE id = $1 AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or(AppError::NotFound("Odam"))?;
+    if target_role == Role::Owner {
+        return Err(AppError::bad("Owner'ni o'chirib bo'lmaydi"));
+    }
     if !user.role.can_create(target_role) {
         return Err(AppError::Forbidden);
     }
-    sqlx::query(
-        "UPDATE persons SET deleted_at = now(), status = 'inactive', phone = NULL WHERE id = $1",
-    )
-    .bind(id)
-    .execute(&st.db)
-    .await?;
+    sqlx::query("UPDATE persons SET deleted_at = now(), status = 'inactive', phone = NULL WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     audit::log(&st.db, user.id, "delete", "person", id, json!({})).await;
     Ok(Json(json!({ "ok": true })))
 }

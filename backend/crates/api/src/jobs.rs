@@ -46,6 +46,9 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
             .execute(&st.db)
             .await?;
     }
+    sqlx::query("DELETE FROM captchas WHERE expires_at < now() - interval '1 hour'")
+        .execute(&st.db)
+        .await?;
     if done > 0 || !finished.is_empty() {
         tracing::info!(
             lessons_completed = done,

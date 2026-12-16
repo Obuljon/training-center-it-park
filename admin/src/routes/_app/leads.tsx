@@ -4,26 +4,24 @@ import { InboxIcon, UserCheckIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { InfoHint } from "@/components/info-hint"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useT } from "@/i18n"
 import { api, errorMessage, type Lead } from "@/lib/api"
-import { dateTime } from "@/lib/format"
+import { useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/leads")({ component: Leads })
 
-const STATUS: Record<Lead["status"], string> = {
-  new: "Yangi",
-  contacted: "Bog'lanildi",
-  trial: "Sinov darsi",
-  enrolled: "O'quvchi",
-  rejected: "Rad etildi",
-}
+const STATUSES: Lead["status"][] = ["new", "contacted", "trial", "enrolled", "rejected"]
 
 function Leads() {
+  const t = useT()
+  const { dateTime } = useFmt()
   const qc = useQueryClient()
   const [filter, setFilter] = useState<string>("new")
   const { data, isLoading } = useQuery({
@@ -38,7 +36,7 @@ function Leads() {
   const convert = useMutation({
     mutationFn: (id: string) => api.post(`/leads/${id}/convert`),
     onSuccess: () => {
-      toast.success("O'quvchi yaratildi", { description: "Endi o'quvchi sahifasida ota-ona ma'lumotlarini kiriting" })
+      toast.success(t.leads.converted, { description: t.leads.convertedDesc })
       qc.invalidateQueries({ queryKey: ["leads"] })
       qc.invalidateQueries({ queryKey: ["students"] })
     },
@@ -47,31 +45,38 @@ function Leads() {
 
   return (
     <>
-      <PageHeader title="Arizalar" description="Landing sahifadan kelgan arizalar (lidlar)" />
+      <PageHeader title={t.leads.title} description={t.leads.desc} />
       <ToggleGroup type="single" variant="outline" value={filter} onValueChange={(v) => v && setFilter(v)}>
-        <ToggleGroupItem value="all">Barchasi</ToggleGroupItem>
-        {Object.entries(STATUS).map(([k, v]) => (
+        <ToggleGroupItem value="all">{t.leads.all}</ToggleGroupItem>
+        {STATUSES.map((k) => (
           <ToggleGroupItem key={k} value={k}>
-            {v}
+            {t.leadStatus[k]}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
       {isLoading ? (
         <TableSkeleton />
       ) : !data?.length ? (
-        <EmptyState icon={<InboxIcon />} title="Ariza yo'q" />
+        <EmptyState icon={<InboxIcon />} title={t.leads.empty} />
       ) : (
         <Card className="py-0">
           <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">Ism</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead>Kurs</TableHead>
-                  <TableHead>Vaqt</TableHead>
-                  <TableHead>Holat</TableHead>
-                  <TableHead className="pr-4" />
+                  <TableHead className="pl-4">{t.leads.name}</TableHead>
+                  <TableHead>{t.leads.phone}</TableHead>
+                  <TableHead>{t.leads.course}</TableHead>
+                  <TableHead>{t.leads.time}</TableHead>
+                  <TableHead>
+                    <div className="flex items-center gap-1">
+                      {t.leads.status}
+                      <InfoHint help={t.help.leadStatus} />
+                    </div>
+                  </TableHead>
+                  <TableHead className="pr-4 text-right">
+                    <InfoHint help={t.help.leadConvert} />
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -87,7 +92,7 @@ function Leads() {
                     <TableCell className="text-muted-foreground">{dateTime(l.created_at)}</TableCell>
                     <TableCell>
                       {l.status === "enrolled" ? (
-                        <StatusBadge status="enrolled">{STATUS.enrolled}</StatusBadge>
+                        <StatusBadge status="enrolled">{t.leadStatus.enrolled}</StatusBadge>
                       ) : (
                         <Select value={l.status} onValueChange={(status) => update.mutate({ id: l.id, status })}>
                           <SelectTrigger size="sm" className="w-36">
@@ -95,13 +100,11 @@ function Leads() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
-                              {Object.entries(STATUS)
-                                .filter(([k]) => k !== "enrolled")
-                                .map(([k, v]) => (
-                                  <SelectItem key={k} value={k}>
-                                    {v}
-                                  </SelectItem>
-                                ))}
+                              {STATUSES.filter((k) => k !== "enrolled").map((k) => (
+                                <SelectItem key={k} value={k}>
+                                  {t.leadStatus[k]}
+                                </SelectItem>
+                              ))}
                             </SelectGroup>
                           </SelectContent>
                         </Select>
@@ -111,7 +114,7 @@ function Leads() {
                       {!l.student_id && (
                         <Button size="sm" variant="outline" onClick={() => convert.mutate(l.id)}>
                           <UserCheckIcon data-icon="inline-start" />
-                          O'quvchiga aylantirish
+                          {t.leads.convert}
                         </Button>
                       )}
                     </TableCell>

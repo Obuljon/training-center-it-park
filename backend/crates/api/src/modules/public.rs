@@ -70,10 +70,7 @@ pub struct PublicCourseFull {
     pub image_url: Option<String>,
 }
 
-pub async fn course_detail(
-    State(st): State<AppState>,
-    Path(slug): Path<String>,
-) -> AppResult<Json<serde_json::Value>> {
+pub async fn course_detail(State(st): State<AppState>, Path(slug): Path<String>) -> AppResult<Json<serde_json::Value>> {
     let c: PublicCourseFull = sqlx::query_as(
         "SELECT id, slug, name, short_desc, description, level, price, total_lessons, image_url
          FROM courses WHERE slug = $1 AND is_published",
@@ -94,9 +91,7 @@ pub async fn course_detail(
     .bind(c.id)
     .fetch_all(&st.db)
     .await?;
-    Ok(Json(
-        json!({ "course": c, "modules": modules, "groups": groups }),
-    ))
+    Ok(Json(json!({ "course": c, "modules": modules, "groups": groups })))
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -129,35 +124,41 @@ pub struct LeadReq {
     /// Honeypot: odam to'ldirmaydigan yashirin maydon. To'ldirilgan bo'lsa — bot.
     #[serde(default)]
     pub website: String,
+    pub captcha_id: Option<Uuid>,
+    pub captcha: Option<String>,
 }
 
-pub async fn create_lead(
-    State(st): State<AppState>,
-    Json(r): Json<LeadReq>,
-) -> AppResult<Json<serde_json::Value>> {
+pub async fn create_lead(State(st): State<AppState>, Json(r): Json<LeadReq>) -> AppResult<Json<serde_json::Value>> {
     if !r.website.is_empty() {
         return Ok(Json(json!({ "ok": true })));
     }
     r.validate()?;
+    crate::modules::captcha::verify(&st, r.captcha_id, r.captcha.as_deref()).await?;
     let phone = normalize_phone(&r.phone);
     // Oddiy spam himoyasi: bitta raqamdan 10 daqiqada 3 tadan ko'p ariza yo'q
-    let recent: i64 = sqlx::query_scalar("SELECT count(*) FROM leads WHERE phone = $1 AND created_at > now() - interval '10 minutes'")
-        .bind(&phone)
-        .fetch_one(&st.db)
-        .await?;
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM leads WHERE phone = $1 AND created_at > now() - interval '10 minutes'",
+    )
+    .bind(&phone)
+    .fetch_one(&st.db)
+    .await?;
     if recent >= 3 {
         return Err(AppError::Conflict(
             "Arizangiz qabul qilingan, tez orada bog'lanamiz".into(),
         ));
     }
-    sqlx::query("INSERT INTO leads (full_name, phone, course_id, group_id) VALUES ($1,$2,$3,$4)")
-        .bind(r.full_name.trim())
-        .bind(phone)
-        .bind(r.course_id)
-        .bind(r.group_id)
-        .execute(&st.db)
-        .await?;
+    sqlx::query(
+        // Landing keshi eski bo'lishi mumkin (kurs/guruh o'chirilgan) — ariza baribir saqlanadi, havola esa bo'sh qoladi
+        "INSERT INTO leads (full_name, phone, course_id, group_id)
+         VALUES ($1, $2, (SELECT id FROM courses WHERE id = $3), (SELECT id FROM groups WHERE id = $4))",
+    )
+    .bind(r.full_name.trim())
+    .bind(phone)
+    .bind(r.course_id)
+    .bind(r.group_id)
+    .execute(&st.db)
+    .await?;
     Ok(Json(
-        json!({ "ok": true, "message": "Rahmat! Menejerimiz tez orada siz bilan bog'lanadi." }),
+        json!({ "ok": true, "message": crate::i18n::t("Rahmat! Menejerimiz tez orada siz bilan bog'lanadi.") }),
     ))
 }

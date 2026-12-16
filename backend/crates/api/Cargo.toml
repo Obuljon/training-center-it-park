@@ -19,6 +19,7 @@ argon2 = "0.5"
 validator = { version = "0.20", features = ["derive"] }
 thiserror = "2"
 anyhow = "1"
+captcha = { version = "1.0.0", default-features = false }
 dotenvy = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

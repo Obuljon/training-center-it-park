@@ -24,6 +24,7 @@ pub struct NotificationRow {
     pub send_text: bool,
     pub send_voice: bool,
     pub text: String,
+    pub language: String,
     pub status: String,
     pub attempts: i32,
     pub last_error: Option<String>,
@@ -45,7 +46,7 @@ pub async fn list(
     user.require(STAFF)?;
     let rows = sqlx::query_as(
         "SELECT n.id, n.kind, s.full_name AS student_name, pc.full_name AS parent_name, pc.phone AS parent_phone,
-                pc.telegram_username, n.send_text, n.send_voice, n.text, n.status, n.attempts, n.last_error,
+                pc.telegram_username, n.send_text, n.send_voice, n.text, n.language, n.status, n.attempts, n.last_error,
                 n.send_after, n.sent_at, n.created_at
          FROM notification_jobs n
          JOIN persons s ON s.id = n.student_id

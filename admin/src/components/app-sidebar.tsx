@@ -7,15 +7,13 @@ import {
   InboxIcon,
   LayoutDashboardIcon,
   LogOutIcon,
-  MoonIcon,
+  KeyRoundIcon,
   SettingsIcon,
-  SunIcon,
   UserCogIcon,
   UsersIcon,
   UsersRoundIcon,
 } from "lucide-react"
 
-import { useTheme } from "@/components/theme-provider"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -40,39 +38,40 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import type { Role } from "@/lib/api"
+import { useT, type Dict } from "@/i18n"
 import { auth } from "@/lib/auth"
-import { ROLE_LABEL } from "@/lib/format"
 
-type Item = { to: string; label: string; icon: typeof UsersIcon; roles?: Role[] }
+type Item = { to: string; label: keyof Dict["nav"]; icon: typeof UsersIcon; roles?: Role[] }
 
 const STAFF: Role[] = ["owner", "admin", "manager"]
 
 const MAIN: Item[] = [
-  { to: "/", label: "Bosh sahifa", icon: LayoutDashboardIcon, roles: STAFF },
-  { to: "/attendance", label: "Yo'qlama", icon: ClipboardCheckIcon },
-  { to: "/groups", label: "Guruhlar", icon: UsersRoundIcon },
-  { to: "/students", label: "O'quvchilar", icon: UsersIcon },
-  { to: "/courses", label: "Kurslar", icon: BookOpenIcon, roles: STAFF },
+  { to: "/", label: "dashboard", icon: LayoutDashboardIcon, roles: STAFF },
+  { to: "/attendance", label: "attendance", icon: ClipboardCheckIcon },
+  { to: "/groups", label: "groups", icon: UsersRoundIcon },
+  { to: "/students", label: "students", icon: UsersIcon },
+  { to: "/courses", label: "courses", icon: BookOpenIcon, roles: STAFF },
 ]
 
 const MANAGE: Item[] = [
-  { to: "/leads", label: "Arizalar", icon: InboxIcon, roles: STAFF },
-  { to: "/notifications", label: "Ota-ona xabarlari", icon: BellRingIcon, roles: STAFF },
-  { to: "/staff", label: "Xodimlar", icon: UserCogIcon, roles: STAFF },
-  { to: "/settings", label: "Sozlamalar", icon: SettingsIcon, roles: STAFF },
+  { to: "/leads", label: "leads", icon: InboxIcon, roles: STAFF },
+  { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
+  { to: "/staff", label: "staff", icon: UserCogIcon, roles: STAFF },
+  { to: "/settings", label: "settings", icon: SettingsIcon, roles: STAFF },
 ]
 
 function Menu({ items, role }: { items: Item[]; role?: Role }) {
+  const t = useT()
   return (
     <SidebarMenu>
       {items
         .filter((i) => !i.roles || (role && i.roles.includes(role)))
         .map((item) => (
           <SidebarMenuItem key={item.to}>
-            <SidebarMenuButton asChild tooltip={item.label}>
+            <SidebarMenuButton asChild tooltip={t.nav[item.label]}>
               <Link to={item.to} activeOptions={{ exact: item.to === "/" }} activeProps={{ "data-active": true }}>
                 <item.icon />
-                <span>{item.label}</span>
+                <span>{t.nav[item.label]}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -84,7 +83,7 @@ function Menu({ items, role }: { items: Item[]; role?: Role }) {
 export function AppSidebar() {
   const user = auth.getUser()
   const navigate = useNavigate()
-  const { theme, setTheme } = useTheme()
+  const t = useT()
   const initials = user?.full_name
     .split(" ")
     .map((s) => s[0])
@@ -103,7 +102,7 @@ export function AppSidebar() {
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold">IT Park</span>
-                  <span className="truncate text-xs text-muted-foreground">O'quv markazi</span>
+                  <span className="truncate text-xs text-muted-foreground">{t.nav.center}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -111,19 +110,23 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>O'quv jarayoni</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <Menu items={MAIN} role={user?.role} />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        {user && STAFF.includes(user.role) && (
-          <SidebarGroup>
-            <SidebarGroupLabel>Boshqaruv</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <Menu items={MANAGE} role={user.role} />
-            </SidebarGroupContent>
-          </SidebarGroup>
+        {!user?.must_change_password && (
+          <>
+            <SidebarGroup>
+              <SidebarGroupLabel>{t.nav.groupLearning}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <Menu items={MAIN} role={user?.role} />
+              </SidebarGroupContent>
+            </SidebarGroup>
+            {user && STAFF.includes(user.role) && (
+              <SidebarGroup>
+                <SidebarGroupLabel>{t.nav.groupManage}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <Menu items={MANAGE} role={user.role} />
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
+          </>
         )}
       </SidebarContent>
       <SidebarFooter>
@@ -137,17 +140,17 @@ export function AppSidebar() {
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user?.full_name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{user && ROLE_LABEL[user.role]}</span>
+                    <span className="truncate text-xs text-muted-foreground">{user && t.roles[user.role]}</span>
                   </div>
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="right" align="end" className="w-56">
-                <DropdownMenuLabel>{user?.phone}</DropdownMenuLabel>
+                <DropdownMenuLabel>{user?.username ? `@${user.username}` : user?.phone}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-                    {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-                    {theme === "dark" ? "Yorug' rejim" : "Qorong'i rejim"}
+                  <DropdownMenuItem onClick={() => navigate({ to: "/account" })}>
+                    <KeyRoundIcon />
+                    {t.nav.account}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
@@ -157,7 +160,7 @@ export function AppSidebar() {
                     }}
                   >
                     <LogOutIcon />
-                    Chiqish
+                    {t.common.logout}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
