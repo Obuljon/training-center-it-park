@@ -210,7 +210,7 @@ run() {
   (
     cd "$dir"
     exec "$@"
-  ) > >(tee -a "logs/$name.log" | sed -u "s/^/${color}$(printf '%-8s' "[$name]")${N} /") 2>&1 &
+  ) > >(tee -a "logs/$name.log" | sed -u "/^[[:space:]]*$/d; s/^/${color}$(printf '%-8s' "[$name]")${N} /") 2>&1 &
   PIDS+=($!)
 }
 
