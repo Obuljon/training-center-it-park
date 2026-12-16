@@ -8,7 +8,9 @@ use crate::state::AppState;
 pub mod audit;
 pub mod auth;
 pub mod captcha;
+pub mod chat;
 pub mod courses;
+pub mod faq;
 pub mod groups;
 pub mod leads;
 pub mod lessons;
@@ -72,11 +74,22 @@ pub fn router() -> Router<AppState> {
         .route("/notifications/{id}/retry", post(notifications::retry))
         // statistika
         .route("/stats", get(stats::dashboard))
+        // chatbot (panel)
+        .route("/chat/overview", get(chat::overview))
+        .route("/chat/sessions", get(chat::sessions))
+        .route("/chat/sessions/{id}", get(chat::session_messages))
+        .route("/faq", get(faq::list).post(faq::create))
+        .route("/faq/{id}", put(faq::update).delete(faq::remove))
         // ommaviy (landing) — auth talab qilinmaydi
         .route("/public/courses", get(public::courses))
         .route("/public/courses/{slug}", get(public::course_detail))
         .route("/public/teachers", get(public::teachers))
-        .route("/public/leads", post(public::create_lead));
+        .route("/public/leads", post(public::create_lead))
+        .route("/public/info", get(public::info))
+        .route("/public/stats", get(public::stats))
+        .route("/public/groups", get(public::upcoming_groups))
+        .route("/public/faq", get(faq::public_list))
+        .route("/public/chat", post(chat::chat));
 
     Router::new().nest("/api", api).route("/health", get(|| async { "ok" }))
 }

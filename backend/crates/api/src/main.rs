@@ -11,7 +11,7 @@ mod jobs;
 mod modules;
 mod state;
 
-use std::{sync::Arc, time::Duration};
+use std::{net::SocketAddr, time::Duration};
 
 use axum::http::{HeaderValue, Method, header};
 use sqlx::postgres::PgPoolOptions;
@@ -36,7 +36,7 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("../../migrations").run(&db).await?;
     tracing::info!("migratsiyalar bajarildi");
 
-    let state = AppState { db, cfg: Arc::new(cfg) };
+    let state = AppState::new(db, cfg)?;
     bootstrap_owner(&state).await?;
     jobs::spawn(state.clone());
 
@@ -62,7 +62,8 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&state.cfg.bind_addr).await?;
     tracing::info!("API: http://{}", state.cfg.bind_addr);
-    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 

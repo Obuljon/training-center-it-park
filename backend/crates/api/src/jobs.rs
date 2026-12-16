@@ -1,6 +1,7 @@
 //! Fon vazifalari (har 10 daqiqada):
 //! - vaqti o'tgan, lekin yo'qlama qilinmagan darslarni `completed` qiladi
 //! - barcha darslari o'tgan guruhlarni `finished`, o'quvchilarini `finished` qiladi
+//! - 30 kundan eski chatbot suhbatlari va sarf statistikasini o'chiradi
 
 use std::time::Duration;
 
@@ -49,6 +50,17 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM captchas WHERE expires_at < now() - interval '1 hour'")
         .execute(&st.db)
         .await?;
+    let chats = sqlx::query("DELETE FROM chat_sessions WHERE last_at < now() - interval '30 days'")
+        .execute(&st.db)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM chat_usage WHERE day < $1::date - 30")
+        .bind(today)
+        .execute(&st.db)
+        .await?;
+    if chats > 0 {
+        tracing::info!(chat_sessions_deleted = chats, "eski suhbatlar tozalandi");
+    }
     if done > 0 || !finished.is_empty() {
         tracing::info!(
             lessons_completed = done,

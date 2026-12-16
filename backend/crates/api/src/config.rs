@@ -17,6 +17,57 @@ pub struct Config {
     pub owner_login: String,
     pub owner_password: String,
     pub owner_name: String,
+    /// Markaz kontaktlari (landing footer, chatbot). Bo'sh bo'lsa ko'rsatilmaydi.
+    pub contacts: Contacts,
+    pub chat: ChatConfig,
+    /// API reverse proxy (Next rewrite, nginx) ortida bo'lsa — mijoz IP'si `X-Forwarded-For` dan olinadi
+    pub trust_proxy: bool,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Contacts {
+    pub address_uz: Option<String>,
+    pub address_ru: Option<String>,
+    pub address_en: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub telegram: Option<String>,
+    pub instagram: Option<String>,
+    pub map_url: Option<String>,
+}
+
+impl Contacts {
+    pub fn address(&self, lang: crate::i18n::Lang) -> Option<&str> {
+        let l = match lang {
+            crate::i18n::Lang::Uz => &self.address_uz,
+            crate::i18n::Lang::Ru => &self.address_ru,
+            crate::i18n::Lang::En => &self.address_en,
+        };
+        l.as_deref().or(self.address_uz.as_deref())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChatProviderKind {
+    Faq,
+    Anthropic,
+}
+
+#[derive(Clone, Debug)]
+pub struct ChatConfig {
+    pub provider: ChatProviderKind,
+    pub anthropic_api_key: Option<String>,
+    pub model: String,
+    /// Bitta IP yoki bitta sessiyadan daqiqasiga nechta xabar
+    pub rate_limit_per_minute: u32,
+    /// Kuniga nechta LLM so'rovi; tugasa FaqProvider javob beradi
+    pub daily_limit: i32,
+}
+
+impl ChatConfig {
+    pub fn llm_enabled(&self) -> bool {
+        self.provider == ChatProviderKind::Anthropic && self.anthropic_api_key.is_some()
+    }
 }
 
 impl Config {
@@ -51,6 +102,28 @@ impl Config {
             owner_login: get("OWNER_LOGIN").unwrap_or_else(|| "owner".into()).to_lowercase(),
             owner_password: get("OWNER_PASSWORD").unwrap_or_else(|| "owner12345".into()),
             owner_name: get("OWNER_NAME").unwrap_or_else(|| "Owner".into()),
+            contacts: Contacts {
+                address_uz: get("CENTER_ADDRESS"),
+                address_ru: get("CENTER_ADDRESS_RU"),
+                address_en: get("CENTER_ADDRESS_EN"),
+                phone: get("CENTER_PHONE"),
+                email: get("CENTER_EMAIL"),
+                telegram: get("CENTER_TELEGRAM"),
+                instagram: get("CENTER_INSTAGRAM"),
+                map_url: get("CENTER_MAP_URL"),
+            },
+            chat: ChatConfig {
+                provider: match get("CHAT_PROVIDER").as_deref().map(str::to_ascii_lowercase).as_deref() {
+                    None | Some("faq") => ChatProviderKind::Faq,
+                    Some("anthropic") => ChatProviderKind::Anthropic,
+                    Some(o) => anyhow::bail!("CHAT_PROVIDER noto'g'ri: {o} (faq | anthropic)"),
+                },
+                anthropic_api_key: get("ANTHROPIC_API_KEY"),
+                model: get("CHAT_MODEL").unwrap_or_else(|| "claude-opus-5-5".into()),
+                rate_limit_per_minute: get("CHAT_RATE_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(10).max(1),
+                daily_limit: get("CHAT_DAILY_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(500).max(0),
+            },
+            trust_proxy: matches!(get("TRUST_PROXY").as_deref(), Some("1" | "true" | "yes")),
         })
     }
 }

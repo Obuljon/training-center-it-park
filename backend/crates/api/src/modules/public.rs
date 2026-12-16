@@ -113,6 +113,47 @@ pub async fn teachers(State(st): State<AppState>) -> AppResult<Json<Vec<PublicTe
     ))
 }
 
+/// Markaz nomi va kontaktlari (`CENTER_*` env). Faqat markazning o'z ma'lumoti.
+pub async fn info(State(st): State<AppState>) -> Json<serde_json::Value> {
+    let lang = crate::i18n::current();
+    let c = &st.cfg.contacts;
+    Json(json!({
+        "name": st.cfg.center_name(lang),
+        "address": c.address(lang),
+        "phone": c.phone,
+        "email": c.email,
+        "telegram": c.telegram,
+        "instagram": c.instagram,
+        "map_url": c.map_url,
+    }))
+}
+
+/// Umumiy sonlar (agregat — shaxsiy ma'lumot yo'q)
+pub async fn stats(State(st): State<AppState>) -> AppResult<Json<serde_json::Value>> {
+    let (courses, active_groups, open_groups, teachers): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM courses WHERE is_published),
+                (SELECT count(*) FROM groups WHERE status = 'active'),
+                (SELECT count(*) FROM groups WHERE is_open_for_enrollment AND status IN ('draft','active')
+                   AND start_date >= CURRENT_DATE),
+                (SELECT count(*) FROM persons WHERE role = 'teacher' AND status = 'active' AND deleted_at IS NULL)",
+    )
+    .fetch_one(&st.db)
+    .await?;
+    Ok(Json(json!({
+        "courses": courses, "active_groups": active_groups, "open_groups": open_groups, "teachers": teachers,
+    })))
+}
+
+/// Yaqin boshlanadigan ochiq guruhlar (barcha kurslar bo'yicha)
+pub async fn upcoming_groups(State(st): State<AppState>) -> AppResult<Json<Vec<crate::modules::chat::GroupInfoRow>>> {
+    Ok(Json(
+        sqlx::query_as(crate::modules::chat::UPCOMING_GROUPS_SQL)
+            .bind(12_i64)
+            .fetch_all(&st.db)
+            .await?,
+    ))
+}
+
 #[derive(Debug, Deserialize, Validate)]
 pub struct LeadReq {
     #[validate(length(min = 2, max = 100))]
@@ -126,6 +167,10 @@ pub struct LeadReq {
     pub website: String,
     pub captcha_id: Option<Uuid>,
     pub captcha: Option<String>,
+    /// `landing` (default) yoki `chatbot`
+    pub source: Option<String>,
+    /// Chat ichidan yuborilgan bo'lsa — suhbatni ariza bilan bog'lash uchun
+    pub chat_session_id: Option<Uuid>,
 }
 
 pub async fn create_lead(State(st): State<AppState>, Json(r): Json<LeadReq>) -> AppResult<Json<serde_json::Value>> {
@@ -133,6 +178,10 @@ pub async fn create_lead(State(st): State<AppState>, Json(r): Json<LeadReq>) -> 
         return Ok(Json(json!({ "ok": true })));
     }
     r.validate()?;
+    let source = r.source.as_deref().unwrap_or("landing");
+    if !["landing", "chatbot"].contains(&source) {
+        return Err(AppError::bad("Noto'g'ri ariza manbasi"));
+    }
     crate::modules::captcha::verify(&st, r.captcha_id, r.captcha.as_deref()).await?;
     let phone = normalize_phone(&r.phone);
     // Oddiy spam himoyasi: bitta raqamdan 10 daqiqada 3 tadan ko'p ariza yo'q
@@ -147,17 +196,28 @@ pub async fn create_lead(State(st): State<AppState>, Json(r): Json<LeadReq>) -> 
             "Arizangiz qabul qilingan, tez orada bog'lanamiz".into(),
         ));
     }
-    sqlx::query(
+    let lead_id: Uuid = sqlx::query_scalar(
         // Landing keshi eski bo'lishi mumkin (kurs/guruh o'chirilgan) — ariza baribir saqlanadi, havola esa bo'sh qoladi
-        "INSERT INTO leads (full_name, phone, course_id, group_id)
-         VALUES ($1, $2, (SELECT id FROM courses WHERE id = $3), (SELECT id FROM groups WHERE id = $4))",
+        "INSERT INTO leads (full_name, phone, course_id, group_id, source)
+         VALUES ($1, $2, (SELECT id FROM courses WHERE id = $3), (SELECT id FROM groups WHERE id = $4), $5)
+         RETURNING id",
     )
     .bind(r.full_name.trim())
     .bind(phone)
     .bind(r.course_id)
     .bind(r.group_id)
-    .execute(&st.db)
+    .bind(source)
+    .fetch_one(&st.db)
     .await?;
+    if source == "chatbot"
+        && let Some(sid) = r.chat_session_id
+    {
+        sqlx::query("UPDATE chat_sessions SET lead_id = $2 WHERE id = $1 AND lead_id IS NULL")
+            .bind(sid)
+            .bind(lead_id)
+            .execute(&st.db)
+            .await?;
+    }
     Ok(Json(
         json!({ "ok": true, "message": crate::i18n::t("Rahmat! Menejerimiz tez orada siz bilan bog'lanadi.") }),
     ))

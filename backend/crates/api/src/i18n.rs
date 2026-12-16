@@ -289,6 +289,40 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Повторно отправить можно только неудачное или отменённое сообщение",
         "Only failed or cancelled messages can be resent",
     ),
+    // chatbot / FAQ
+    (
+        "Xabarlar ro'yxati bo'sh bo'lmasligi kerak",
+        "Список сообщений не должен быть пустым",
+        "The message list must not be empty",
+    ),
+    (
+        "Suhbat tarixi 20 ta xabardan oshmasligi kerak",
+        "История диалога не должна превышать 20 сообщений",
+        "The conversation history must not exceed 20 messages",
+    ),
+    ("Noto'g'ri xabar turi", "Неверный тип сообщения", "Invalid message type"),
+    (
+        "Xabar 1000 belgidan oshmasligi kerak",
+        "Сообщение не должно превышать 1000 символов",
+        "A message must not exceed 1000 characters",
+    ),
+    (
+        "Oxirgi xabar foydalanuvchidan bo'lishi kerak",
+        "Последнее сообщение должно быть от пользователя",
+        "The last message must come from the user",
+    ),
+    ("Bo'sh xabar yuborib bo'lmaydi", "Нельзя отправить пустое сообщение", "You can't send an empty message"),
+    (
+        "Juda ko'p xabar yuborildi. Bir daqiqadan so'ng qayta urinib ko'ring",
+        "Слишком много сообщений. Попробуйте снова через минуту",
+        "Too many messages. Please try again in a minute",
+    ),
+    ("Noto'g'ri ariza manbasi", "Неверный источник заявки", "Invalid request source"),
+    (
+        "TODO belgisi bor javobni e'lon qilib bo'lmaydi",
+        "Нельзя опубликовать ответ с пометкой TODO",
+        "An answer marked TODO can't be published",
+    ),
 ];
 
 /// Xabar ichidagi bo'laklar (dinamik qismlar, entity nomlari)
@@ -303,6 +337,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("Guruh", "Группа", "Group"),
     ("Dars", "Занятие", "Lesson"),
     ("Lid", "Заявка", "Lead"),
+    ("Suhbat", "Диалог", "Conversation"),
 ];
 
 fn pick<'a>(lang: Lang, row: &(&'a str, &'a str, &'a str)) -> &'a str {
@@ -396,6 +431,8 @@ mod tests {
             include_str!("error.rs"),
             include_str!("modules/auth.rs"),
             include_str!("modules/captcha.rs"),
+            include_str!("modules/chat.rs"),
+            include_str!("modules/faq.rs"),
             include_str!("modules/courses.rs"),
             include_str!("modules/groups.rs"),
             include_str!("modules/leads.rs"),
@@ -412,6 +449,7 @@ mod tests {
             "bad(\"",
             "Conflict(\"",
             "Captcha(\"",
+            "TooManyRequests(\"",
             "message = \"",
             "BAD_CREDENTIALS: &str = \"",
         ] {
