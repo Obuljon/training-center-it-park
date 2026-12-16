@@ -14,7 +14,7 @@ export function SiteHeader({ lang, t }: { lang: Lang; t: Content }) {
   return (
     <header className="sticky top-0 z-30 border-b border-ink/10 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-brand-950/90">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link href={`/${lang}`} className="shrink-0 rounded-lg" aria-label={`IT Park — ${t.nav.home}`}>
+        <Link href={`/${lang}`} className="shrink-0 rounded-lg" aria-label={`IT Park ${t.brandSub} — ${t.nav.home}`}>
           <BrandMark sub={t.brandSub} />
         </Link>
         <nav aria-label={t.nav.label} className="hidden lg:block">
