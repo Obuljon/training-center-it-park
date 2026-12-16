@@ -22,6 +22,8 @@ pub struct Config {
     pub chat: ChatConfig,
     /// API reverse proxy (Next rewrite, nginx) ortida bo'lsa — mijoz IP'si `X-Forwarded-For` dan olinadi
     pub trust_proxy: bool,
+    /// Chat/login limitlari uchun (ixtiyoriy — ulanmasa xotiradagi limiter ishlaydi)
+    pub redis_url: String,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -123,6 +125,7 @@ impl Config {
                 rate_limit_per_minute: get("CHAT_RATE_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(10).max(1),
                 daily_limit: get("CHAT_DAILY_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(500).max(0),
             },
+            redis_url: get("REDIS_URL").unwrap_or_else(|| "redis://127.0.0.1:6379".into()),
             trust_proxy: matches!(get("TRUST_PROXY").as_deref(), Some("1" | "true" | "yes")),
         })
     }

@@ -10,6 +10,7 @@ Foydalanuvchi bilan **o'zbek tilida** muloqot qiling; UI matnlari, xato xabarlar
 | `backend/crates/api` | Rust, Axum 0.8, sqlx 0.8, PostgreSQL | 8080 |
 | `backend/crates/notifier` | Rust, TDLib (`tdlib-rs`), TTS (Azure yoki lokal), ffmpeg | — |
 | `backend/migrations` | SQL migratsiyalar (API start'da avtomatik) | — |
+| lokal PostgreSQL / Redis | ma'lumotlar / faqat limitlar (chat, login, LLM kunlik hisob) | 5432 / 6379 |
 | `admin/` | React 19, Vite, TanStack Router (fayl asosida) + Query, **shadcn/ui**, Tailwind v4 | 5173 |
 | `landing/` | Next.js 16 (App Router, ISR, `[lang]` marshrut), Tailwind v4 | 3000 |
 
@@ -27,7 +28,7 @@ Foydalanuvchi bilan **o'zbek tilida** muloqot qiling; UI matnlari, xato xabarlar
 ```bash
 ./start.sh                                 # HAMMASI: baza + API + panel + landing (+ notifier); Ctrl+C — to'xtatish
 bash backend/scripts/setup-db.sh           # lokal PostgreSQL: alohida user + baza, DATABASE_URL ni yozadi
-docker compose up -d                       # PostgreSQL (Docker)
+sudo systemctl start postgresql redis-server  # lokal PostgreSQL (majburiy) + Redis (ixtiyoriy). Docker YO'Q
 cd backend && cp .env.example .env         # birinchi marta
 cargo run -p api                           # API + migratsiyalar
 cargo test -p api                          # unit testlar

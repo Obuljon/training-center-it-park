@@ -5,7 +5,13 @@
 //! u kirganda token `pwc` belgisi bilan beriladi va `POST /auth/credentials` orqali
 //! login va parolni yangilamaguncha boshqa hech bir endpoint ishlamaydi.
 
-use axum::{Json, extract::State};
+use std::net::SocketAddr;
+
+use axum::{
+    Json,
+    extract::{ConnectInfo, State},
+    http::HeaderMap,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -41,10 +47,23 @@ fn login_key(raw: &str) -> (String, Option<String>) {
     (raw.to_lowercase(), phone)
 }
 
-pub async fn login(State(st): State<AppState>, Json(req): Json<LoginReq>) -> AppResult<Json<Value>> {
+pub async fn login(
+    State(st): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(req): Json<LoginReq>,
+) -> AppResult<Json<Value>> {
+    let (username, phone) = login_key(&req.login);
+    // IP + login bo'yicha: 5 daqiqada 10 urinish (captcha'dan ham oldin). Login kalitda xeshlangan.
+    let ip = crate::modules::chat::client_ip(st.cfg.trust_proxy, &headers, peer);
+    let key = format!("{ip}:{}", crate::limits::fingerprint(phone.as_deref().unwrap_or(&username)));
+    if !st.limits.check(crate::limits::Policy::Login, &[&key]).await {
+        return Err(AppError::TooManyRequests(
+            "Juda ko'p kirish urinishi. 5 daqiqadan so'ng qayta urinib ko'ring",
+        ));
+    }
     // Captcha parol tekshiruvidan OLDIN: har bir parol urinishi yangi captcha talab qiladi
     captcha::verify(&st, req.captcha_id, req.captcha.as_deref()).await?;
-    let (username, phone) = login_key(&req.login);
     let row: Option<(uuid::Uuid, Role, Option<String>, String, bool)> = sqlx::query_as(
         "SELECT id, role, password_hash, status, must_change_password FROM persons
          WHERE deleted_at IS NULL AND (username = $1 OR ($2::text IS NOT NULL AND phone = $2))

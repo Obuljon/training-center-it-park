@@ -8,6 +8,7 @@ mod domain;
 mod error;
 mod i18n;
 mod jobs;
+mod limits;
 mod modules;
 mod state;
 
@@ -36,7 +37,7 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("../../migrations").run(&db).await?;
     tracing::info!("migratsiyalar bajarildi");
 
-    let state = AppState::new(db, cfg)?;
+    let state = AppState::new(db, cfg).await?;
     bootstrap_owner(&state).await?;
     jobs::spawn(state.clone());
 

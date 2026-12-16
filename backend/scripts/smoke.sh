@@ -1,6 +1,7 @@
 #!/bin/bash
 # API ishlab turganda: bo'sh bazada owner→admin→manager→teacher, kurs, o'quvchi+ota-ona, guruh start, yo'qlama va xabar navbatini tekshiradi.
-# Talab: curl, jq. Bo'sh bazada default owner (OWNER_LOGIN=owner / OWNER_PASSWORD=owner12345) bilan ishga tushirilgan API.
+# Talab: curl, jq, psql. Qayta (faqat chat/limitlar): SMOKE_ONLY=chat bash scripts/smoke.sh
+# Bo'sh bazada default owner (OWNER_LOGIN=owner / OWNER_PASSWORD=owner12345) bilan ishga tushirilgan API.
 set -e
 B=http://localhost:8080/api
 j() { curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $T" "$@"; }
@@ -12,7 +13,12 @@ cap() {
   ans=$(psql "$DB_URL" -Atqc "select answer from captchas where id = '$id'")
   echo "\"captcha_id\":\"$id\",\"captcha\":\"$ans\""
 }
+TMPJ=$(mktemp); trap 'rm -f "$TMPJ"' EXIT
 login() { curl -s $B/auth/login -H "Content-Type: application/json" -d "{\"login\":\"$1\",\"password\":\"$2\",$(cap)}" | jq -r .token; }
+# SMOKE_ONLY=chat — faqat chatbot/limit qismi (birinchi to'liq ishga tushirishdan keyin, masalan Redis'siz qayta tekshirish)
+if [ "${SMOKE_ONLY:-}" = chat ]; then
+T=$(login +998901000002 manager123)
+else
 echo "captcha'siz login (kutilgan: captcha):"; curl -s $B/auth/login -H "Content-Type: application/json" -d '{"login":"owner","password":"owner12345"}' | jq -r .error
 echo "noto'g'ri captcha (kutilgan: captcha):"; CID=$(curl -s $B/captcha | jq -r .id); curl -s $B/auth/login -H "Content-Type: application/json" -d "{\"login\":\"owner\",\"password\":\"owner12345\",\"captcha_id\":\"$CID\",\"captcha\":\"xxxxx\"}" | jq -r .message
 echo "o'sha captcha qayta (bir martalik, kutilgan: eskirgan):"; ANS=$(psql "$DB_URL" -Atqc "select answer from captchas where id = '$CID'"); echo "  bazada qoldimi: '${ANS}'"
@@ -52,3 +58,44 @@ curl -s $B/public/teachers | jq -c .
 curl -s -X POST $B/public/leads -H "Content-Type: application/json" -d "{\"full_name\":\"Ali Valiyev\",\"phone\":\"97 111 22 33\",\"course_id\":\"$C\",$(cap)}" | jq -c .
 echo leads:; j $B/leads | jq -c '.[] | {full_name, phone, course_name, status}'
 echo stats:; j $B/stats | jq -c 'del(.attendance_trend)'
+
+fi
+
+# ---------- chatbot + limitlar (Redis bo'lsa Redis'da, bo'lmasa API xotirasida — natija bir xil bo'lishi kerak) ----------
+echo "limitlar qayerda: $(j $B/chat/overview | jq -r .limits_backend) (redis-cli ping: $(redis-cli ping 2>/dev/null || echo yo\'q))"
+fail() { echo "  XATO: $*"; exit 1; }
+uuid() { cat /proc/sys/kernel/random/uuid; }
+chat() { curl -s -o "$TMPJ" -w '%{http_code}' $B/public/chat -H "Content-Type: application/json" -d "$1"; }
+CS=$(uuid)
+echo "chat: tez savol (FaqProvider):"
+code=$(chat "{\"session_id\":\"$CS\",\"lang\":\"uz\",\"messages\":[{\"role\":\"user\",\"content\":\"Qaysi kurslar bor?\"}]}")
+[ "$code" = 200 ] || fail "chat $code: $(cat "$TMPJ")"
+jq -c '{provider, reply: .reply[0:80], suggestions: (.suggestions|length)}' "$TMPJ"
+grep -q "Frontend (React)" "$TMPJ" || fail "javobda kurs yo'q"
+echo "chat: ariza niyati (kutilgan intent=lead):"
+chat "{\"session_id\":\"$CS\",\"lang\":\"ru\",\"messages\":[{\"role\":\"user\",\"content\":\"Хочу записаться\"}]}" >/dev/null
+jq -r .intent "$TMPJ" | grep -qx lead || fail "intent: $(cat "$TMPJ")"; echo "  lead"
+echo "chat: 1001 belgi (kutilgan 400):"
+LONG=$(printf 'a%.0s' $(seq 1 1001))
+code=$(chat "{\"session_id\":\"$CS\",\"messages\":[{\"role\":\"user\",\"content\":\"$LONG\"}]}"); [ "$code" = 400 ] || fail "$code"; jq -r .message "$TMPJ"
+echo "chat ichidan ariza (captcha bilan, source=chatbot):"
+curl -s $B/public/leads -H "Content-Type: application/json" -d "{\"full_name\":\"Chat Mehmon\",\"phone\":\"+998 97 111 22 33\",\"source\":\"chatbot\",\"chat_session_id\":\"$CS\",$(cap)}" | jq -c .
+LEAD_SRC=$(psql "$DB_URL" -Atqc "select l.source from chat_sessions s join leads l on l.id = s.lead_id where s.id = '$CS'")
+[ "$LEAD_SRC" = chatbot ] || fail "suhbat ariza bilan bog'lanmadi"; echo "  suhbat → ariza bog'landi"
+echo "telefon bazada yashirinmi:"
+chat "{\"session_id\":\"$CS\",\"messages\":[{\"role\":\"user\",\"content\":\"raqamim +998 90 123 45 67\"}]}" >/dev/null
+psql "$DB_URL" -Atqc "select content from chat_messages where session_id = '$CS' and role = 'user' order by id desc limit 1"
+echo "chat rate limit (kutilgan: 429 rate_limited):"
+CS2=$(uuid); got=""
+for _ in $(seq 1 15); do
+  code=$(chat "{\"session_id\":\"$CS2\",\"messages\":[{\"role\":\"user\",\"content\":\"salom\"}]}")
+  if [ "$code" = 429 ]; then got=$(jq -r .error "$TMPJ"); break; fi
+done
+[ "$got" = rate_limited ] || fail "429 kelmadi"; echo "  $got: $(jq -r .message "$TMPJ")"
+echo "login limiti (IP + login, 5 daqiqada 10; kutilgan 11-urinishda rate_limited):"
+FAKE="smoke_$(date +%s%N)"; last=""
+for _ in $(seq 1 11); do
+  last=$(curl -s $B/auth/login -H "Content-Type: application/json" -d "{\"login\":\"$FAKE\",\"password\":\"x\"}" | jq -r .error)
+done
+[ "$last" = rate_limited ] || fail "login limiti ishlamadi: $last"; echo "  $last"
+echo "SMOKE OK"

@@ -8,7 +8,7 @@
 #    ./start.sh --release        # Rust'ni release rejimida yig'ish (tezroq ishlaydi, sekinroq yig'iladi)
 #    ./start.sh --help
 #
-#  To'xtatish: Ctrl+C (hamma jarayonlar birga to'xtaydi; PostgreSQL ishlab qoladi).
+#  To'xtatish: Ctrl+C (hamma jarayonlar birga to'xtaydi; PostgreSQL va Redis ishlab qoladi).
 #  Loglar: ./logs/*.log
 # =====================================================================
 set -euo pipefail
@@ -93,23 +93,33 @@ else
 fi
 [ -f landing/.env.local ] || [ -f landing/.env ] || echo "API_URL=http://localhost:$API_PORT" >landing/.env.local
 
-# ---------- 3. PostgreSQL ----------
+# ---------- 3. PostgreSQL (lokal, majburiy) ----------
 step "PostgreSQL"
 if port_busy $DB_PORT; then
   ok "localhost:$DB_PORT da ishlayapti"
-elif command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-  docker compose up -d postgres >/dev/null
-  echo -n "  kutilmoqda"
-  for _ in $(seq 1 60); do
-    if docker compose exec -T postgres pg_isready -U postgres >/dev/null 2>&1; then break; fi
-    echo -n "."
-    sleep 1
-  done
-  echo
-  docker compose exec -T postgres pg_isready -U postgres >/dev/null 2>&1 || die "PostgreSQL konteyneri ishga tushmadi (docker compose logs postgres)"
-  ok "Docker konteyner ishga tushdi"
 else
-  die "PostgreSQL topilmadi: Docker'ni ishga tushiring (sudo systemctl start docker) yoki lokal PostgreSQL o'rnating"
+  echo "  ${R}✗ PostgreSQL localhost:$DB_PORT da ishlamayapti.${N}" >&2
+  if command -v pg_ctlcluster >/dev/null || command -v postgres >/dev/null || [ -d /etc/postgresql ]; then
+    echo "  O'rnatilgan, lekin to'xtagan. Ishga tushiring:"
+    echo "    sudo systemctl start postgresql"
+    echo "    sudo systemctl enable postgresql   # kompyuter yonganda avtomatik"
+  else
+    echo "  O'rnatilmagan. Ubuntu/Debian:"
+    echo "    sudo apt install -y postgresql"
+    echo "    sudo systemctl enable --now postgresql"
+  fi
+  echo "  So'ng loyiha uchun foydalanuvchi va baza: bash backend/scripts/setup-db.sh"
+  exit 1
+fi
+
+# ---------- 3b. Redis (lokal, ixtiyoriy) ----------
+step "Redis"
+REDIS_URL=$(env_get REDIS_URL || true)
+if command -v redis-cli >/dev/null && [ "$(redis-cli -u "${REDIS_URL:-redis://127.0.0.1:6379}" ping 2>/dev/null)" = "PONG" ]; then
+  ok "Redis javob beryapti (chat va login limitlari shu yerda saqlanadi)"
+else
+  warn "Redis topilmadi — limitlar API xotirasida ishlaydi (qayta ishga tushganda nollanadi)."
+  echo "  O'rnatish: sudo apt install -y redis-server && sudo systemctl enable --now redis-server"
 fi
 
 # Login/parol to'g'riligini API'dan oldin tekshiramiz (aks holda API "password authentication failed" bilan yiqiladi)
@@ -187,7 +197,7 @@ cleanup() {
     for child in $(pgrep -P "$pid" 2>/dev/null); do kill -KILL "$child" 2>/dev/null || true; done
   done
   wait 2>/dev/null || true
-  ok "Hammasi to'xtadi. PostgreSQL ishlashda davom etadi (to'xtatish: docker compose stop)"
+  ok "Hammasi to'xtadi. PostgreSQL va Redis tizim xizmati sifatida ishlashda davom etadi"
 }
 trap 'cleanup; exit 130' INT TERM
 trap cleanup EXIT

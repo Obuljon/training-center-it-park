@@ -23,7 +23,21 @@ landing (Next.js) ──┐                    ┌── admin (React + shadcn/u
 
 ## Tez boshlash
 
-Talablar: Rust (stable), Node 20+, Docker (yoki PostgreSQL 16), ffmpeg.
+Talablar: Rust (stable), Node 20+, **lokal PostgreSQL 16**, lokal Redis (ixtiyoriy), ffmpeg. Docker ishlatilmaydi.
+
+```bash
+# Ubuntu / Debian
+sudo apt install -y postgresql redis-server
+sudo systemctl enable --now postgresql redis-server
+bash backend/scripts/setup-db.sh     # loyiha uchun alohida foydalanuvchi + baza, backend/.env ga DATABASE_URL
+redis-cli ping                       # PONG
+```
+
+- **PostgreSQL** — majburiy. Barcha ma'lumotlar, xabarnomalar navbati (`notification_jobs`) va captcha shu yerda.
+- **Redis** — ixtiyoriy (`REDIS_URL`, default `redis://127.0.0.1:6379`). Faqat limitlar uchun: chatbot (IP va suhbat
+  bo'yicha daqiqasiga `CHAT_RATE_LIMIT`), panelga kirish (IP + login bo'yicha 5 daqiqada 10 urinish) va chatbot'ning
+  kunlik LLM hisoblagichi. Redis'da saqlangani uchun API qayta ishga tushsa ham limitlar nollanmaydi.
+  Redis ishlamasa API to'xtamaydi: limitlar API xotirasiga o'tadi va log'da bir marta ogohlantirish chiqadi.
 
 ### Bitta buyruq bilan
 
@@ -34,7 +48,8 @@ Talablar: Rust (stable), Node 20+, Docker (yoki PostgreSQL 16), ffmpeg.
 ```
 
 Skript o'zi: talablarni va band portlarni tekshiradi, `backend/.env` ni (tasodifiy `JWT_SECRET` bilan) yaratadi,
-PostgreSQL'ni Docker orqali ko'taradi (yoki lokal bazadan foydalanadi), `npm install` va `cargo build` qiladi,
+lokal PostgreSQL ishlayotganini tekshiradi (ishlamasa — `sudo systemctl start postgresql` ko'rsatmasi bilan to'xtaydi),
+Redis'ni tekshiradi (topilmasa faqat ogohlantiradi), `npm install` va `cargo build` qiladi,
 API tayyor bo'lishini kutadi, so'ng panel va landing'ni ishga tushiradi. Hamma loglar terminalda rangli prefiks bilan
 va `./logs/*.log` da. **Ctrl+C** — hammasi birga to'xtaydi; xizmatlardan biri yiqilsa, qolganlari ham to'xtatiladi.
 
@@ -51,8 +66,9 @@ yoki superuser paroli so'raladi; `backend/.env` dagi `DATABASE_URL` avtomatik ya
 ### Qo'lda (alohida-alohida)
 
 ```bash
-# 1. Baza
-docker compose up -d
+# 1. Baza (bir marta): lokal PostgreSQL + Redis ishlab turgan bo'lsin
+sudo systemctl start postgresql redis-server
+bash backend/scripts/setup-db.sh
 
 # 2. API
 cd backend

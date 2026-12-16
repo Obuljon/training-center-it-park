@@ -34,6 +34,7 @@ use crate::{
     },
     error::{AppError, AppResult},
     i18n::Lang,
+    limits::Policy,
     state::AppState,
 };
 
@@ -374,10 +375,18 @@ pub struct GroupInfoRow {
 // ---------- handler ----------
 
 /// LLM kunlik kvotasidan bitta so'rov band qiladi. `false` — limit tugagan.
+/// Hisoblagich Redis'da; Redis bo'lmasa — PostgreSQL (`chat_usage`), atomar shartli UPDATE bilan.
 async fn reserve_llm_quota(st: &AppState) -> AppResult<bool> {
     let limit = st.cfg.chat.daily_limit;
     if limit <= 0 {
         return Ok(false);
+    }
+    if let Some(ok) = st.limits.reserve_llm(st.today(), limit).await {
+        if ok {
+            // Statistika uchun PostgreSQL'da ham (limit Redis'da tekshirilgan)
+            bump_usage(st, "llm_requests").await?;
+        }
+        return Ok(ok);
     }
     let row: Option<i32> = sqlx::query_scalar(
         "INSERT INTO chat_usage (day, llm_requests) VALUES ($1, 1)
@@ -434,7 +443,7 @@ pub async fn chat(
 
     let ip = client_ip(st.cfg.trust_proxy, &headers, peer);
     let (k_ip, k_s) = (format!("ip:{ip}"), format!("s:{}", r.session_id));
-    if !st.chat_limiter.check(&[&k_ip, &k_s]) {
+    if !st.limits.check(Policy::Chat, &[&k_ip, &k_s]).await {
         return Err(AppError::TooManyRequests(
             "Juda ko'p xabar yuborildi. Bir daqiqadan so'ng qayta urinib ko'ring",
         ));
@@ -517,6 +526,11 @@ pub async fn overview(user: AuthUser, State(st): State<AppState>) -> AppResult<J
     .bind(st.today())
     .fetch_one(&st.db)
     .await?;
+    // Redis bo'lsa — limit aynan shu hisoblagich bo'yicha tekshiriladi
+    let llm = match st.limits.llm_used(st.today()).await {
+        Some(v) => i32::try_from(v).unwrap_or(i32::MAX).max(llm),
+        None => llm,
+    };
     let (sessions_today, sessions_30d, leads_30d): (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM chat_sessions WHERE created_at >= date_trunc('day', now())),
                 (SELECT count(*) FROM chat_sessions),
@@ -532,6 +546,7 @@ pub async fn overview(user: AuthUser, State(st): State<AppState>) -> AppResult<J
         "model": c.model,
         "daily_limit": c.daily_limit,
         "rate_limit_per_minute": c.rate_limit_per_minute,
+        "limits_backend": if st.limits.redis_connected() { "redis" } else { "memory" },
         "today": { "llm_requests": llm, "faq_replies": faq, "llm_errors": errors },
         "sessions_today": sessions_today,
         "sessions_30d": sessions_30d,

@@ -317,6 +317,11 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Слишком много сообщений. Попробуйте снова через минуту",
         "Too many messages. Please try again in a minute",
     ),
+    (
+        "Juda ko'p kirish urinishi. 5 daqiqadan so'ng qayta urinib ko'ring",
+        "Слишком много попыток входа. Попробуйте снова через 5 минут",
+        "Too many sign-in attempts. Please try again in 5 minutes",
+    ),
     ("Noto'g'ri ariza manbasi", "Неверный источник заявки", "Invalid request source"),
     (
         "TODO belgisi bor javobni e'lon qilib bo'lmaydi",
