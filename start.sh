@@ -202,7 +202,7 @@ cleanup() {
 trap 'cleanup; exit 130' INT TERM
 trap cleanup EXIT
 
-# run <nom> <rang> <papka> <buyruq...> — chiqishni rangli prefiks bilan terminalga va logs/<nom>.log ga yozadi
+# run <nom> <rang> <papka> <buyruq...> — chiqishni rangli prefiks bilan terminalga, rang kodlarisiz logs/<nom>.log ga yozadi
 run() {
   local name=$1 color=$2 dir=$3
   shift 3
@@ -210,7 +210,7 @@ run() {
   (
     cd "$dir"
     exec "$@"
-  ) > >(tee -a "logs/$name.log" | sed -u "/^[[:space:]]*$/d; s/^/${color}$(printf '%-8s' "[$name]")${N} /") 2>&1 &
+  ) > >(tee >(sed -u $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' >>"logs/$name.log") | sed -u "/^[[:space:]]*$/d; s/^/${color}$(printf '%-8s' "[$name]")${N} /") 2>&1 &
   PIDS+=($!)
 }
 
