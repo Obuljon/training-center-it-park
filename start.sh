@@ -242,8 +242,10 @@ if [ "$WITH_LANDING" = 1 ]; then
 fi
 if [ "$WITH_NOTIFIER" = 1 ]; then
   ok "Notifier     Telegram xabarnomalari yoqilgan"
+elif [ -z "$(env_get TG_API_ID)" ] || [ -z "$(env_get TG_API_HASH)" ]; then
+  warn "Notifier o'chiq — backend/.env da TG_API_ID va TG_API_HASH yo'q (my.telegram.org), so'ng: cd backend && cargo run -p notifier -- login"
 else
-  warn "Notifier o'chiq — yoqish uchun: backend/.env da TG_API_ID/TG_API_HASH, so'ng: cd backend && cargo run -p notifier -- login"
+  warn "Notifier o'chiq — Telegram kalitlari bor, lekin login qilinmagan. Bir marta: cd backend && cargo run -p notifier -- login"
 fi
 
 # Owner hali default parol bilanmi?
