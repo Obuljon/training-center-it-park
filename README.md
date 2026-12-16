@@ -116,9 +116,6 @@ cargo run --release -p notifier -- run           # doimiy ishlaydi
 
 Birinchi build TDLib'ni (~50 MB) avtomatik yuklab oladi.
 
-`./start.sh` ham buni o'zi taklif qiladi: `.env` da `TG_API_ID`/`TG_API_HASH` bor, lekin login qilinmagan bo'lsa,
-ishga tushishdan oldin "Hozir login qilinsinmi?" deb so'raydi. So'ramasdan login: `./start.sh --tg-login`.
-
 **Ovoz (TTS)**:
 - `TTS_PROVIDER=azure` — Azure Speech, o'zbek ovozlari `uz-UZ-MadinaNeural` / `uz-UZ-SardorNeural` (production uchun tavsiya).
 - `TTS_PROVIDER=command` + `scripts/mms_tts.py` — lokal, bepul (Meta MMS, notijorat litsenziya).
