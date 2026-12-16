@@ -1,23 +1,53 @@
-import type { Metadata } from "next"
-import Link from "next/link"
+import type { Metadata, Viewport } from "next"
+import { Onest } from "next/font/google"
 import { notFound } from "next/navigation"
 
-import { LangSwitcher } from "@/components/lang-switcher"
-import { ThemeToggle } from "@/components/theme-toggle"
-import { DICTS, LANGS, isLang } from "@/lib/i18n"
+import { ChatWidget } from "@/components/chat/chat-widget"
+import { JsonLd } from "@/components/json-ld"
+import { SiteFooter } from "@/components/site-footer"
+import { SiteHeader } from "@/components/site-header"
+import { getContent } from "@/content"
+import { getInfo } from "@/lib/api"
+import { sameAs } from "@/lib/contacts"
+import { LANGS, SITE_URL, isLang } from "@/lib/i18n"
 import "../globals.css"
+
+// Kirill va lotin (o'zbekcha ʻ belgilari bilan) — bitta oila, o'zgaruvchan qalinlik
+const onest = Onest({ subsets: ["latin", "cyrillic"], display: "swap", variable: "--font-onest" })
 
 export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }))
 }
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c2a17" },
+  ],
+}
+
 export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params
-  const t = DICTS[isLang(lang) ? lang : "uz"]
+  const l = isLang(lang) ? lang : "uz"
+  const t = getContent(l)
   return {
-    title: t.meta.title,
+    metadataBase: new URL(SITE_URL),
+    title: { default: t.meta.title, template: `%s — ${t.meta.title.split(" — ")[0]}` },
     description: t.meta.description,
-    alternates: { languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}`])) },
+    alternates: {
+      canonical: `/${l}`,
+      languages: { ...Object.fromEntries(LANGS.map((x) => [x, `/${x}`])), "x-default": "/uz" },
+    },
+    openGraph: {
+      type: "website",
+      siteName: t.meta.title.split(" — ")[0],
+      title: t.meta.title,
+      description: t.meta.description,
+      url: `/${l}`,
+      locale: t.ogLocale,
+      alternateLocale: LANGS.filter((x) => x !== l).map((x) => getContent(x).ogLocale),
+    },
+    twitter: { card: "summary_large_image", title: t.meta.title, description: t.meta.description },
   }
 }
 
@@ -27,55 +57,42 @@ const themeScript = `try{var t=localStorage.getItem("tc_theme");if(t==="dark"||(
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params
   if (!isLang(lang)) notFound()
-  const t = DICTS[lang]
+  const t = getContent(lang)
+  const info = await getInfo(lang)
+
+  const org = {
+    "@context": "https://schema.org",
+    "@type": "EducationalOrganization",
+    "@id": `${SITE_URL}/#org`,
+    name: info.name,
+    url: `${SITE_URL}/${lang}`,
+    description: t.meta.description,
+    ...(info.phone && { telephone: info.phone }),
+    ...(info.email && { email: info.email }),
+    ...(info.address && { address: { "@type": "PostalAddress", streetAddress: info.address, addressCountry: "UZ" } }),
+    ...(sameAs(info).length > 0 && { sameAs: sameAs(info) }),
+  }
 
   return (
-    // suppressHydrationWarning: "dark" klassini va brauzer kengaytmalari (Grammarly...) qo'shadigan atributlarni
-    // React tekshirmasin. Faqat shu ikki tegning atributlariga taalluqli.
-    <html lang={lang} suppressHydrationWarning>
+    // suppressHydrationWarning: "dark" klassini va brauzer kengaytmalari qo'shadigan atributlarni React tekshirmasin
+    <html lang={lang} className={onest.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body suppressHydrationWarning>
-        <header className="sticky top-0 z-10 border-b border-brand/10 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-brand-950/85">
-          <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-            <Link href={`/${lang}`} className="flex items-center gap-2 text-lg font-bold">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm text-white">IT</span>
-              <span>
-                IT Park <span className="text-brand">{t.brand}</span>
-              </span>
-            </Link>
-            <div className="flex items-center gap-3 text-sm md:gap-5">
-              <Link href={`/${lang}#kurslar`} className="hidden hover:text-brand md:inline">
-                {t.nav.courses}
-              </Link>
-              <Link href={`/${lang}#afzalliklar`} className="hidden hover:text-brand md:inline">
-                {t.nav.why}
-              </Link>
-              <Link href={`/${lang}#ustozlar`} className="hidden hover:text-brand md:inline">
-                {t.nav.teachers}
-              </Link>
-              <LangSwitcher current={lang} />
-              <ThemeToggle labels={t.theme} />
-              <Link
-                href={`/${lang}#ariza`}
-                className="hidden rounded-full bg-brand px-4 py-2 font-semibold text-white shadow-sm shadow-brand/30 hover:bg-brand-700 sm:inline"
-              >
-                {t.nav.apply}
-              </Link>
-            </div>
-          </nav>
-        </header>
-        {children}
-        <footer className="mt-24 bg-brand-950 text-brand-100">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-10 text-sm">
-            <span className="flex items-center gap-2">
-              <span className="flex size-7 items-center justify-center rounded-md bg-brand text-xs font-bold text-white">IT</span>©{" "}
-              {new Date().getFullYear()} {t.footer.rights}
-            </span>
-            <span className="text-brand-300">{t.footer.address}</span>
-          </div>
-        </footer>
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        >
+          {t.skip}
+        </a>
+        <SiteHeader lang={lang} t={t} />
+        <div id="main" tabIndex={-1} className="outline-none">
+          {children}
+        </div>
+        <SiteFooter lang={lang} t={t} info={info} />
+        <ChatWidget lang={lang} />
+        <JsonLd data={org} />
       </body>
     </html>
   )
