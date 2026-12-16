@@ -123,6 +123,58 @@ Birinchi build TDLib'ni (~50 MB) avtomatik yuklab oladi.
 
 > Markaz uchun alohida Telegram raqam oling. Notanish odamlarga ko'p yozish akkauntni cheklatishi mumkin, batafsil: `.claude/skills/telegram-notifier/SKILL.md`.
 
+## Landing va chatbot
+
+Landing (`landing/`, Next.js) uch tilda: `/uz`, `/ru`, `/en`. Matnlar `landing/content/{uz,ru,en}.ts` da,
+IT Park haqidagi faktlar va ularning manbalari `landing/content/SOURCES.md` da. Kurslar, guruhlar, o'qituvchilar,
+raqamlar va FAQ API'dan olinadi (sahifa 5 daqiqada bir yangilanadi).
+
+`landing/.env.local` (namuna: `landing/.env.example`):
+
+| O'zgaruvchi | Nima uchun |
+|---|---|
+| `API_URL` | Backend manzili (default `http://localhost:8080`) |
+| `SITE_URL` | Saytning ommaviy manzili: canonical, hreflang, sitemap, OpenGraph uchun (masalan `https://edu.example.uz`) |
+
+Footer'dagi manzil, telefon va ijtimoiy tarmoqlar **faqat** `backend/.env` dagi `CENTER_*` dan olinadi
+(`CENTER_ADDRESS`, `CENTER_ADDRESS_RU`, `CENTER_ADDRESS_EN`, `CENTER_PHONE`, `CENTER_EMAIL`, `CENTER_TELEGRAM`,
+`CENTER_INSTAGRAM`, `CENTER_MAP_URL`). Bo'sh bo'lsa, ko'rsatilmaydi.
+
+### Chatbot
+
+Landing'ning o'ng pastki burchagidagi yordamchi. Ikki rejimda ishlaydi:
+
+- **FAQ (default, kalitsiz)** — javoblar FAQ, kurslar va guruhlar ma'lumotidan. Hech qanday tashqi xizmat kerak emas.
+- **Claude (LLM)** — erkin savollarga ham javob beradi, lekin faqat markazning ochiq ma'lumotlariga tayanadi.
+
+LLM'ni yoqish (`backend/.env`, keyin API'ni qayta ishga tushiring):
+
+```bash
+CHAT_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sk-ant-...        # console.anthropic.com → API keys
+CHAT_MODEL=claude-opus-5-5          # arzonroq variant: claude-haiku-5-5
+CHAT_DAILY_LIMIT=500                # kuniga LLM so'rovlari; tugasa — avtomatik FAQ rejimi
+CHAT_RATE_LIMIT=10                  # bitta IP / suhbatdan daqiqasiga xabar
+```
+
+Kalit yo'q bo'lsa, LLM xato bersa yoki kunlik limit tugasa, chat o'zi FAQ rejimiga o'tadi. Bugungi sarf,
+suhbatlar, chat orqali kelgan arizalar va FAQ tahriri — admin panelda **Chatbot** sahifasida.
+
+Maxfiylik: mehmon IP manzili bazaga yozilmaydi, telefon raqamlar suhbat matnida `[telefon]` bilan yashiriladi,
+suhbatlar 30 kundan keyin o'chiriladi. Bitta xabar ≤ 1000 belgi, tarix ≤ 20 xabar.
+
+### Landing testi (Playwright)
+
+API va landing ishlab turganda:
+
+```bash
+pip install playwright && playwright install chromium   # bir marta
+python landing/tests/e2e_landing.py --out ./screens     # tizimdagi Chrome uchun: --chrome
+```
+
+3 til, chat (tez savol, Esc, sessionStorage), chat orqali ariza (captcha javobi test uchun bazadan) va
+light/dark × desktop/375px skrinshotlar.
+
 ## Qanday ishlaydi
 
 1. Manager kurs yaratadi (dastur, narx, darslar soni) va guruh ochadi: o'qituvchi, xona, hafta kunlari, vaqt.
