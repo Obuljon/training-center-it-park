@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppChatbotRouteImport } from './routes/_app/chatbot'
 import { Route as AppCoursesRouteImport } from './routes/_app/courses'
 import { Route as AppLeadsRouteImport } from './routes/_app/leads'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
@@ -43,6 +44,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAccountRoute = AppAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatbotRoute = AppChatbotRouteImport.update({
+  id: '/chatbot',
+  path: '/chatbot',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCoursesRoute = AppCoursesRouteImport.update({
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/account': typeof AppAccountRoute
+  '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/account': typeof AppAccountRoute
+  '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/account': typeof AppAccountRoute
+  '/_app/chatbot': typeof AppChatbotRoute
   '/_app/courses': typeof AppCoursesRoute
   '/_app/leads': typeof AppLeadsRoute
   '/_app/notifications': typeof AppNotificationsRoute
@@ -165,6 +174,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/account'
+    | '/chatbot'
     | '/courses'
     | '/leads'
     | '/notifications'
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/account'
+    | '/chatbot'
     | '/courses'
     | '/leads'
     | '/notifications'
@@ -199,6 +210,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/account'
+    | '/_app/chatbot'
     | '/_app/courses'
     | '/_app/leads'
     | '/_app/notifications'
@@ -247,6 +259,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chatbot': {
+      id: '/_app/chatbot'
+      path: '/chatbot'
+      fullPath: '/chatbot'
+      preLoaderRoute: typeof AppChatbotRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/courses': {
@@ -338,6 +357,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
+  AppChatbotRoute: typeof AppChatbotRoute
   AppCoursesRoute: typeof AppCoursesRoute
   AppLeadsRoute: typeof AppLeadsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
@@ -355,6 +375,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
+  AppChatbotRoute: AppChatbotRoute,
   AppCoursesRoute: AppCoursesRoute,
   AppLeadsRoute: AppLeadsRoute,
   AppNotificationsRoute: AppNotificationsRoute,

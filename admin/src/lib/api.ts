@@ -267,3 +267,53 @@ export interface Stats {
   notifications_week: { sent: number; failed: number }
   attendance_trend: { date: string; present: number; total: number; rate: number }[]
 }
+
+// ── Chatbot (backend: modules/chat.rs, modules/faq.rs) ──
+export interface ChatOverview {
+  provider: "faq" | "anthropic"
+  provider_configured: "faq" | "anthropic"
+  api_key_set: boolean
+  model: string
+  daily_limit: number
+  rate_limit_per_minute: number
+  limits_backend: "redis" | "memory"
+  today: { llm_requests: number; faq_replies: number; llm_errors: number }
+  sessions_today: number
+  sessions_30d: number
+  chatbot_leads_30d: number
+}
+
+export interface ChatSession {
+  id: string
+  lang: "uz" | "ru" | "en"
+  message_count: number
+  lead_id: string | null
+  lead_name: string | null
+  first_message: string | null
+  created_at: string
+  last_at: string
+}
+
+export interface ChatMessageRow {
+  id: number
+  role: "user" | "assistant"
+  content: string
+  provider: string | null
+  created_at: string
+}
+
+export interface FaqItem {
+  id: string
+  position: number
+  question_uz: string
+  question_ru: string
+  question_en: string
+  answer_uz: string
+  answer_ru: string
+  answer_en: string
+  keywords: string
+  is_published: boolean
+  updated_at: string
+}
+
+export type FaqInput = Omit<FaqItem, "id" | "updated_at">

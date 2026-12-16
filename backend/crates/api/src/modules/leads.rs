@@ -40,6 +40,8 @@ const LEAD_SELECT: &str = "SELECT l.id, l.full_name, l.phone, l.course_id, c.nam
 #[derive(Deserialize)]
 pub struct ListQuery {
     pub status: Option<String>,
+    /// landing | chatbot — qayerdan kelgani bo'yicha filtr
+    pub source: Option<String>,
 }
 
 pub async fn list(
@@ -49,9 +51,11 @@ pub async fn list(
 ) -> AppResult<Json<Vec<Lead>>> {
     user.require(STAFF)?;
     let rows = sqlx::query_as(&format!(
-        "{LEAD_SELECT} WHERE ($1::text IS NULL OR l.status = $1) ORDER BY l.created_at DESC LIMIT 500"
+        "{LEAD_SELECT} WHERE ($1::text IS NULL OR l.status = $1) AND ($2::text IS NULL OR l.source = $2)
+         ORDER BY l.created_at DESC LIMIT 500"
     ))
     .bind(q.status)
+    .bind(q.source)
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))

@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import {
   BellRingIcon,
   BookOpenIcon,
+  BotIcon,
   ClipboardCheckIcon,
   GraduationCapIcon,
   InboxIcon,
@@ -55,6 +56,7 @@ const MAIN: Item[] = [
 
 const MANAGE: Item[] = [
   { to: "/leads", label: "leads", icon: InboxIcon, roles: STAFF },
+  { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
   { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
   { to: "/staff", label: "staff", icon: UserCogIcon, roles: STAFF },
   { to: "/settings", label: "settings", icon: SettingsIcon, roles: STAFF },
