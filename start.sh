@@ -5,6 +5,7 @@
 #    ./start.sh                  # baza + API + panel + landing (+ notifier, agar sozlangan bo'lsa)
 #    ./start.sh --no-landing     # landing'siz
 #    ./start.sh --no-notifier    # Telegram xabarnomalarsiz
+#    ./start.sh --tg-login       # Telegram'ga login qilish (so'ramasdan), keyin hammasini ishga tushirish
 #    ./start.sh --release        # Rust'ni release rejimida yig'ish (tezroq ishlaydi, sekinroq yig'iladi)
 #    ./start.sh --help
 #
@@ -22,12 +23,14 @@ DB_PORT=5432
 
 WITH_LANDING=1
 WITH_NOTIFIER=auto
+TG_LOGIN=0
 CARGO_PROFILE=()
 for arg in "$@"; do
   case "$arg" in
     --no-landing) WITH_LANDING=0 ;;
     --no-notifier) WITH_NOTIFIER=0 ;;
     --notifier) WITH_NOTIFIER=1 ;;
+    --tg-login) TG_LOGIN=1 ;;
     --release) CARGO_PROFILE=(--release) ;;
     -h | --help)
       sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
@@ -158,7 +161,31 @@ install_npm admin
 if [ "$WITH_NOTIFIER" = auto ]; then
   TDLIB_DIR=$(env_get TDLIB_DIR)
   TDLIB_DIR=${TDLIB_DIR:-./data/tdlib}
-  if [ -n "$(env_get TG_API_ID)" ] && [ -d "backend/${TDLIB_DIR#./}/db" ]; then
+  TG_DB="backend/${TDLIB_DIR#./}/db"
+  TG_KEYS=0
+  [ -n "$(env_get TG_API_ID)" ] && [ -n "$(env_get TG_API_HASH)" ] && TG_KEYS=1
+
+  # Kalitlar bor, lekin login qilinmagan — terminalda bo'lsak, shu yerning o'zida login qilishni taklif qilamiz
+  if [ "$TG_KEYS" = 1 ] && [ ! -d "$TG_DB" ]; then
+    if [ "$TG_LOGIN" = 0 ] && [ -t 0 ] && [ -t 1 ]; then
+      step "Telegram (ota-onaga xabarnomalar)"
+      warn "Telegram kalitlari bor, lekin markaz akkauntiga hali login qilinmagan"
+      read -r -p "  Hozir login qilinsinmi? Telefon raqam va Telegram'dan kelgan kod so'raladi [H/n]: " ans || ans=n
+      case "${ans,,}" in "" | h | ha | y | yes) TG_LOGIN=1 ;; esac
+    fi
+    if [ "$TG_LOGIN" = 1 ]; then
+      FREE_MB=$(df -Pm "$ROOT" | awk 'NR==2 {print $4}')
+      [ "${FREE_MB:-0}" -lt 2048 ] && warn "Diskda ${FREE_MB} MB bo'sh joy qoldi — birinchi build TDLib'ni (~50 MB) yuklab oladi"
+      echo "  Notifier yig'ilmoqda va login boshlanmoqda (birinchi marta bir necha daqiqa)..."
+      if (cd backend && cargo run "${CARGO_PROFILE[@]}" -p notifier -- login) && [ -d "$TG_DB" ]; then
+        ok "Telegram'ga kirildi"
+      else
+        warn "Login tugallanmadi — keyinroq: ./start.sh --tg-login"
+      fi
+    fi
+  fi
+
+  if [ "$TG_KEYS" = 1 ] && [ -d "$TG_DB" ]; then
     WITH_NOTIFIER=1
   else
     WITH_NOTIFIER=0
@@ -243,9 +270,9 @@ fi
 if [ "$WITH_NOTIFIER" = 1 ]; then
   ok "Notifier     Telegram xabarnomalari yoqilgan"
 elif [ -z "$(env_get TG_API_ID)" ] || [ -z "$(env_get TG_API_HASH)" ]; then
-  warn "Notifier o'chiq — backend/.env da TG_API_ID va TG_API_HASH yo'q (my.telegram.org), so'ng: cd backend && cargo run -p notifier -- login"
+  warn "Notifier o'chiq — backend/.env ga TG_API_ID va TG_API_HASH yozing (my.telegram.org), so'ng: ./start.sh --tg-login"
 else
-  warn "Notifier o'chiq — Telegram kalitlari bor, lekin login qilinmagan. Bir marta: cd backend && cargo run -p notifier -- login"
+  warn "Notifier o'chiq — Telegram kalitlari bor, lekin login qilinmagan: ./start.sh --tg-login"
 fi
 
 # Owner hali default parol bilanmi?
