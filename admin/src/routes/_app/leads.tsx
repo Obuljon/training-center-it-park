@@ -15,15 +15,21 @@ import { useT } from "@/i18n"
 import { api, errorMessage, type Lead } from "@/lib/api"
 import { useFmt } from "@/lib/format"
 
-export const Route = createFileRoute("/_app/leads")({ component: Leads })
-
 const STATUSES: Lead["status"][] = ["new", "contacted", "trial", "enrolled", "rejected"]
+
+/** `?status=` — dashboard'dagi kartalardan filtrlangan holda ochish uchun */
+export const Route = createFileRoute("/_app/leads")({
+  validateSearch: (s: Record<string, unknown>): { status?: string } => ({
+    status: s.status === "all" || STATUSES.includes(s.status as Lead["status"]) ? String(s.status) : undefined,
+  }),
+  component: Leads,
+})
 
 function Leads() {
   const t = useT()
   const { dateTime } = useFmt()
   const qc = useQueryClient()
-  const [filter, setFilter] = useState<string>("new")
+  const [filter, setFilter] = useState<string>(Route.useSearch().status ?? "new")
   const { data, isLoading } = useQuery({
     queryKey: ["leads", filter],
     queryFn: () => api.get<Lead[]>("/leads", { params: { status: filter === "all" ? undefined : filter } }).then((r) => r.data),

@@ -12,8 +12,6 @@ export const Route = createFileRoute("/_app")({
     if (!auth.getToken()) throw redirect({ to: "/login" })
     // Default owner: login va parol yangilanmaguncha faqat profil sahifasi ochiq
     if (auth.getUser()?.must_change_password && location.pathname !== "/account") throw redirect({ to: "/account" })
-    // O'qituvchi uchun bosh sahifa — yo'qlama
-    if (auth.getUser()?.role === "teacher" && location.pathname === "/") throw redirect({ to: "/attendance" })
   },
   component: AppLayout,
 })

@@ -47,7 +47,7 @@ type Item = { to: string; label: keyof Dict["nav"]; icon: typeof UsersIcon; role
 const STAFF: Role[] = ["owner", "admin", "manager"]
 
 const MAIN: Item[] = [
-  { to: "/", label: "dashboard", icon: LayoutDashboardIcon, roles: STAFF },
+  { to: "/", label: "dashboard", icon: LayoutDashboardIcon },
   { to: "/attendance", label: "attendance", icon: ClipboardCheckIcon },
   { to: "/groups", label: "groups", icon: UsersRoundIcon },
   { to: "/students", label: "students", icon: UsersIcon },

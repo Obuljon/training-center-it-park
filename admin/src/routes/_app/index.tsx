@@ -1,145 +1,331 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { BellRingIcon, CalendarDaysIcon, InboxIcon, UserXIcon, UsersIcon, UsersRoundIcon } from "lucide-react"
+import {
+  BellRingIcon,
+  CalendarDaysIcon,
+  GraduationCapIcon,
+  InboxIcon,
+  PercentIcon,
+  TrendingUpIcon,
+  UserCogIcon,
+  UsersIcon,
+  UsersRoundIcon,
+} from "lucide-react"
 
-import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
+import {
+  AtRisk,
+  AttendanceChart,
+  CountBars,
+  DashboardSkeleton,
+  Kpi,
+  ListCard,
+  Muted,
+  NewLeads,
+  Overdue,
+  Starting,
+  TodayLessons,
+  Trend,
+  Ungrouped,
+  pct,
+} from "@/components/dashboard-parts"
+import { PageHeader } from "@/components/page"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Progress } from "@/components/ui/progress"
 import { useT } from "@/i18n"
-import { api, type Stats, type TodayLesson } from "@/lib/api"
-import { hhmm } from "@/lib/format"
+import {
+  api,
+  errorMessage,
+  type AdminDashboard,
+  type DashboardData,
+  type ManagerDashboard,
+  type StudentDashboard,
+  type TeacherDashboard,
+} from "@/lib/api"
+import { hhmm, useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/")({ component: Dashboard })
 
 function Dashboard() {
   const t = useT()
-  const stats = useQuery({ queryKey: ["stats"], queryFn: () => api.get<Stats>("/stats").then((r) => r.data) })
-  const today = useQuery({
-    queryKey: ["lessons", "today"],
-    queryFn: () => api.get<TodayLesson[]>("/lessons/today").then((r) => r.data),
+  const q = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => api.get<DashboardData>("/dashboard").then((r) => r.data),
+    refetchInterval: 60_000,
   })
-  const s = stats.data
-
-  const cards = [
-    { label: t.dashboard.activeStudents, value: s?.students, icon: UsersIcon },
-    { label: t.dashboard.activeGroups, value: s?.active_groups, icon: UsersRoundIcon },
-    { label: t.dashboard.lessonsToday, value: s?.lessons_today, icon: CalendarDaysIcon },
-    { label: t.dashboard.absentToday, value: s?.absent_today, icon: UserXIcon },
-    { label: t.dashboard.newLeads, value: s?.new_leads, icon: InboxIcon },
-    {
-      label: t.dashboard.notifWeek,
-      value: s ? `${s.notifications_week.sent} / ${s.notifications_week.failed}` : undefined,
-      hint: t.dashboard.notifWeekHint,
-      icon: BellRingIcon,
-    },
-  ]
+  const d = q.data
+  const desc = !d
+    ? undefined
+    : { admin: t.dashboard.descAdmin, manager: t.dashboard.descManager, teacher: t.dashboard.descTeacher, student: t.dashboard.descStudent }[
+        d.kind
+      ]
 
   return (
     <>
-      <PageHeader title={t.dashboard.title} description={t.dashboard.desc} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((c) => (
-          <Card key={c.label}>
-            <CardHeader>
-              <CardDescription>{c.label}</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{c.value ?? "—"}</CardTitle>
-              <CardAction>
-                <c.icon className="size-5 text-muted-foreground" />
-              </CardAction>
-            </CardHeader>
-            {c.hint && <CardContent className="text-xs text-muted-foreground">{c.hint}</CardContent>}
-          </Card>
-        ))}
+      <PageHeader title={t.dashboard.title} description={desc} />
+      {q.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>{t.dashboard.error}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            {errorMessage(q.error)}
+            <Button size="sm" variant="outline" onClick={() => q.refetch()}>
+              {t.dashboard.retry}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : !d ? (
+        <DashboardSkeleton />
+      ) : d.kind === "admin" ? (
+        <AdminView d={d} />
+      ) : d.kind === "manager" ? (
+        <ManagerView d={d} />
+      ) : d.kind === "teacher" ? (
+        <TeacherView d={d} />
+      ) : (
+        <StudentView d={d} />
+      )}
+    </>
+  )
+}
+
+function AdminView({ d }: { d: AdminDashboard }) {
+  const t = useT()
+  const k = d.kpi
+  const x = t.dashboard
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label={x.activeStudents} value={k.active_students} help={t.help.kpiActiveStudents} icon={UsersIcon} to="/students" />
+        <Kpi label={x.activeGroups} value={k.active_groups} help={t.help.kpiActiveGroups} icon={UsersRoundIcon} to="/groups" />
+        <Kpi
+          label={x.attendanceWeek}
+          value={pct(k.attendance_week.current.rate)}
+          help={t.help.kpiAttendanceWeek}
+          icon={PercentIcon}
+          footer={<Trend week={k.attendance_week} />}
+          to="/attendance"
+        />
+        <Kpi label={x.lessonsToday} value={k.lessons_today} help={t.help.kpiLessonsToday} icon={CalendarDaysIcon} to="/attendance" />
+        <Kpi
+          label={x.teachers}
+          value={k.teachers}
+          help={t.help.kpiStaff}
+          icon={GraduationCapIcon}
+          to="/staff"
+          search={{ role: "teacher" }}
+        />
+        <Kpi label={x.managers} value={k.managers} help={t.help.kpiStaff} icon={UserCogIcon} to="/staff" search={{ role: "manager" }} />
+        <Kpi
+          label={x.leadsWeek}
+          value={k.leads_week}
+          help={t.help.kpiLeadsWeek}
+          icon={InboxIcon}
+          footer={x.leadsPrev(k.leads_prev_week)}
+          to="/leads"
+          search={{ status: "all" }}
+        />
+        <Kpi
+          label={x.conversion}
+          value={pct(k.conversion)}
+          help={t.help.kpiConversion}
+          icon={TrendingUpIcon}
+          footer={x.conversionDesc(k.enrolled_30d, k.leads_30d)}
+          to="/leads"
+          search={{ status: "enrolled" }}
+        />
       </div>
 
-      {s && s.attendance_trend.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t.dashboard.attendanceTitle}</CardTitle>
-            <CardDescription>{t.dashboard.attendanceDesc}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex h-32 items-end gap-2">
-              {s.attendance_trend.map((d) => (
-                <div
-                  key={d.date}
-                  className="flex h-full max-w-12 flex-1 flex-col items-center gap-1"
-                  title={`${d.date}: ${d.rate}%`}
-                >
-                  <div className="flex w-full flex-1 items-end">
-                    <div className="w-full rounded-t bg-chart-2" style={{ height: `${Math.max(d.rate, 2)}%` }} />
-                  </div>
-                  <span className="text-[10px] text-muted-foreground">
-                    {d.date.slice(8)} · {d.rate}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <AttendanceChart points={d.attendance_30d} />
+        <CountBars
+          title={x.leadsBySource}
+          description={x.leadsBySourceDesc}
+          help={t.help.chartLeads}
+          rows={d.leads_by_source}
+          seriesLabel={x.leadsCount}
+          labelOf={(k) => x.sources[k] ?? k}
+        />
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.dashboard.todayTitle}</CardTitle>
-          <CardAction>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/attendance">{t.dashboard.goAttendance}</Link>
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {today.isLoading ? (
-            <TableSkeleton rows={3} />
+      {d.overdue.total > 0 && <Overdue data={d.overdue} />}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TodayLessons lessons={d.today_lessons} />
+        <NewLeads data={d.new_leads} />
+        <AtRisk items={d.at_risk} />
+        <Starting items={d.starting_groups} />
+        <CountBars
+          title={x.studentsByCourse}
+          description={x.studentsByCourseDesc}
+          help={t.help.chartCourses}
+          rows={d.students_by_course}
+          seriesLabel={x.studentsCount}
+        />
+        <Ungrouped items={d.ungrouped} total={k.students_without_group} />
+      </div>
+
+      <ListCard title={x.systemTitle} help={t.help.dashSystem}>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          <Link to="/notifications" className="flex items-center gap-2 underline-offset-4 hover:underline">
+            <BellRingIcon className="size-4 text-muted-foreground" />
+            {x.telegram}:
+            <Badge variant={d.system.telegram_enabled ? "default" : "secondary"}>
+              {d.system.telegram_enabled ? x.telegramOn : x.telegramOff}
+            </Badge>
+          </Link>
+          <span>
+            {x.jobsPending}: <span className="font-medium tabular-nums">{d.system.jobs_pending}</span>
+          </span>
+          <span>
+            {x.jobsFailed}:{" "}
+            <span className={d.system.jobs_failed > 0 ? "font-medium text-destructive tabular-nums" : "font-medium tabular-nums"}>
+              {d.system.jobs_failed}
+            </span>
+          </span>
+        </div>
+      </ListCard>
+    </div>
+  )
+}
+
+function ManagerView({ d }: { d: ManagerDashboard }) {
+  const t = useT()
+  const x = t.dashboard
+  return (
+    <div className="flex flex-col gap-4">
+      <Overdue data={d.overdue} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Kpi label={x.activeGroups} value={d.active_groups} help={t.help.kpiActiveGroups} icon={UsersRoundIcon} to="/groups" />
+        <Kpi label={x.activeStudents} value={d.active_students} help={t.help.kpiActiveStudents} icon={UsersIcon} to="/students" />
+        <Kpi
+          label={x.attendanceWeek}
+          value={pct(d.attendance_week.current.rate)}
+          help={t.help.kpiAttendanceWeek}
+          icon={PercentIcon}
+          footer={<Trend week={d.attendance_week} />}
+        />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TodayLessons lessons={d.today_lessons} />
+        <NewLeads data={d.new_leads} />
+        <Starting items={d.starting_groups} />
+        <AtRisk items={d.at_risk} />
+      </div>
+    </div>
+  )
+}
+
+function TeacherView({ d }: { d: TeacherDashboard }) {
+  const t = useT()
+  const x = t.dashboard
+  return (
+    <div className="flex flex-col gap-4">
+      <TodayLessons lessons={d.today_lessons} teacherView />
+      {d.overdue.total > 0 && <Overdue data={d.overdue} />}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ListCard title={x.groupsTitle} help={t.help.dashGroupRate}>
+          {d.groups.length === 0 ? (
+            <Muted icon={UsersRoundIcon}>{x.groupsEmpty}</Muted>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t.dashboard.time}</TableHead>
-                  <TableHead>{t.dashboard.group}</TableHead>
-                  <TableHead>{t.dashboard.teacher}</TableHead>
-                  <TableHead>{t.dashboard.room}</TableHead>
-                  <TableHead>{t.dashboard.attendance}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {today.data?.map((l) => (
-                  <TableRow key={l.id}>
-                    <TableCell className="tabular-nums">
-                      {hhmm(l.start_time)}–{hhmm(l.end_time)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-medium">{l.group_name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {l.course_name} · {t.dashboard.lessonOf(l.lesson_no, l.total_lessons)}
-                      </div>
-                    </TableCell>
-                    <TableCell>{l.teacher_name}</TableCell>
-                    <TableCell>{l.room_name ?? "—"}</TableCell>
-                    <TableCell>
-                      {l.status === "cancelled" ? (
-                        <StatusBadge status="cancelled">{t.lessonStatus.cancelled}</StatusBadge>
-                      ) : l.marked ? (
-                        <StatusBadge status="completed">{t.dashboard.done}</StatusBadge>
-                      ) : (
-                        <StatusBadge status="pending">{t.dashboard.waiting}</StatusBadge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {today.data?.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground">
-                      {t.dashboard.noLessons}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+            <ul className="flex flex-col gap-4">
+              {d.groups.map((g) => (
+                <li key={g.id}>
+                  <Link to="/groups/$id" params={{ id: g.id }} className="flex flex-col gap-2 rounded-md hover:bg-muted/50">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate">
+                        <span className="font-medium">{g.name}</span>{" "}
+                        <span className="text-muted-foreground">
+                          · {g.course_name} · {x.students(g.students)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-medium tabular-nums">{pct(g.rate)}</span>
+                    </div>
+                    <Progress value={g.rate ?? 0} aria-label={`${g.name}: ${pct(g.rate)}`} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
-        </CardContent>
-      </Card>
-    </>
+        </ListCard>
+        <AtRisk items={d.at_risk} />
+      </div>
+    </div>
+  )
+}
+
+function StudentView({ d }: { d: StudentDashboard }) {
+  const t = useT()
+  const { date, weekDays } = useFmt()
+  const x = t.dashboard
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Kpi
+          label={`${x.myAttendance} · ${x.last30}`}
+          value={pct(d.attendance_30d.rate)}
+          help={t.help.dashMyAttendance}
+          icon={PercentIcon}
+          footer={`${d.attendance_30d.attended}/${d.attendance_30d.marked}`}
+        />
+        <Kpi
+          label={`${x.myAttendance} · ${x.allTime}`}
+          value={pct(d.attendance_all.rate)}
+          help={t.help.dashMyAttendance}
+          icon={PercentIcon}
+          footer={x.absences(d.absent_all)}
+        />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ListCard title={x.nextLessons}>
+          {d.next_lessons.length === 0 ? (
+            <Muted icon={CalendarDaysIcon}>{x.nextEmpty}</Muted>
+          ) : (
+            <ul className="flex flex-col">
+              {d.next_lessons.map((l) => (
+                <li key={l.id} className="flex items-center justify-between gap-3 border-b py-2 text-sm last:border-0">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{l.group_name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {l.teacher_name} · {l.room_name ?? "—"}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p>{l.date === d.today ? x.today : date(l.date)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {hhmm(l.start_time)}–{hhmm(l.end_time)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ListCard>
+        <ListCard title={x.myGroups}>
+          {d.groups.length === 0 ? (
+            <Muted icon={UsersRoundIcon}>{x.groupsEmpty}</Muted>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {d.groups.map((g) => (
+                <li key={g.id} className="flex flex-col gap-2 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {g.name} · {g.course_name}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {g.teacher_name} · {weekDays(g.week_days)} {hhmm(g.start_time)}–{hhmm(g.end_time)}
+                      </p>
+                    </div>
+                  </div>
+                  <Progress value={(g.lessons_done / Math.max(1, g.total_lessons)) * 100} aria-label={x.progress(g.lessons_done, g.total_lessons)} />
+                  <p className="text-xs text-muted-foreground">{x.progress(g.lessons_done, g.total_lessons)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ListCard>
+      </div>
+    </div>
   )
 }
