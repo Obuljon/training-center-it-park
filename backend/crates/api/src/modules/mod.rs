@@ -7,6 +7,7 @@ use crate::state::AppState;
 
 pub mod audit;
 pub mod auth;
+pub mod dashboard;
 pub mod captcha;
 pub mod chat;
 pub mod courses;
@@ -18,7 +19,6 @@ pub mod notifications;
 pub mod persons;
 pub mod public;
 pub mod rooms;
-pub mod stats;
 pub mod students;
 
 pub fn router() -> Router<AppState> {
@@ -76,7 +76,7 @@ pub fn router() -> Router<AppState> {
         .route("/notifications/status", get(notifications::status))
         .route("/notifications/{id}/retry", post(notifications::retry))
         // statistika
-        .route("/stats", get(stats::dashboard))
+        .route("/dashboard", get(dashboard::get))
         // chatbot (panel)
         .route("/chat/overview", get(chat::overview))
         .route("/chat/sessions", get(chat::sessions))

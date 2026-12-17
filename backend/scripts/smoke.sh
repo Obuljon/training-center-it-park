@@ -23,7 +23,7 @@ echo "captcha'siz login (kutilgan: captcha):"; curl -s $B/auth/login -H "Content
 echo "noto'g'ri captcha (kutilgan: captcha):"; CID=$(curl -s $B/captcha | jq -r .id); curl -s $B/auth/login -H "Content-Type: application/json" -d "{\"login\":\"owner\",\"password\":\"owner12345\",\"captcha_id\":\"$CID\",\"captcha\":\"xxxxx\"}" | jq -r .message
 echo "o'sha captcha qayta (bir martalik, kutilgan: eskirgan):"; ANS=$(psql "$DB_URL" -Atqc "select answer from captchas where id = '$CID'"); echo "  bazada qoldimi: '${ANS}'"
 T=$(login owner owner12345)
-echo "default owner -> boshqa endpoint (kutilgan password_change_required):"; j $B/stats | jq -r .error
+echo "default owner -> boshqa endpoint (kutilgan password_change_required):"; j $B/dashboard | jq -r .error
 T=$(j -X POST $B/auth/credentials -d "{$(cap),\"current_password\":\"owner12345\",\"new_login\":\"obiljon\",\"new_password\":\"Yangi2026parol\",\"full_name\":\"Obiljon Rahimov\",\"phone\":\"+998901112233\"}" | jq -r .token)
 echo "owner login/parol yangilandi, token: ${T:0:20}..."
 A=$(j -X POST $B/persons -d '{"full_name":"Admin Aka","phone":"901000001","role":"admin","password":"admin123"}' | jq -r .id); echo admin=$A
@@ -50,14 +50,14 @@ T=$(login +998901000003 teacher123)
 echo "teacher today:"; L=$(j $B/lessons/today | jq -r '.[0].id'); j $B/lessons/today | jq -c '.[] | {group_name, lesson_no, marked}'
 j $B/lessons/$L/attendance | jq -c '{editable, rows}'
 echo "mark absent:"; j -X PUT $B/lessons/$L/attendance -d "{\"items\":[{\"student_id\":\"$SID\",\"status\":\"absent\"}]}" | jq -c .
-echo "teacher -> stats (kutilgan 403):"; j $B/stats | jq -c .
+echo "teacher dashboard:"; j $B/dashboard | jq -c '{kind, today_lessons: [.today_lessons[] | {group_name, attendance_taken}], overdue: .overdue.total, at_risk: (.at_risk | length)}'
 T=$(login +998901000002 manager123)
 echo notifications:; j $B/notifications | jq -r '.[] | "\(.status) | \(.telegram_username) | \(.text)"'
 echo "public:"; curl -s $B/public/courses | jq -c '.[] | {slug, next_start}'; curl -s $B/public/courses/frontend-react | jq -c '{name: .course.name, modules: (.modules|length), groups: [.groups[] | {name, seats_left, teacher_name}]}'
 curl -s $B/public/teachers | jq -c .
 curl -s -X POST $B/public/leads -H "Content-Type: application/json" -d "{\"full_name\":\"Ali Valiyev\",\"phone\":\"97 111 22 33\",\"course_id\":\"$C\",$(cap)}" | jq -c .
 echo leads:; j $B/leads | jq -c '.[] | {full_name, phone, course_name, status}'
-echo stats:; j $B/stats | jq -c 'del(.attendance_trend)'
+echo dashboard:; j $B/dashboard | jq -c '{kind, today_lessons: (.today_lessons | length), new_leads: .new_leads.total, starting: (.starting_groups | length), at_risk: (.at_risk | length)}'
 
 fi
 
