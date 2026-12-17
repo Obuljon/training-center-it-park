@@ -252,6 +252,10 @@ pub async fn create(
     State(st): State<AppState>,
     Json(req): Json<CreatePerson>,
 ) -> AppResult<Json<Person>> {
+    // Ruxsat — maydonlarni tekshirishdan oldin (ruxsati yo'q odam validatsiya xabarlarini ko'rmasin)
+    if !user.role.can_create(req.role) {
+        return Err(AppError::Forbidden);
+    }
     req.validate()?;
     check_staff_fields(&req)?;
     let mut tx = st.db.begin().await?;
@@ -679,7 +683,9 @@ mod db_tests {
         let m = ts::person(&db, Role::Manager, "men1").await;
         let t = ts::person(&db, Role::Teacher, "teach1").await;
 
-        // admin → admin: hech narsa mumkin emas
+        // admin → admin: hech narsa mumkin emas (yaratish ham — maydonlar noto'g'ri bo'lsa ham avval 403)
+        let new_admin = CreatePerson::basic("X".into(), None, Role::Admin);
+        assert!(is_forbidden(create(a1.clone(), State(st.clone()), Json(new_admin)).await));
         let r = update(a1.clone(), State(st.clone()), Path(a2.id), Json(upd())).await;
         assert!(is_forbidden(r));
         assert!(is_forbidden(reset_password(a1.clone(), State(st.clone()), Path(a2.id)).await));
