@@ -65,6 +65,31 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    // xodimlarni boshqarish
+    (
+        "Telefon raqamni +998 XX XXX XX XX ko'rinishida kiriting",
+        "Введите номер телефона в формате +998 XX XXX XX XX",
+        "Enter the phone number as +998 XX XXX XX XX",
+    ),
+    ("Login kiriting", "Введите логин", "Enter a login"),
+    ("Vaqtinchalik parol kiriting", "Введите временный пароль", "Enter a temporary password"),
+    ("Owner'ni o'zgartirib bo'lmaydi", "Владельца нельзя изменить", "The owner can't be changed"),
+    ("O'zingizni o'chira olmaysiz", "Нельзя удалить самого себя", "You can't delete yourself"),
+    (
+        "Menejerning faol guruhlari bor — avval ularni boshqa menejerga o'tkazing",
+        "У менеджера есть активные группы — сначала передайте их другому менеджеру",
+        "This manager has active groups — transfer them to another manager first",
+    ),
+    (
+        "Guruhlarni o'tkazish uchun boshqa faol menejerni tanlang",
+        "Выберите другого активного менеджера для передачи групп",
+        "Choose another active manager to transfer the groups to",
+    ),
+    (
+        "Tanlangan odam faol menejer emas",
+        "Выбранный человек не является активным менеджером",
+        "The selected person is not an active manager",
+    ),
     // auth / umumiy
     (
         "Avtorizatsiya talab qilinadi",

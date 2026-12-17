@@ -64,9 +64,9 @@ pub async fn login(
     }
     // Captcha parol tekshiruvidan OLDIN: har bir parol urinishi yangi captcha talab qiladi
     captcha::verify(&st, req.captcha_id, req.captcha.as_deref()).await?;
-    let row: Option<(uuid::Uuid, Role, Option<String>, String, bool)> = sqlx::query_as(
-        "SELECT id, role, password_hash, status, must_change_password FROM persons
-         WHERE deleted_at IS NULL AND (username = $1 OR ($2::text IS NOT NULL AND phone = $2))
+    let row: Option<(uuid::Uuid, Role, Option<String>, String, bool, i32)> = sqlx::query_as(
+        "SELECT id, role, password_hash, status, must_change_password, token_version FROM persons
+         WHERE deleted_at IS NULL AND (lower(username) = $1 OR ($2::text IS NOT NULL AND phone = $2))
          LIMIT 1",
     )
     .bind(&username)
@@ -74,13 +74,17 @@ pub async fn login(
     .fetch_optional(&st.db)
     .await?;
 
-    let Some((id, role, Some(hash), status, must_change)) = row else {
+    let Some((id, role, Some(hash), status, must_change, ver)) = row else {
         return Err(AppError::bad(BAD_CREDENTIALS));
     };
     if status != "active" || !verify_password(&req.password, &hash) {
         return Err(AppError::bad(BAD_CREDENTIALS));
     }
-    let token = issue_token(&st, id, role, must_change)?;
+    sqlx::query("UPDATE persons SET last_login_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
+    let token = issue_token(&st, id, role, must_change, ver)?;
     let person: Person = sqlx::query_as(&format!("SELECT {PERSON_COLS} FROM persons WHERE id = $1"))
         .bind(id)
         .fetch_one(&st.db)
@@ -192,15 +196,19 @@ pub async fn update_credentials(
     let new_password = req.new_password.as_deref().filter(|p| !p.is_empty());
 
     if must_change {
-        // Default login va parol hammaga ma'lum — ikkalasi ham almashtirilishi shart
-        let Some(l) = new_login.as_deref() else {
-            return Err(AppError::bad("Yangi login kiriting"));
-        };
-        if l == st.cfg.owner_login {
-            return Err(AppError::bad(format!(
-                "Default login (\"{}\") dan boshqa login tanlang",
-                st.cfg.owner_login
-            )));
+        // Default owner: login ham hammaga ma'lum — u ham almashtirilishi shart.
+        // Boshqa xodimlar (vaqtinchalik parol berilgan) — faqat parol.
+        let default_login = current_login.as_deref() == Some(st.cfg.owner_login.as_str());
+        if default_login {
+            let Some(l) = new_login.as_deref() else {
+                return Err(AppError::bad("Yangi login kiriting"));
+            };
+            if l == st.cfg.owner_login {
+                return Err(AppError::bad(format!(
+                    "Default login (\"{}\") dan boshqa login tanlang",
+                    st.cfg.owner_login
+                )));
+            }
         }
         if new_password.is_none() {
             return Err(AppError::bad("Yangi parol kiriting"));
@@ -258,7 +266,11 @@ pub async fn update_credentials(
     .await;
 
     // Yangi token — `pwc` belgisisiz
-    let token = issue_token(&st, user.id, user.role, false)?;
+    let ver: i32 = sqlx::query_scalar("SELECT token_version FROM persons WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&st.db)
+        .await?;
+    let token = issue_token(&st, user.id, user.role, false, ver)?;
     let person: Person = sqlx::query_as(&format!("SELECT {PERSON_COLS} FROM persons WHERE id = $1"))
         .bind(user.id)
         .fetch_one(&st.db)

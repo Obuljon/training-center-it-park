@@ -118,16 +118,7 @@ pub async fn convert(
     let p = insert_person(
         &mut tx,
         &user,
-        &CreatePerson {
-            full_name: lead.full_name.clone(),
-            phone: Some(lead.phone.clone()),
-            role: Role::Student,
-            password: None,
-            birth_date: None,
-            photo_url: None,
-            bio: None,
-            show_on_landing: false,
-        },
+        &CreatePerson::basic(lead.full_name.clone(), Some(lead.phone.clone()), Role::Student),
     )
     .await?;
     if let Some(gid) = lead.group_id {

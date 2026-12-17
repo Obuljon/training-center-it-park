@@ -134,3 +134,36 @@ impl Config {
         })
     }
 }
+
+#[cfg(test)]
+impl Config {
+    /// `#[sqlx::test]` uchun: tashqi xizmatlarsiz minimal sozlama
+    pub fn for_test() -> Self {
+        Self {
+            database_url: String::new(),
+            bind_addr: "127.0.0.1:0".into(),
+            jwt_secret: "test-secret".into(),
+            jwt_ttl_hours: 1,
+            timezone: chrono_tz::Asia::Tashkent,
+            center_name: "Test".into(),
+            center_name_ru: "Test".into(),
+            center_name_en: "Test".into(),
+            notify_delay_minutes: 0,
+            cors_origins: vec![],
+            owner_login: "owner".into(),
+            owner_password: "owner12345".into(),
+            owner_name: "Owner".into(),
+            contacts: Contacts::default(),
+            chat: ChatConfig {
+                provider: ChatProviderKind::Faq,
+                anthropic_api_key: None,
+                model: String::new(),
+                rate_limit_per_minute: 100,
+                daily_limit: 0,
+            },
+            trust_proxy: false,
+            telegram_enabled: false,
+            redis_url: String::new(),
+        }
+    }
+}

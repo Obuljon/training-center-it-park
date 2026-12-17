@@ -28,6 +28,9 @@ pub struct GroupRow {
     pub course_name: String,
     pub teacher_id: Uuid,
     pub teacher_name: String,
+    /// Guruhga mas'ul menejer (owner/admin/manager)
+    pub manager_id: Uuid,
+    pub manager_name: String,
     pub room_id: Option<Uuid>,
     pub room_name: Option<String>,
     pub start_date: NaiveDate,
@@ -46,7 +49,7 @@ pub struct GroupRow {
 
 const GROUP_SELECT: &str = "
     SELECT g.id, g.name, g.course_id, c.name AS course_name, g.teacher_id, t.full_name AS teacher_name,
-           g.room_id, r.name AS room_name, g.start_date, g.week_days, g.start_time, g.end_time,
+           g.manager_id, m.full_name AS manager_name, g.room_id, r.name AS room_name, g.start_date, g.week_days, g.start_time, g.end_time,
            g.total_lessons, g.capacity, g.status, g.is_open_for_enrollment,
            (SELECT count(*) FROM enrollments e WHERE e.group_id = g.id AND e.status = 'active') AS students_count,
            (SELECT count(*) FROM lessons l WHERE l.group_id = g.id AND l.status = 'completed') AS lessons_done,
@@ -55,6 +58,7 @@ const GROUP_SELECT: &str = "
     FROM groups g
     JOIN courses c ON c.id = g.course_id
     JOIN persons t ON t.id = g.teacher_id
+    JOIN persons m ON m.id = g.manager_id
     LEFT JOIN rooms r ON r.id = g.room_id";
 
 pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Vec<GroupRow>>> {
@@ -91,6 +95,8 @@ pub struct CreateGroup {
     pub course_id: Uuid,
     pub name: String,
     pub teacher_id: Uuid,
+    /// Mas'ul menejer. Menejer yaratsa — doim o'zi; owner/admin tanlaydi (bo'sh bo'lsa — o'zi).
+    pub manager_id: Option<Uuid>,
     pub room_id: Option<Uuid>,
     pub start_date: NaiveDate,
     pub week_days: Vec<i16>,
@@ -99,6 +105,31 @@ pub struct CreateGroup {
     /// Bo'sh bo'lsa kursdagi `total_lessons` olinadi
     pub total_lessons: Option<i32>,
     pub capacity: Option<i32>,
+}
+
+/// Mas'ul menejer bo'la oladi: faol owner, admin yoki menejer
+async fn ensure_manager(st: &AppState, id: Uuid) -> AppResult<()> {
+    let ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM persons WHERE id = $1 AND role IN ('owner','admin','manager')
+                        AND status = 'active' AND deleted_at IS NULL)",
+    )
+    .bind(id)
+    .fetch_one(&st.db)
+    .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::bad("Tanlangan odam faol menejer emas"))
+    }
+}
+
+/// Guruh menejerini aniqlash: menejer — faqat o'zi; owner/admin — tanlagani yoki o'zi
+fn resolve_manager(user: &AuthUser, requested: Option<Uuid>) -> AppResult<Uuid> {
+    match (user.role, requested) {
+        (Role::Manager, Some(m)) if m != user.id => Err(AppError::Forbidden),
+        (Role::Manager, _) | (_, None) => Ok(user.id),
+        (_, Some(m)) => Ok(m),
+    }
 }
 
 async fn ensure_teacher(st: &AppState, id: Uuid) -> AppResult<()> {
@@ -130,6 +161,8 @@ pub async fn create(
         ));
     }
     ensure_teacher(&st, req.teacher_id).await?;
+    let manager_id = resolve_manager(&user, req.manager_id)?;
+    ensure_manager(&st, manager_id).await?;
     let course_lessons: i32 = sqlx::query_scalar("SELECT total_lessons FROM courses WHERE id = $1")
         .bind(req.course_id)
         .fetch_optional(&st.db)
@@ -140,8 +173,8 @@ pub async fn create(
     days.dedup();
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO groups (course_id, name, teacher_id, room_id, start_date, week_days, start_time, end_time,
-                             total_lessons, capacity, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+                             total_lessons, capacity, created_by, manager_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
     )
     .bind(req.course_id)
     .bind(req.name.trim())
@@ -154,9 +187,10 @@ pub async fn create(
     .bind(req.total_lessons.unwrap_or(course_lessons))
     .bind(req.capacity.unwrap_or(15))
     .bind(user.id)
+    .bind(manager_id)
     .fetch_one(&st.db)
     .await?;
-    audit::log(&st.db, user.id, "create", "group", id, json!({ "name": req.name })).await;
+    audit::log(&st.db, user.id, "create", "group", id, json!({ "name": req.name, "manager_id": manager_id })).await;
     Ok(Json(fetch_group(&st, id).await?))
 }
 
@@ -174,6 +208,8 @@ pub struct UpdateGroup {
     pub end_time: Option<NaiveTime>,
     pub total_lessons: Option<i32>,
     pub status: Option<String>,
+    /// Mas'ul menejerni almashtirish — faqat owner/admin
+    pub manager_id: Option<Uuid>,
 }
 
 pub async fn update(
@@ -198,6 +234,12 @@ pub async fn update(
     if let Some(t) = req.teacher_id {
         ensure_teacher(&st, t).await?;
     }
+    if let Some(m) = req.manager_id
+        && m != g.manager_id
+    {
+        user.require(&[Role::Owner, Role::Admin])?;
+        ensure_manager(&st, m).await?;
+    }
     if let Some(s) = &req.status
         && !["draft", "active", "finished", "cancelled"].contains(&s.as_str())
     {
@@ -210,7 +252,8 @@ pub async fn update(
             teacher_id = COALESCE($5, teacher_id), room_id = COALESCE($6, room_id),
             start_date = COALESCE($7, start_date), week_days = COALESCE($8, week_days),
             start_time = COALESCE($9, start_time), end_time = COALESCE($10, end_time),
-            total_lessons = COALESCE($11, total_lessons), status = COALESCE($12, status)
+            total_lessons = COALESCE($11, total_lessons), status = COALESCE($12, status),
+            manager_id = COALESCE($13, manager_id)
          WHERE id = $1",
     )
     .bind(id)
@@ -225,9 +268,10 @@ pub async fn update(
     .bind(req.end_time)
     .bind(req.total_lessons)
     .bind(req.status)
+    .bind(req.manager_id)
     .execute(&st.db)
     .await?;
-    audit::log(&st.db, user.id, "update", "group", id, json!({})).await;
+    audit::log(&st.db, user.id, "update", "group", id, json!({ "manager_id": req.manager_id })).await;
     Ok(Json(fetch_group(&st, id).await?))
 }
 

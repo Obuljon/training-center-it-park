@@ -35,6 +35,8 @@ pub fn router() -> Router<AppState> {
             "/persons/{id}",
             get(persons::get_one).patch(persons::update).delete(persons::remove),
         )
+        .route("/persons/{id}/audit", get(persons::audit_history))
+        .route("/persons/{id}/reset-password", post(persons::reset_password))
         // o'quvchilar + ota-ona nazorati
         .route("/students", get(students::list).post(students::create))
         .route("/students/{id}", get(students::get_one))

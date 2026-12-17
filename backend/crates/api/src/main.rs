@@ -11,6 +11,8 @@ mod jobs;
 mod limits;
 mod modules;
 mod state;
+#[cfg(test)]
+mod test_support;
 
 use std::{net::SocketAddr, time::Duration};
 

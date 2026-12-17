@@ -35,3 +35,16 @@ impl AppState {
         chrono::Utc::now().with_timezone(&self.cfg.timezone).time()
     }
 }
+
+#[cfg(test)]
+impl AppState {
+    /// Haqiqiy (test) baza + xotiradagi limitlar
+    pub fn for_test(db: PgPool) -> Self {
+        Self {
+            db,
+            cfg: Arc::new(Config::for_test()),
+            limits: Arc::new(Limits::in_memory(100)),
+            http: reqwest::Client::new(),
+        }
+    }
+}

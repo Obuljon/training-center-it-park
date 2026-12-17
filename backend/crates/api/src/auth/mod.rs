@@ -48,6 +48,24 @@ impl Role {
         }
     }
 
+    /// Kim kimni **boshqara** oladi (tahrirlash, nofaol qilish, parolni tiklash, o'chirish) — pastga tranzitiv:
+    /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → teacher/student.
+    /// Owner'ni hech kim boshqara olmaydi (o'zi faqat `/auth/credentials` orqali).
+    pub fn can_manage(&self, target: Role) -> bool {
+        self.rank() > target.rank() && target != Role::Owner && self.rank() >= Role::Manager.rank()
+    }
+
+    /// Ierarxiyadagi o'rni (katta — yuqori). O'qituvchi va o'quvchi hech kimni boshqarmaydi.
+    fn rank(&self) -> u8 {
+        match self {
+            Role::Owner => 4,
+            Role::Admin => 3,
+            Role::Manager => 2,
+            Role::Teacher => 1,
+            Role::Student => 0,
+        }
+    }
+
     /// Boshqaruv xodimlari (kurs/guruh yaratish, yo'qlamani tuzatish va h.k.)
     pub fn is_staff(&self) -> bool {
         matches!(self, Role::Owner | Role::Admin | Role::Manager)
@@ -64,6 +82,9 @@ pub struct Claims {
     /// Parolni majburiy yangilash kerak (default owner birinchi kirganda)
     #[serde(default)]
     pub pwc: bool,
+    /// `persons.token_version` — parol tiklansa, nofaol yoki o'chirilsa oshadi va eski tokenlar bekor bo'ladi
+    #[serde(default)]
+    pub ver: i32,
 }
 
 /// `pwc` token bilan faqat shu yo'llarga ruxsat bor
@@ -107,17 +128,31 @@ impl FromRequestParts<AppState> for AuthUser {
             .get::<axum::extract::OriginalUri>()
             .map(|u| u.0.path().to_owned())
             .unwrap_or_else(|| parts.uri.path().to_owned());
+        // Har so'rovda bitta PK so'rovi: o'chirilgan, nofaol yoki tokeni bekor qilingan foydalanuvchi kira olmaydi
+        let row: Option<(Role, String, i32)> = sqlx::query_as(
+            "SELECT role, status, token_version FROM persons WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(data.claims.sub)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| AppError::Other(e.into()))?;
+        let Some((role, status, ver)) = row else {
+            return Err(AppError::Unauthorized);
+        };
+        if status != "active" || ver != data.claims.ver || role != data.claims.role {
+            return Err(AppError::Unauthorized);
+        }
         if data.claims.pwc && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(&path.as_str()) {
             return Err(AppError::PasswordChangeRequired);
         }
         Ok(AuthUser {
             id: data.claims.sub,
-            role: data.claims.role,
+            role,
         })
     }
 }
 
-pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool) -> Result<String, AppError> {
+pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool, ver: i32) -> Result<String, AppError> {
     let exp = (chrono::Utc::now() + chrono::Duration::hours(state.cfg.jwt_ttl_hours)).timestamp();
     encode(
         &Header::default(),
@@ -126,6 +161,7 @@ pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool) -> Result<
             role,
             exp,
             pwc,
+            ver,
         },
         &EncodingKey::from_secret(state.cfg.jwt_secret.as_bytes()),
     )
@@ -160,6 +196,32 @@ mod tests {
         assert!(Role::Manager.can_create(Role::Teacher));
         assert!(!Role::Manager.can_create(Role::Manager));
         assert!(!Role::Teacher.can_create(Role::Student));
+    }
+
+    #[test]
+    fn manage_is_transitive_downwards() {
+        use Role::*;
+        let all = [Owner, Admin, Manager, Teacher, Student];
+        let expect = |actor: Role| -> Vec<Role> {
+            match actor {
+                Owner => vec![Admin, Manager, Teacher, Student],
+                Admin => vec![Manager, Teacher, Student],
+                Manager => vec![Teacher, Student],
+                Teacher | Student => vec![],
+            }
+        };
+        for actor in all {
+            for target in all {
+                assert_eq!(
+                    actor.can_manage(target),
+                    expect(actor).contains(&target),
+                    "{actor:?} -> {target:?}"
+                );
+            }
+        }
+        // Hech kim owner'ni boshqara olmaydi, hech kim o'z darajasidagini boshqara olmaydi
+        assert!(all.iter().all(|a| !a.can_manage(Owner)));
+        assert!(all.iter().all(|a| !a.can_manage(*a)));
     }
 
     #[test]

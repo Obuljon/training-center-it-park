@@ -204,14 +204,9 @@ pub async fn create(
         validate_parent(p)?;
     }
     let person_req = CreatePerson {
-        full_name: req.full_name,
-        phone: req.phone,
-        role: Role::Student,
         password: req.password,
         birth_date: req.birth_date,
-        photo_url: None,
-        bio: None,
-        show_on_landing: false,
+        ..CreatePerson::basic(req.full_name, req.phone, Role::Student)
     };
     person_req.validate()?;
 
