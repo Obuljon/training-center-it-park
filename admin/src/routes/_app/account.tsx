@@ -24,7 +24,8 @@ import { auth } from "@/lib/auth"
 export const Route = createFileRoute("/_app/account")({ component: AccountPage })
 
 /** Backend'dagi validate_login / validate_password bilan bir xil qoidalar */
-function makeSchema(forced: boolean, v: Dict["account"]["v"]) {
+/** forceLogin — faqat default owner: u yangi login tanlashi shart; boshqalar faqat parolni almashtiradi */
+function makeSchema(forced: boolean, forceLogin: boolean, v: Dict["account"]["v"]) {
   const loginRule = z
     .string()
     .trim()
@@ -38,7 +39,7 @@ function makeSchema(forced: boolean, v: Dict["account"]["v"]) {
   return z
     .object({
       full_name: z.string().trim().min(2, v.name),
-      login: forced ? loginRule.refine((x) => x !== "owner", v.loginDefault) : loginRule.or(z.literal("")),
+      login: forceLogin ? loginRule.refine((x) => x !== "owner", v.loginDefault) : loginRule.or(z.literal("")),
       phone: z.string().trim(),
       current_password: z.string().min(1, v.currentRequired),
       new_password: forced ? passwordRule : passwordRule.or(z.literal("")),
@@ -57,15 +58,16 @@ function AccountPage() {
   const navigate = useNavigate()
   const user = auth.getUser()
   const forced = !!user?.must_change_password
+  const forceLogin = forced && user?.role === "owner"
   const captcha = useCaptcha()
   const [captchaError, setCaptchaError] = useState<string>()
-  const schema = useMemo(() => makeSchema(forced, t.account.v), [forced, t])
+  const schema = useMemo(() => makeSchema(forced, forceLogin, t.account.v), [forced, forceLogin, t])
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       full_name: user?.full_name ?? "",
-      login: forced ? "" : (user?.username ?? ""),
+      login: forceLogin ? "" : (user?.username ?? ""),
       phone: user?.phone ?? "+998",
       current_password: "",
       new_password: "",
@@ -113,8 +115,8 @@ function AccountPage() {
       {forced && (
         <Alert variant="destructive">
           <ShieldAlertIcon />
-          <AlertTitle>{t.account.forcedAlertTitle}</AlertTitle>
-          <AlertDescription>{t.account.forcedAlertBody}</AlertDescription>
+          <AlertTitle>{forceLogin ? t.account.forcedAlertTitle : t.account.tempAlertTitle}</AlertTitle>
+          <AlertDescription>{forceLogin ? t.account.forcedAlertBody : t.account.tempAlertBody}</AlertDescription>
         </Alert>
       )}
 
@@ -135,7 +137,7 @@ function AccountPage() {
             <div className="grid gap-6 md:grid-cols-2">
               <Field data-invalid={!!errors.login}>
                 <LabelInfo htmlFor="login" help={t.help.accountLogin}>
-                  {forced ? t.account.newLogin : t.account.login}
+                  {forceLogin ? t.account.newLogin : t.account.login}
                 </LabelInfo>
                 <InputGroup>
                   <InputGroupAddon>@</InputGroupAddon>

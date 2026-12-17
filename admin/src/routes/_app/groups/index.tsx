@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { LabelInfo } from "@/components/info-hint"
+import { ManagerSelect } from "@/components/manager-select"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -16,7 +17,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { api, errorMessage, type Course, type Group, type Person, type Room } from "@/lib/api"
+import { api, errorMessage, type Course, type Group, type Page, type Person, type Room } from "@/lib/api"
 import { useT } from "@/i18n"
 import { auth, isStaff } from "@/lib/auth"
 import { hhmm, useFmt } from "@/lib/format"
@@ -102,7 +103,10 @@ function CreateGroupSheet() {
   })
   const teachers = useQuery({
     queryKey: ["persons", "teacher"],
-    queryFn: () => api.get<Person[]>("/persons", { params: { role: "teacher" } }).then((r) => r.data),
+    queryFn: () =>
+      api
+        .get<Page<Person>>("/persons", { params: { role: "teacher", status: "active", limit: 200 } })
+        .then((r) => r.data.items),
     enabled: open,
   })
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => api.get<Room[]>("/rooms").then((r) => r.data), enabled: open })
@@ -111,6 +115,7 @@ function CreateGroupSheet() {
     course_id: "",
     name: "",
     teacher_id: "",
+    manager_id: auth.getUser()?.id ?? "",
     room_id: "",
     start_date: new Date().toISOString().slice(0, 10),
     week_days: ["1", "3", "5"],
@@ -121,12 +126,16 @@ function CreateGroupSheet() {
   })
   const set = (k: keyof typeof f) => (v: string | string[]) => setF((s) => ({ ...s, [k]: v }))
   const course = courses.data?.find((c) => c.id === f.course_id)
+  const role = auth.getUser()?.role
+  const canPickManager = role === "owner" || role === "admin"
 
   const create = useMutation({
     mutationFn: () =>
       api.post<Group>("/groups", {
         ...f,
         room_id: f.room_id || null,
+        // Menejer uchun backend o'zi qo'yadi
+        manager_id: canPickManager ? f.manager_id || null : null,
         week_days: f.week_days.map(Number),
         total_lessons: f.total_lessons ? Number(f.total_lessons) : null,
         capacity: Number(f.capacity),
@@ -202,6 +211,7 @@ function CreateGroupSheet() {
                   </SelectContent>
                 </Select>
               </Field>
+              {canPickManager && <ManagerSelect value={f.manager_id} onChange={set("manager_id")} />}
               <Field>
                 <LabelInfo help={t.help.groupRoom}>{t.groups.room}</LabelInfo>
                 <Select value={f.room_id} onValueChange={set("room_id")}>

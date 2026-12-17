@@ -56,6 +56,37 @@ export interface Person {
   language: Lang
   created_by: string | null
   created_at: string
+  last_login_at: string | null
+}
+
+/** Sahifalangan ro'yxat (backend: `Page<T>`) */
+export interface Page<T> {
+  items: T[]
+  total: number
+}
+
+export interface PersonStats {
+  /** Shu odam qo'shgan foydalanuvchilar */
+  created_count: number
+  managers_created: number
+  /** Mas'ul bo'lgan ochiq (qoralama yoki faol) guruhlar */
+  open_groups: number
+  created_by_name: string | null
+}
+
+export interface PersonDetail extends Person {
+  stats: PersonStats
+}
+
+export interface AuditRow {
+  id: number
+  action: string
+  entity: string
+  entity_id: string | null
+  payload: Record<string, unknown> | null
+  actor_id: string | null
+  actor_name: string | null
+  created_at: string
 }
 
 export type Relation = "father" | "mother" | "guardian" | "parent"
@@ -157,6 +188,8 @@ export interface Group {
   course_name: string
   teacher_id: string
   teacher_name: string
+  manager_id: string
+  manager_name: string
   room_id: string | null
   room_name: string | null
   start_date: string
@@ -257,16 +290,143 @@ export interface NotificationJob {
   created_at: string
 }
 
-export interface Stats {
-  students: number
-  teachers: number
-  active_groups: number
-  new_leads: number
-  lessons_today: number
-  absent_today: number
-  notifications_week: { sent: number; failed: number }
-  attendance_trend: { date: string; present: number; total: number; rate: number }[]
+// ── Dashboard (backend: modules/dashboard.rs) ──
+export interface RateInfo {
+  attended: number
+  marked: number
+  /** null — ma'lumot yo'q */
+  rate: number | null
 }
+export interface WeekCompare {
+  current: RateInfo
+  previous: RateInfo
+  delta: number | null
+}
+export interface DashTodayLesson {
+  id: string
+  group_id: string
+  group_name: string
+  start_time: string
+  end_time: string
+  teacher_name: string
+  room_name: string | null
+  status: "scheduled" | "completed" | "cancelled"
+  attendance_taken: boolean
+  students: number
+}
+export interface OverdueLesson {
+  id: string
+  group_id: string
+  group_name: string
+  date: string
+  start_time: string
+  teacher_name: string
+}
+export interface DashLead {
+  id: string
+  full_name: string
+  source: string
+  course_name: string | null
+  created_at: string
+}
+export interface StartingGroup {
+  id: string
+  name: string
+  course_name: string
+  start_date: string
+  capacity: number
+  enrolled: number
+}
+export interface AtRiskStudent {
+  student_id: string
+  full_name: string
+  group_id: string
+  group_name: string
+  streak: number
+  absent_30: number
+  marked_30: number
+}
+export interface Listed<T> {
+  items: T[]
+  total: number
+}
+export interface AdminDashboard {
+  kind: "admin"
+  today: string
+  kpi: {
+    active_students: number
+    active_groups: number
+    teachers: number
+    managers: number
+    lessons_today: number
+    attendance_week: WeekCompare
+    leads_week: number
+    leads_prev_week: number
+    leads_30d: number
+    enrolled_30d: number
+    conversion: number | null
+    students_without_group: number
+  }
+  attendance_30d: { date: string; attended: number; marked: number; rate: number | null }[]
+  leads_by_source: { key: string; count: number }[]
+  students_by_course: { key: string; count: number }[]
+  today_lessons: DashTodayLesson[]
+  overdue: Listed<OverdueLesson>
+  new_leads: Listed<DashLead>
+  at_risk: AtRiskStudent[]
+  starting_groups: StartingGroup[]
+  ungrouped: { id: string; full_name: string; created_at: string }[]
+  system: { telegram_enabled: boolean; jobs_pending: number; jobs_failed: number }
+}
+export interface ManagerDashboard {
+  kind: "manager"
+  today: string
+  active_groups: number
+  active_students: number
+  attendance_week: WeekCompare
+  today_lessons: DashTodayLesson[]
+  overdue: Listed<OverdueLesson>
+  new_leads: Listed<DashLead>
+  starting_groups: StartingGroup[]
+  at_risk: AtRiskStudent[]
+}
+export interface TeacherDashboard {
+  kind: "teacher"
+  today: string
+  attendance_week: WeekCompare
+  today_lessons: DashTodayLesson[]
+  overdue: Listed<OverdueLesson>
+  groups: { id: string; name: string; course_name: string; students: number; attended: number; marked: number; rate: number | null }[]
+  at_risk: AtRiskStudent[]
+}
+export interface StudentDashboard {
+  kind: "student"
+  today: string
+  next_lessons: {
+    id: string
+    date: string
+    start_time: string
+    end_time: string
+    group_name: string
+    teacher_name: string
+    room_name: string | null
+  }[]
+  attendance_30d: RateInfo
+  attendance_all: RateInfo
+  absent_all: number
+  groups: {
+    id: string
+    name: string
+    course_name: string
+    teacher_name: string
+    week_days: number[]
+    start_time: string
+    end_time: string
+    lessons_done: number
+    total_lessons: number
+  }[]
+}
+export type DashboardData = AdminDashboard | ManagerDashboard | TeacherDashboard | StudentDashboard
 
 // ── Chatbot (backend: modules/chat.rs, modules/faq.rs) ──
 export interface ChatOverview {

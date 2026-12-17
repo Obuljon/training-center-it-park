@@ -38,3 +38,15 @@ export function creatableRoles(r?: Role): Role[] {
       return []
   }
 }
+
+const RANK: Record<Role, number> = { student: 0, teacher: 1, manager: 2, admin: 3, owner: 4 }
+
+/** Backend'dagi Role::can_manage bilan bir xil: pastga tranzitiv, owner'ga hech kim tegmaydi */
+export function canManage(actor: Role | undefined, target: Role): boolean {
+  return !!actor && RANK[actor] > RANK[target] && target !== "owner" && RANK[actor] >= RANK.manager
+}
+
+/** Xodimlar sahifasidagi tablar: shu rol boshqara oladigan xodim rollari */
+export function manageableStaffRoles(r?: Role): Role[] {
+  return (["admin", "manager", "teacher"] as Role[]).filter((x) => canManage(r, x))
+}

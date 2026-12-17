@@ -5,6 +5,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { InfoHint } from "@/components/info-hint"
+import { ManagerSelect } from "@/components/manager-select"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import {
   AlertDialog,
@@ -95,6 +96,18 @@ function GroupPage() {
     onError: (e) => toast.error(errorMessage(e)),
   })
 
+  const role = auth.getUser()?.role
+  const canPickManager = role === "owner" || role === "admin"
+  const changeManager = useMutation({
+    mutationFn: (manager_id: string) => api.patch(`/groups/${id}`, { manager_id }),
+    onSuccess: () => {
+      toast.success(t.staff.updated)
+      refresh()
+      qc.invalidateQueries({ queryKey: ["groups"] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
   if (group.isLoading || !group.data) return <TableSkeleton />
   const g = group.data
 
@@ -102,7 +115,7 @@ function GroupPage() {
     <>
       <PageHeader
         title={g.name}
-        description={`${g.course_name} · ${g.teacher_name}`}
+        description={`${g.course_name} · ${g.teacher_name} · ${t.groups.manager}: ${g.manager_name}`}
         actions={
           <>
             <StatusBadge status={g.status}>{t.groupStatus[g.status]}</StatusBadge>
@@ -143,6 +156,16 @@ function GroupPage() {
         <Info label={t.groups.infoStudents} value={`${g.students_count}/${g.capacity}`} hint={g.room_name ?? t.groups.noRoom} />
         <Info label={t.groups.infoLessons} value={`${g.lessons_done}/${g.total_lessons}`} hint={t.groups.doneOfTotal} />
       </div>
+
+      {canPickManager && (g.status === "draft" || g.status === "active") && (
+        <div className="max-w-sm">
+          <ManagerSelect
+            value={g.manager_id}
+            current={{ id: g.manager_id, name: g.manager_name }}
+            onChange={(v) => v !== g.manager_id && changeManager.mutate(v)}
+          />
+        </div>
+      )}
 
       <Tabs defaultValue="students">
         <TabsList>
