@@ -164,7 +164,7 @@ export function ParentsFields({
                 </div>
                 <Field data-invalid={!!err?.telegram_username}>
                   <LabelInfo htmlFor={`p-${index}-tg`} help={t.help.parentTelegram}>
-                    {t.parents.telegram}
+                    {t.parents.telegram} ({t.common.optional})
                   </LabelInfo>
                   <InputGroup>
                     <InputGroupAddon>@</InputGroupAddon>

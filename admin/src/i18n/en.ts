@@ -50,7 +50,7 @@ export const en: Dict = {
   attendanceStatus: { present: "Present", late: "Late", excused: "Excused", absent: "Absent" },
   levels: { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" },
   leadStatus: { new: "New", contacted: "Contacted", trial: "Trial lesson", enrolled: "Student", rejected: "Rejected" },
-  notifStatus: { pending: "Queued", processing: "Sending", sent: "Sent", failed: "Failed", cancelled: "Cancelled" },
+  notifStatus: { pending: "Queued", processing: "Sending", sent: "Sent", failed: "Failed", cancelled: "Cancelled", expired: "Expired" },
   weekDays: {
     short: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
     long: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -391,6 +391,8 @@ export const en: Dict = {
   },
 
   notifications: {
+    disabledTitle: "Telegram is not connected yet",
+    disabledDesc: "Messages are kept in the queue and are not sent.",
     title: "Parent messages",
     desc: "Text and voice messages sent via Telegram when a lesson is missed",
     all: "All",
@@ -419,6 +421,13 @@ export const en: Dict = {
     date: "Date",
     holidayName: "Name",
     holidayPlaceholder: "Navruz",
+    tgTitle: "Telegram account",
+    tgDesc: "The centre account that sends messages to parents",
+    tgSoon: "Coming soon",
+    tgStatus: "Status",
+    tgNotConnected: "Not connected",
+    tgPhone: "Phone number",
+    tgConnect: "Connect",
   },
 
   chatbot: {
@@ -703,7 +712,15 @@ export const en: Dict = {
     },
     notifStatuses: {
       title: "Message statuses",
-      body: "Queued — waiting for the send time (the delay after marking).\nSent — accepted by Telegram.\nFailed — not sent after several attempts (the reason is shown below).\nCancelled — the teacher corrected the status.\n\nMessages are sent by the notifier service; if it isn't running, messages stay queued.",
+      body: "Queued — waiting for the send time (the delay after marking).\nSent — accepted by Telegram.\nFailed — not sent after several attempts (the reason is shown below).\nCancelled — the teacher corrected the status.\nExpired — waited more than 24 hours and was not sent, so parents never get a late message.\n\nMessages are sent by the notifier service; if it isn't running, messages stay queued.",
+    },
+    notifDisabled: {
+      title: "Why messages aren't being sent",
+      body: "Telegram notifications to parents are off for now (TELEGRAM_ENABLED=false on the server). The centre's sending account will be connected later from the Settings page.\n\nAttendance works as usual: when a student is marked \"Absent\", a message is added to this list as \"Queued\".\n\nOnce Telegram is enabled, messages older than 24 hours are not sent — they become \"Expired\" so parents never get a late message. You can still resend them manually if needed.",
+    },
+    tgAccount: {
+      title: "Telegram account",
+      body: "Text and voice messages to parents are sent from this centre account.\n\nComing soon: enter the phone number, confirm the code from Telegram (and the two-step password) right here, and disconnect or switch the account. Only owners and admins see this.\n\nUse a separate number for the centre — sending many messages can get a personal account restricted.",
     },
     notifRetry: {
       title: "Retry sending",

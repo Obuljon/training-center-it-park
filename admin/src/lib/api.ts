@@ -249,7 +249,7 @@ export interface NotificationJob {
   send_voice: boolean
   text: string
   language: Lang
-  status: "pending" | "processing" | "sent" | "failed" | "cancelled"
+  status: "pending" | "processing" | "sent" | "failed" | "cancelled" | "expired"
   attempts: number
   last_error: string | null
   send_after: string
@@ -317,3 +317,8 @@ export interface FaqItem {
 }
 
 export type FaqInput = Omit<FaqItem, "id" | "updated_at">
+
+/** GET /api/notifications/status — Telegram xabarnomalari yoqilganmi (TELEGRAM_ENABLED) */
+export interface NotificationsStatus {
+  enabled: boolean
+}

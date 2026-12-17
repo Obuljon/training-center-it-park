@@ -6,6 +6,9 @@
 //!   notifier run                — navbatni kuzatib xabar yuborish (asosiy rejim)
 //!   notifier tts "matn" [uz|ru|en] — faqat TTS ni sinash: ./data/voice/test.ogg yaratadi
 //!   notifier send-test @user    — bitta test xabar (matn + ovoz) yuborish
+//!
+//! `TELEGRAM_ENABLED` true bo'lmasa (default) Telegram bilan bog'liq buyruqlar darhol chiqib ketadi:
+//! login so'ralmaydi, TDLib ishga tushmaydi. Yo'qlama xabarlarni navbatga yozaveradi.
 
 mod config;
 mod telegram;
@@ -37,6 +40,14 @@ async fn main() -> anyhow::Result<()> {
         let lang = args.get(2).map(String::as_str).unwrap_or("uz");
         let v = tts.synthesize(&text, lang, "test").await?;
         println!("Tayyor: {} ({} soniya)", v.path.display(), v.duration_secs);
+        return Ok(());
+    }
+
+    if !telegram_enabled() {
+        eprintln!(
+            "Telegram xabarnomalari o'chiq (TELEGRAM_ENABLED=false). Xabarlar navbatda saqlanadi, yuborilmaydi. \
+             Yoqish: backend/.env da TELEGRAM_ENABLED=true"
+        );
         return Ok(());
     }
 
@@ -95,4 +106,11 @@ fn config_tts_only() -> anyhow::Result<config::TtsConfig> {
         }
     }
     Ok(Config::from_env()?.tts)
+}
+
+fn telegram_enabled() -> bool {
+    matches!(
+        std::env::var("TELEGRAM_ENABLED").ok().as_deref(),
+        Some("1" | "true" | "yes")
+    )
 }

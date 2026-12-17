@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PlusIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { PageHeader } from "@/components/page"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field } from "@/components/ui/field"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { useT } from "@/i18n"
+import { auth } from "@/lib/auth"
 import { api, errorMessage, type Holiday, type Room } from "@/lib/api"
 import { useFmt } from "@/lib/format"
 
@@ -19,12 +21,15 @@ export const Route = createFileRoute("/_app/settings")({ component: Settings })
 
 function Settings() {
   const t = useT()
+  const role = auth.getUser()?.role
+  const canManageTelegram = role === "owner" || role === "admin"
   return (
     <>
       <PageHeader title={t.settings.title} description={t.settings.desc} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Rooms />
         <Holidays />
+        {canManageTelegram && <TelegramAccount />}
       </div>
     </>
   )
@@ -173,6 +178,46 @@ function Holidays() {
             ))}
           </TableBody>
         </Table>
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Yuboruvchi Telegram akkaunt — hozircha faqat joy (TELEGRAM_ENABLED o'chiq).
+ * Reja: docs/telegram-account.md (telefon → kod → 2FA, uzish/almashtirish).
+ */
+function TelegramAccount() {
+  const t = useT()
+  return (
+    <Card aria-disabled="true">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-1">
+          {t.settings.tgTitle}
+          <InfoHint help={t.help.tgAccount} />
+        </CardTitle>
+        <CardDescription>{t.settings.tgDesc}</CardDescription>
+        <CardAction>
+          <Badge variant="secondary">{t.settings.tgSoon}</Badge>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="opacity-60">
+          <Field orientation="horizontal">
+            <FieldLabel>{t.settings.tgStatus}</FieldLabel>
+            <FieldDescription>{t.settings.tgNotConnected}</FieldDescription>
+          </Field>
+          <div className="flex items-end gap-2">
+            <Field className="flex-1">
+              <FieldLabel htmlFor="tg-phone">{t.settings.tgPhone}</FieldLabel>
+              <Input id="tg-phone" type="tel" placeholder="+998 90 123 45 67" disabled />
+            </Field>
+            <Button type="button" disabled>
+              <SendIcon data-icon="inline-start" />
+              {t.settings.tgConnect}
+            </Button>
+          </div>
+        </FieldGroup>
       </CardContent>
     </Card>
   )

@@ -22,6 +22,9 @@ pub struct Config {
     pub chat: ChatConfig,
     /// API reverse proxy (Next rewrite, nginx) ortida bo'lsa — mijoz IP'si `X-Forwarded-For` dan olinadi
     pub trust_proxy: bool,
+    /// Ota-onaga Telegram xabarnomalari yoqilganmi (TELEGRAM_ENABLED, default false).
+    /// O'chiq bo'lsa ham yo'qlama xabarlarni navbatga yozaveradi — faqat yuborilmaydi.
+    pub telegram_enabled: bool,
     /// Chat/login limitlari uchun (ixtiyoriy — ulanmasa xotiradagi limiter ishlaydi)
     pub redis_url: String,
 }
@@ -127,6 +130,7 @@ impl Config {
             },
             redis_url: get("REDIS_URL").unwrap_or_else(|| "redis://127.0.0.1:6379".into()),
             trust_proxy: matches!(get("TRUST_PROXY").as_deref(), Some("1" | "true" | "yes")),
+            telegram_enabled: matches!(get("TELEGRAM_ENABLED").as_deref(), Some("1" | "true" | "yes")),
         })
     }
 }

@@ -33,7 +33,7 @@ cd backend && cp .env.example .env         # birinchi marta
 cargo run -p api                           # API + migratsiyalar
 cargo test -p api                          # unit testlar
 bash scripts/smoke.sh                      # API end-to-end tekshiruv (bo'sh bazada)
-cargo run -p notifier -- login             # Telegram akkauntga bir marta kirish
+cargo run -p notifier -- login             # Telegram akkauntga kirish (faqat TELEGRAM_ENABLED=true)
 cargo run -p notifier -- run               # xabarnoma worker
 
 cd admin && npm i && npm run dev           # panel (proxy: /api → :8080)
@@ -54,6 +54,8 @@ cd landing && npm i && npm run dev
 - **Backend:** xabarlar kodda o'zbekcha yoziladi va `crates/api/src/i18n.rs` dagi `MESSAGES` jadvaliga ru/en tarjimasi
   qo'shiladi (`all_messages_translated` testi tekshiradi). Til `Accept-Language` yoki `?lang=` dan olinadi.
 - **Landing:** `landing/lib/i18n.ts` (uz/ru/en), sahifalar `app/[lang]/...` ichida, `proxy.ts` tilsiz manzilni yo'naltiradi.
+- **Telegram xabarnomalari vaqtincha o'chiq** (`TELEGRAM_ENABLED=false`): notifier ishlamaydi, job'lar navbatda qoladi,
+  yoqilganda 24 soatdan eskilari `expired`. Akkaunt keyin paneldan ulanadi (`docs/telegram-account.md`) — terminal login qo'shmang.
 - **Ota-onaga xabar** tili — `parent_contacts.language`; shablonlar `domain/messages.rs`, TTS ovozi shu tilga qarab.
 
 ### Ko'rinish

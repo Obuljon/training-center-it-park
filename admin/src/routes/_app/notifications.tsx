@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { BellRingIcon, MessageSquareTextIcon, MicIcon, RotateCwIcon } from "lucide-react"
+import { BellOffIcon, BellRingIcon, MessageSquareTextIcon, MicIcon, RotateCwIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
 import { InfoHint } from "@/components/info-hint"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { api, errorMessage, type NotificationJob } from "@/lib/api"
+import { api, errorMessage, type NotificationJob, type NotificationsStatus } from "@/lib/api"
 import { useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/notifications")({ component: Notifications })
@@ -30,6 +31,11 @@ function Notifications() {
         .then((r) => r.data),
     refetchInterval: 10_000,
   })
+  const { data: status } = useQuery({
+    queryKey: ["notifications", "status"],
+    queryFn: () => api.get<NotificationsStatus>("/notifications/status").then((r) => r.data),
+    staleTime: 60_000,
+  })
   const retry = useMutation({
     mutationFn: (id: string) => api.post(`/notifications/${id}/retry`),
     onSuccess: () => {
@@ -42,9 +48,19 @@ function Notifications() {
   return (
     <>
       <PageHeader title={t.notifications.title} description={t.notifications.desc} />
+      {status && !status.enabled && (
+        <Alert>
+          <BellOffIcon />
+          <AlertTitle className="flex items-center gap-1">
+            {t.notifications.disabledTitle}
+            <InfoHint help={t.help.notifDisabled} side="bottom" />
+          </AlertTitle>
+          <AlertDescription>{t.notifications.disabledDesc}</AlertDescription>
+        </Alert>
+      )}
       <ToggleGroup type="single" variant="outline" value={filter} onValueChange={(v) => v && setFilter(v)}>
         <ToggleGroupItem value="all">{t.notifications.all}</ToggleGroupItem>
-        {(["pending", "sent", "failed", "cancelled"] as const).map((s) => (
+        {(["pending", "sent", "failed", "cancelled", "expired"] as const).map((s) => (
           <ToggleGroupItem key={s} value={s}>
             {t.notifStatus[s]}
           </ToggleGroupItem>
@@ -105,7 +121,7 @@ function Notifications() {
                       </div>
                     </TableCell>
                     <TableCell className="pr-4 text-right">
-                      {(n.status === "failed" || n.status === "cancelled") && (
+                      {(n.status === "failed" || n.status === "cancelled" || n.status === "expired") && (
                         <Button size="sm" variant="outline" onClick={() => retry.mutate(n.id)}>
                           <RotateCwIcon data-icon="inline-start" />
                           {t.notifications.retry}

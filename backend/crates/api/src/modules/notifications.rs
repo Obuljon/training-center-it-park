@@ -60,6 +60,12 @@ pub async fn list(
     Ok(Json(rows))
 }
 
+/// Panel uchun: Telegram xabarnomalari yoqilganmi (o'chiq bo'lsa ogohlantirish ko'rsatiladi)
+pub async fn status(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<serde_json::Value>> {
+    user.require(STAFF)?;
+    Ok(Json(json!({ "enabled": st.cfg.telegram_enabled })))
+}
+
 pub async fn retry(
     user: AuthUser,
     State(st): State<AppState>,
@@ -68,14 +74,14 @@ pub async fn retry(
     user.require(STAFF)?;
     let r = sqlx::query(
         "UPDATE notification_jobs SET status = 'pending', attempts = 0, last_error = NULL, send_after = now()
-         WHERE id = $1 AND status IN ('failed','cancelled')",
+         WHERE id = $1 AND status IN ('failed','cancelled','expired')",
     )
     .bind(id)
     .execute(&st.db)
     .await?;
     if r.rows_affected() == 0 {
         return Err(AppError::Conflict(
-            "Faqat xato yoki bekor qilingan xabarni qayta yuborish mumkin".into(),
+            "Faqat xato, bekor qilingan yoki eskirgan xabarni qayta yuborish mumkin".into(),
         ));
     }
     Ok(Json(json!({ "ok": true })))

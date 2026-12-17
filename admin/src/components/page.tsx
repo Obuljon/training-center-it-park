@@ -64,6 +64,7 @@ const TONES: Record<string, "default" | "secondary" | "destructive" | "outline">
   failed: "destructive",
   absent: "destructive",
   cancelled: "secondary",
+  expired: "outline",
   rejected: "secondary",
   inactive: "secondary",
 }

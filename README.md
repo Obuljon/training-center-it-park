@@ -104,6 +104,12 @@ Shu ma'lumotlar bilan kirganingizda panel **faqat "Hisobni sozlash" sahifasini**
 
 ## Ota-onaga Telegram xabarlari (notifier)
 
+> **Hozircha o'chiq** (`TELEGRAM_ENABLED=false`, default). `start.sh` notifier'ni yig'maydi ham, ishga ham
+> tushirmaydi; `notifier` binary'si ham darhol chiqib ketadi. Yo'qlama xabarlarni navbatga yozaveradi —
+> panelning "Ota-ona xabarlari" sahifasida ko'rinadi. Yoqilganda 24 soatdan eski xabarlar yuborilmaydi
+> (`expired`). Yuboruvchi akkaunt keyinroq admin panelidan ulanadi — reja: `docs/telegram-account.md`.
+> Quyidagi buyruqlar faqat `TELEGRAM_ENABLED=true` bo'lganda ishlaydi.
+
 ```bash
 sudo apt install -y libc++1 libc++abi1 ffmpeg   # TDLib va ovoz uchun
 cd backend

@@ -54,7 +54,7 @@ export const uz = {
   attendanceStatus: { present: "Keldi", late: "Kechikdi", excused: "Sababli", absent: "Kelmadi" },
   levels: { beginner: "Boshlang'ich", intermediate: "O'rta", advanced: "Yuqori" },
   leadStatus: { new: "Yangi", contacted: "Bog'lanildi", trial: "Sinov darsi", enrolled: "O'quvchi", rejected: "Rad etildi" },
-  notifStatus: { pending: "Navbatda", processing: "Yuborilmoqda", sent: "Yuborildi", failed: "Xato", cancelled: "Bekor qilindi" },
+  notifStatus: { pending: "Navbatda", processing: "Yuborilmoqda", sent: "Yuborildi", failed: "Xato", cancelled: "Bekor qilindi", expired: "Eskirgan" },
   weekDays: {
     short: ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"],
     long: ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"],
@@ -395,6 +395,8 @@ export const uz = {
   },
 
   notifications: {
+    disabledTitle: "Telegram hali ulanmagan",
+    disabledDesc: "Xabarlar navbatda saqlanmoqda, yuborilmaydi.",
     title: "Ota-ona xabarlari",
     desc: "Dars qoldirilganda Telegram orqali yuborilgan matn va ovozli xabarlar",
     all: "Barchasi",
@@ -423,6 +425,13 @@ export const uz = {
     date: "Sana",
     holidayName: "Nomi",
     holidayPlaceholder: "Navro'z",
+    tgTitle: "Telegram akkaunt",
+    tgDesc: "Ota-onaga xabar yuboradigan markaz akkaunti",
+    tgSoon: "Tez orada",
+    tgStatus: "Holat",
+    tgNotConnected: "Ulanmagan",
+    tgPhone: "Telefon raqam",
+    tgConnect: "Ulash",
   },
 
   /** (i) tugmasi matnlari — batafsil: nima qiladi, nimaga ta'sir qiladi, nimaga e'tibor berish kerak */
@@ -711,7 +720,15 @@ export const uz = {
     },
     notifStatuses: {
       title: "Xabar holatlari",
-      body: "Navbatda — yuborish vaqti kutilmoqda (yo'qlamadan keyingi kutish vaqti).\nYuborildi — Telegram qabul qildi.\nXato — bir necha urinishdan keyin yuborilmadi (sababi ostida yozilgan).\nBekor qilindi — o'qituvchi holatni tuzatdi.\n\nXabarlarni notifier xizmati yuboradi; u ishlamasa, xabarlar navbatda qoladi.",
+      body: "Navbatda — yuborish vaqti kutilmoqda (yo'qlamadan keyingi kutish vaqti).\nYuborildi — Telegram qabul qildi.\nXato — bir necha urinishdan keyin yuborilmadi (sababi ostida yozilgan).\nBekor qilindi — o'qituvchi holatni tuzatdi.\nEskirgan — 24 soatdan ko'p kutib qoldi va ota-onaga kechikib bormasligi uchun yuborilmadi.\n\nXabarlarni notifier xizmati yuboradi; u ishlamasa, xabarlar navbatda qoladi.",
+    },
+    notifDisabled: {
+      title: "Nega xabarlar yuborilmayapti",
+      body: "Ota-onaga Telegram xabarnomalari hozircha o'chiq (serverda TELEGRAM_ENABLED=false). Yuboruvchi markaz akkaunti keyinroq Sozlamalar sahifasidan ulanadi.\n\nYo'qlama odatdagidek ishlaydi: o'quvchi \"Kelmadi\" deb belgilansa, xabar shu ro'yxatga \"Navbatda\" holatida yoziladi.\n\nTelegram yoqilganda 24 soatdan eski xabarlar yuborilmaydi — \"Eskirgan\" holatiga o'tadi, ota-onaga kechikkan xabar bormaydi. Kerak bo'lsa, ularni qo'lda qayta yuborish mumkin.",
+    },
+    tgAccount: {
+      title: "Telegram akkaunt",
+      body: "Ota-onaga matn va ovozli xabarlar shu markaz akkauntidan yuboriladi.\n\nTez orada: telefon raqamni kiritib, Telegram'ga kelgan kodni (va ikki bosqichli parolni) shu yerda tasdiqlaysiz, akkauntni uzish va almashtirish ham shu yerdan bo'ladi. Faqat owner va admin ko'radi.\n\nMarkaz uchun alohida raqam oling — ko'p xabar yuborish shaxsiy akkauntni cheklatishi mumkin.",
     },
     notifRetry: {
       title: "Qayta yuborish",

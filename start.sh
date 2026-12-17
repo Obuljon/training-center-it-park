@@ -154,7 +154,10 @@ install_npm() {
 install_npm admin
 [ "$WITH_LANDING" = 1 ] && install_npm landing
 
-# Notifier faqat Telegram sozlangan va login qilingan bo'lsa
+# Notifier faqat TELEGRAM_ENABLED=true, Telegram sozlangan va login qilingan bo'lsa.
+# O'chiq bo'lsa — build ham, ishga tushirish ham yo'q, hech narsa so'ralmaydi.
+case "$(env_get TELEGRAM_ENABLED)" in 1 | true | yes) TG_ENABLED=1 ;; *) TG_ENABLED=0 ;; esac
+[ "$TG_ENABLED" = 0 ] && WITH_NOTIFIER=0
 if [ "$WITH_NOTIFIER" = auto ]; then
   TDLIB_DIR=$(env_get TDLIB_DIR)
   TDLIB_DIR=${TDLIB_DIR:-./data/tdlib}
@@ -240,7 +243,9 @@ wait_http "http://localhost:$ADMIN_PORT" 60 && ok "Panel        http://localhost
 if [ "$WITH_LANDING" = 1 ]; then
   wait_http "http://localhost:$LANDING_PORT" 90 && ok "Landing      http://localhost:$LANDING_PORT" || warn "Landing sekin ishga tushyapti — logs/landing.log"
 fi
-if [ "$WITH_NOTIFIER" = 1 ]; then
+if [ "$TG_ENABLED" = 0 ]; then
+  warn "Telegram xabarnomalari o'chiq (TELEGRAM_ENABLED=false)"
+elif [ "$WITH_NOTIFIER" = 1 ]; then
   ok "Notifier     Telegram xabarnomalari yoqilgan"
 elif [ -z "$(env_get TG_API_ID)" ] || [ -z "$(env_get TG_API_HASH)" ]; then
   warn "Notifier o'chiq — backend/.env da TG_API_ID va TG_API_HASH yo'q (my.telegram.org), so'ng: cd backend && cargo run -p notifier -- login"

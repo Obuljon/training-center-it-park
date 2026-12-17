@@ -71,6 +71,7 @@ pub fn router() -> Router<AppState> {
         .route("/leads/{id}/convert", post(leads::convert))
         // xabarnomalar
         .route("/notifications", get(notifications::list))
+        .route("/notifications/status", get(notifications::status))
         .route("/notifications/{id}/retry", post(notifications::retry))
         // statistika
         .route("/stats", get(stats::dashboard))

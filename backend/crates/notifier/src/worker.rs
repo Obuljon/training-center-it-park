@@ -24,11 +24,27 @@ struct Job {
     telegram_user_id: Option<i64>,
 }
 
+/// Shundan eski kutib qolgan xabarlar yuborilmaydi (send_after bo'yicha). `claim` dagi interval bilan bir xil.
+const EXPIRE_AFTER_HOURS: i32 = 24;
+
 pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Result<()> {
     // Avvalgi ishga tushirishda "processing"da qolib ketganlarni qaytaramiz
     sqlx::query("UPDATE notification_jobs SET status='pending' WHERE status='processing'")
         .execute(&db)
         .await?;
+    // Notifier o'chiq turgan paytda to'plangan eski xabarlar ota-onaga kechikib bormasin
+    let expired = sqlx::query(
+        "UPDATE notification_jobs SET status='expired', last_error=$1
+         WHERE status='pending' AND send_after < now() - make_interval(hours => $2)",
+    )
+    .bind(format!("{EXPIRE_AFTER_HOURS} soatdan eski — yuborilmadi"))
+    .bind(EXPIRE_AFTER_HOURS)
+    .execute(&db)
+    .await?
+    .rows_affected();
+    if expired > 0 {
+        tracing::warn!(expired, "{EXPIRE_AFTER_HOURS} soatdan eski xabarlar yuborilmaydi ('expired')");
+    }
     tts.cleanup_old().await;
     tracing::info!(tts = tts.enabled(), "worker ishga tushdi, navbat kuzatilmoqda");
 
@@ -81,6 +97,7 @@ async fn claim(db: &PgPool) -> sqlx::Result<Option<Job>> {
         "WITH next AS (
             SELECT id FROM notification_jobs
             WHERE status = 'pending' AND send_after <= now()
+              AND send_after > now() - interval '24 hours' 
             ORDER BY send_after FOR UPDATE SKIP LOCKED LIMIT 1
          ), upd AS (
             UPDATE notification_jobs n SET status = 'processing', attempts = n.attempts + 1

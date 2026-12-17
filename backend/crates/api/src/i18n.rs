@@ -285,9 +285,9 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Thank you! Our manager will contact you soon.",
     ),
     (
-        "Faqat xato yoki bekor qilingan xabarni qayta yuborish mumkin",
-        "Повторно отправить можно только неудачное или отменённое сообщение",
-        "Only failed or cancelled messages can be resent",
+        "Faqat xato, bekor qilingan yoki eskirgan xabarni qayta yuborish mumkin",
+        "Повторно отправить можно только неудачное, отменённое или устаревшее сообщение",
+        "Only failed, cancelled or expired messages can be resent",
     ),
     // chatbot / FAQ
     (
