@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import {
   BellRingIcon,
   BookOpenIcon,
@@ -10,6 +10,7 @@ import {
   LogOutIcon,
   KeyRoundIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   UserCogIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -40,9 +41,15 @@ import {
 } from "@/components/ui/sidebar"
 import type { Role } from "@/lib/api"
 import { useT, type Dict } from "@/i18n"
-import { auth } from "@/lib/auth"
+import { auth, staffTab } from "@/lib/auth"
 
-type Item = { to: string; label: keyof Dict["nav"]; icon: typeof UsersIcon; roles?: Role[] }
+type Item = {
+  to: string
+  label: keyof Dict["nav"]
+  icon: typeof UsersIcon
+  roles?: Role[]
+  search?: Record<string, string>
+}
 
 const STAFF: Role[] = ["owner", "admin", "manager"]
 
@@ -58,26 +65,44 @@ const MANAGE: Item[] = [
   { to: "/leads", label: "leads", icon: InboxIcon, roles: STAFF },
   { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
   { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
+  // Faqat owner: adminlar alohida band bo'lib ko'rinadi
+  { to: "/staff", search: { role: "admin" }, label: "admins", icon: ShieldCheckIcon, roles: ["owner"] },
   { to: "/staff", label: "staff", icon: UserCogIcon, roles: STAFF },
   { to: "/settings", label: "settings", icon: SettingsIcon, roles: STAFF },
 ]
 
 function Menu({ items, role }: { items: Item[]; role?: Role }) {
   const t = useT()
+  const loc = useLocation()
+  // "Adminlar" va "Xodimlar" bir sahifaga olib boradi — qaysi biri yonishini ochiq tab hal qiladi
+  const onStaff = loc.pathname === "/staff" || loc.pathname.startsWith("/staff/")
+  const adminTab =
+    role === "owner" &&
+    loc.pathname === "/staff" &&
+    staffTab(role, (loc.search as Record<string, unknown>).role) === "admin"
+  const staffActive: Partial<Record<keyof Dict["nav"], boolean>> = { admins: adminTab, staff: onStaff && !adminTab }
   return (
     <SidebarMenu>
       {items
         .filter((i) => !i.roles || (role && i.roles.includes(role)))
-        .map((item) => (
-          <SidebarMenuItem key={item.to}>
-            <SidebarMenuButton asChild tooltip={t.nav[item.label]}>
-              <Link to={item.to} activeOptions={{ exact: item.to === "/" }} activeProps={{ "data-active": true }}>
-                <item.icon />
-                <span>{t.nav[item.label]}</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
+        .map((item) => {
+          const manual = item.label in staffActive
+          return (
+            <SidebarMenuItem key={item.label}>
+              <SidebarMenuButton asChild tooltip={t.nav[item.label]} isActive={manual ? staffActive[item.label] : undefined}>
+                <Link
+                  to={item.to}
+                  search={item.search}
+                  activeOptions={{ exact: item.to === "/" }}
+                  activeProps={manual ? undefined : { "data-active": true }}
+                >
+                  <item.icon />
+                  <span>{t.nav[item.label]}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )
+        })}
     </SidebarMenu>
   )
 }

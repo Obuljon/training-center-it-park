@@ -354,6 +354,8 @@ export interface AdminDashboard {
   kind: "admin"
   today: string
   kpi: {
+    /** Faqat owner uchun keladi */
+    admins?: { active: number; total: number }
     active_students: number
     active_groups: number
     teachers: number

@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useT } from "@/i18n"
 import { api, errorMessage, type Page, type Person, type Role } from "@/lib/api"
-import { auth, creatableRoles, manageableStaffRoles } from "@/lib/auth"
+import { auth, creatableRoles, manageableStaffRoles, staffTab } from "@/lib/auth"
 import { useFmt } from "@/lib/format"
 
 const PAGE_SIZE = 20
@@ -41,7 +41,8 @@ function Staff() {
   const me = auth.getUser()
   const tabs = manageableStaffRoles(me?.role)
   const creatable = creatableRoles(me?.role)
-  const role: Role = search.role && tabs.includes(search.role) ? search.role : tabs.includes("teacher") ? "teacher" : tabs[0]
+  // Default tab — shu rol boshqaradigan eng yuqori rol: owner → adminlar, admin → menejerlar, menejer → o'qituvchilar
+  const role = staffTab(me?.role, search.role) as Role
   const status = search.status ?? "all"
   const page = search.page ?? 1
   const [creating, setCreating] = useState(false)

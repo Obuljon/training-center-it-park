@@ -7,6 +7,7 @@ import {
   InboxIcon,
   PercentIcon,
   TrendingUpIcon,
+  ShieldCheckIcon,
   UserCogIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -44,6 +45,7 @@ import {
   type TeacherDashboard,
 } from "@/lib/api"
 import { hhmm, useFmt } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_app/")({ component: Dashboard })
 
@@ -95,7 +97,8 @@ function AdminView({ d }: { d: AdminDashboard }) {
   const x = t.dashboard
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Owner'da 9 ta karta — 3 ustun (oxirgi qator: adminlar, menejerlar, o'qituvchilar), admin'da 8 ta — 4 ustun */}
+      <div className={cn("grid gap-4 sm:grid-cols-2", k.admins ? "lg:grid-cols-3" : "xl:grid-cols-4")}>
         <Kpi label={x.activeStudents} value={k.active_students} help={t.help.kpiActiveStudents} icon={UsersIcon} to="/students" />
         <Kpi label={x.activeGroups} value={k.active_groups} help={t.help.kpiActiveGroups} icon={UsersRoundIcon} to="/groups" />
         <Kpi
@@ -107,15 +110,6 @@ function AdminView({ d }: { d: AdminDashboard }) {
           to="/attendance"
         />
         <Kpi label={x.lessonsToday} value={k.lessons_today} help={t.help.kpiLessonsToday} icon={CalendarDaysIcon} to="/attendance" />
-        <Kpi
-          label={x.teachers}
-          value={k.teachers}
-          help={t.help.kpiStaff}
-          icon={GraduationCapIcon}
-          to="/staff"
-          search={{ role: "teacher" }}
-        />
-        <Kpi label={x.managers} value={k.managers} help={t.help.kpiStaff} icon={UserCogIcon} to="/staff" search={{ role: "manager" }} />
         <Kpi
           label={x.leadsWeek}
           value={k.leads_week}
@@ -133,6 +127,31 @@ function AdminView({ d }: { d: AdminDashboard }) {
           footer={x.conversionDesc(k.enrolled_30d, k.leads_30d)}
           to="/leads"
           search={{ status: "enrolled" }}
+        />
+        {k.admins && (
+          <Kpi
+            label={x.admins}
+            value={
+              <>
+                {k.admins.active}
+                <span className="text-lg font-normal text-muted-foreground"> / {k.admins.total}</span>
+              </>
+            }
+            help={t.help.kpiAdmins}
+            icon={ShieldCheckIcon}
+            footer={x.adminsFooter(k.admins.total - k.admins.active)}
+            to="/staff"
+            search={{ role: "admin" }}
+          />
+        )}
+        <Kpi label={x.managers} value={k.managers} help={t.help.kpiStaff} icon={UserCogIcon} to="/staff" search={{ role: "manager" }} />
+        <Kpi
+          label={x.teachers}
+          value={k.teachers}
+          help={t.help.kpiStaff}
+          icon={GraduationCapIcon}
+          to="/staff"
+          search={{ role: "teacher" }}
         />
       </div>
 

@@ -41,6 +41,7 @@ export const uz = {
     leads: "Arizalar",
     notifications: "Ota-ona xabarlari",
     staff: "Xodimlar",
+    admins: "Adminlar",
     settings: "Sozlamalar",
     account: "Profil va parol",
     chatbot: "Chatbot",
@@ -156,6 +157,8 @@ export const uz = {
     activeGroups: "Faol guruhlar",
     teachers: "O'qituvchilar",
     managers: "Menejerlar",
+    admins: "Adminlar",
+    adminsFooter: (inactive: number) => (inactive ? `faol / jami · nofaol: ${inactive}` : "faol / jami"),
     lessonsToday: "Bugungi darslar",
     attendanceWeek: "Haftalik davomat",
     vsPrevWeek: "o'tgan haftaga nisbatan",
@@ -1007,6 +1010,10 @@ export const uz = {
     kpiActiveGroups: {
       title: "Faol guruhlar",
       body: "\"Faol\" holatidagi (start berilgan, hali tugamagan) guruhlar soni. Qoralamalar hisobga olinmaydi.",
+    },
+    kpiAdmins: {
+      title: "Adminlar",
+      body: "Faqat owner ko'radi. Katta raqam — hozir tizimga kira oladigan (faol) adminlar, \"/\" dan keyingisi — o'chirilmagan barcha adminlar (faol + nofaol).\n\nBosilsa Xodimlar sahifasining \"Adminlar\" bo'limi ochiladi: u yerda admin qo'shish, tahrirlash, nofaol qilish, parolini tiklash va o'chirish mumkin.\n\nE'tibor bering: admin owner'dan keyingi eng katta huquqqa ega (menejer, o'qituvchi va o'quvchilarni boshqaradi), shuning uchun kerak bo'lmagan admin akkauntlarini nofaol qilib qo'ying.",
     },
     kpiStaff: {
       title: "O'qituvchilar va menejerlar",

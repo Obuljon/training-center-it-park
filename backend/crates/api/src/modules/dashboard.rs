@@ -90,8 +90,18 @@ pub struct WeekCompare {
     pub delta: Option<f64>,
 }
 
+#[derive(Serialize, FromRow, Debug, PartialEq)]
+pub struct ActiveTotal {
+    pub active: i64,
+    /// O'chirilmaganlar (faol + nofaol)
+    pub total: i64,
+}
+
 #[derive(Serialize)]
 pub struct AdminKpi {
+    /// Faqat owner uchun: adminlar soni (admin adminlarni ko'rmaydi)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admins: Option<ActiveTotal>,
     /// Kamida bitta faol guruhga yozilgan o'quvchilar
     pub active_students: i64,
     pub active_groups: i64,
@@ -494,7 +504,7 @@ impl Ctx<'_> {
     }
 }
 
-async fn admin(cx: &Ctx<'_>) -> AppResult<AdminDash> {
+async fn admin(cx: &Ctx<'_>, is_owner: bool) -> AppResult<AdminDash> {
     let tz = cx.st.cfg.timezone;
     let week = day_start_utc(week_start(cx.today), tz);
     let prev_week = day_start_utc(week_start(cx.today) - Duration::days(7), tz);
@@ -588,10 +598,24 @@ async fn admin(cx: &Ctx<'_>) -> AppResult<AdminDash> {
     .fetch_one(&cx.st.db)
     .await?;
 
+    let admins: Option<ActiveTotal> = if is_owner {
+        Some(
+            sqlx::query_as(
+                "SELECT count(*) FILTER (WHERE status = 'active') AS active, count(*) AS total
+                 FROM persons WHERE role = 'admin' AND deleted_at IS NULL",
+            )
+            .fetch_one(&cx.st.db)
+            .await?,
+        )
+    } else {
+        None
+    };
+
     let today_lessons = cx.today_lessons().await?;
     Ok(AdminDash {
         today: cx.today,
         kpi: AdminKpi {
+            admins,
             active_students: k.active_students,
             active_groups: k.active_groups,
             teachers: k.teachers,
@@ -733,7 +757,7 @@ pub async fn build(st: &AppState, user: &AuthUser, today: NaiveDate, now: NaiveT
     };
     let cx = Ctx { st, today, now, scope };
     Ok(match user.role {
-        Role::Owner | Role::Admin => Dashboard::Admin(Box::new(admin(&cx).await?)),
+        Role::Owner | Role::Admin => Dashboard::Admin(Box::new(admin(&cx, user.role == Role::Owner).await?)),
         Role::Manager => Dashboard::Manager(Box::new(manager(&cx).await?)),
         Role::Teacher => Dashboard::Teacher(Box::new(teacher(&cx, user.id).await?)),
         Role::Student => Dashboard::Student(Box::new(student(&cx, user.id).await?)),
@@ -908,7 +932,35 @@ mod db_tests {
         assert_eq!(d.attendance_30d.last().unwrap().date, day("2026-12-17"));
         assert!(d.kpi.students_without_group == 0 && d.ungrouped.is_empty());
         assert!(!d.system.telegram_enabled);
+        assert_eq!(d.kpi.admins, None, "admin adminlar sonini ko'rmaydi");
         let _ = f.s2;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn owner_sees_admin_counts(db: PgPool) {
+        let f = fixture(db.clone()).await;
+        let off = ts::person(&db, Role::Admin, "adm_off").await;
+        let gone = ts::person(&db, Role::Admin, "adm_gone").await;
+        sqlx::query("UPDATE persons SET status = 'inactive' WHERE id = $1").bind(off.id).execute(&db).await.unwrap();
+        sqlx::query("UPDATE persons SET status = 'inactive', deleted_at = now() WHERE id = $1")
+            .bind(gone.id)
+            .execute(&db)
+            .await
+            .unwrap();
+        let existing: Option<Uuid> = sqlx::query_scalar("SELECT id FROM persons WHERE role = 'owner' AND deleted_at IS NULL")
+            .fetch_optional(&db)
+            .await
+            .unwrap();
+        let owner = match existing {
+            Some(id) => AuthUser { id, role: Role::Owner },
+            None => ts::person(&db, Role::Owner, "own_a").await,
+        };
+        let Dashboard::Admin(d) = build(&f.st, &owner, day("2026-12-17"), NOON).await.unwrap() else {
+            panic!()
+        };
+        // adm (faol) + adm_off (nofaol); o'chirilgani hisobga olinmaydi
+        assert_eq!(d.kpi.admins, Some(ActiveTotal { active: 1, total: 2 }));
+        let _ = f.admin;
     }
 
     #[sqlx::test(migrations = "../../migrations")]

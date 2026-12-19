@@ -5,7 +5,7 @@ Smoke'dan keyin (bo'sh bazada `backend/scripts/smoke.sh` ishlatilgan) ishga tush
     python admin/tests/e2e_admin.py --db "$SMOKE_DB_URL" [--web http://localhost:5173] [--shots /tmp/shots]
 
 Captcha rasmini o'qib bo'lmaydi, shuning uchun TEST javobni bazadan oladi (faqat lokal sinov bazasi uchun).
-Smoke yaratgan hisoblar: owner obiljon, menejer manager.opa, o'qituvchi +998901000003, o'quvchi +998935554433.
+Smoke yaratgan hisoblar: owner obiljon, admin admin.aka, menejer manager.opa, o'qituvchi +998901000003, o'quvchi +998935554433.
 """
 
 import argparse
@@ -21,6 +21,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 ACCOUNTS = {
     "owner": ("obiljon", "Yangi2026parol"),
+    "admin": ("admin.aka", "Admin2026doimiy"),
     "manager": ("manager.opa", "Menejer2026doimiy"),
     "teacher": ("+998901000003", "Ustoz2026doimiy"),
     "student": ("+998935554433", "Talaba2026doimiy"),
@@ -28,6 +29,7 @@ ACCOUNTS = {
 # Har rol dashboard'ida albatta bo'ladigan sarlavha (dashboard.* kalitlari)
 MARKERS = {
     "owner": {"uz": "Haftalik davomat", "ru": "Посещаемость за неделю", "en": "Attendance this week"},
+    "admin": {"uz": "Haftalik davomat", "ru": "Посещаемость за неделю", "en": "Attendance this week"},
     "manager": {"uz": "Yo'qlamasi qilinmagan darslar", "ru": "Уроки без отметки", "en": "Lessons missing attendance"},
     "teacher": {"uz": "Guruhlarim", "ru": "Мои группы", "en": "My groups"},
     "student": {"uz": "Keyingi darslar", "ru": "Ближайшие уроки", "en": "Upcoming lessons"},
@@ -75,11 +77,48 @@ def ui_login(page: Page, web: str, db: str, login: str, password: str) -> None:
     page.wait_for_url(f"{web}/")
 
 
+def sidebar_item(page: Page, name: str):
+    return page.locator("[data-sidebar=menu-button]", has_text=re.compile(f"^{name}$"))
+
+
+def admins_kpi(page: Page, web: str, db: str, label: str) -> None:
+    """Owner dashboard'idagi 'Adminlar' kartasi bazadagi faol/jami bilan bir xil"""
+    active = psql(db, "select count(*) from persons where role = 'admin' and status = 'active' and deleted_at is null")
+    total = psql(db, "select count(*) from persons where role = 'admin' and deleted_at is null")
+    page.goto(f"{web}/")
+    card = page.locator("main").get_by_role("link").filter(has_text=re.compile(r"^Adminlar"))
+    expect(card).to_be_visible()
+    expect(card).to_contain_text(re.compile(rf"{active}\s*/\s*{total}"))
+    check(True, f"{label}: dashboard'da 'Adminlar' {active}/{total}")
+
+
 def crud(page: Page, web: str, db: str, shots: Path | None) -> None:
     print("Admin CRUD (owner, uz):")
     ui_login(page, web, db, *ACCOUNTS["owner"])
-    page.goto(f"{web}/staff?role=admin")
+
+    # Ko'zga ko'rinarlilik: dashboard KPI → sahifa, default tab, sidebar bandi
+    admins_kpi(page, web, db, "boshida")
+    if shots:
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(shots / "owner-dashboard-admins.png"), full_page=True)
+    page.locator("main").get_by_role("link").filter(has_text=re.compile(r"^Adminlar")).click()
+    page.wait_for_url(re.compile(r"/staff\?role=admin"))
     expect(page.get_by_role("tab", name="Adminlar")).to_have_attribute("data-state", "active")
+    check(True, "KPI bosilganda /staff?role=admin ochildi")
+    page.goto(f"{web}/staff")
+    expect(page.get_by_role("tab", name="Adminlar")).to_have_attribute("data-state", "active")
+    check(True, "owner uchun default tab — Adminlar")
+    expect(sidebar_item(page, "Adminlar")).to_have_attribute("data-active", "true")
+    check(sidebar_item(page, "Xodimlar").get_attribute("data-active") != "true", "sidebar: Adminlar yonadi, Xodimlar emas")
+    page.get_by_role("tab", name="O'qituvchilar").click()
+    expect(sidebar_item(page, "Xodimlar")).to_have_attribute("data-active", "true")
+    check(sidebar_item(page, "Adminlar").get_attribute("data-active") != "true", "boshqa tabda Xodimlar yonadi")
+    sidebar_item(page, "Adminlar").click()
+    page.wait_for_url(re.compile(r"/staff\?role=admin"))
+    expect(page.get_by_role("tab", name="Adminlar")).to_have_attribute("data-state", "active")
+    check(True, "sidebar 'Adminlar' → /staff?role=admin")
+    if shots:
+        page.screenshot(path=str(shots / "owner-staff-admins.png"), full_page=True)
 
     name = f"Sinov Admin {int(time.time()) % 100000}"
     login = f"sinov.{int(time.time()) % 100000}"
@@ -98,6 +137,9 @@ def crud(page: Page, web: str, db: str, shots: Path | None) -> None:
     sheet.get_by_role("radio", name="Русский").click()
     sheet.get_by_role("button", name="Qo'shish", exact=True).click()
     expect(page.get_by_text("Admin qo'shildi")).to_be_visible()
+    check(psql(db, f"select role from persons where username = '{login}'") == "admin", "bazada admin yaratildi")
+    admins_kpi(page, web, db, "qo'shilgandan keyin")
+    page.goto(f"{web}/staff")
 
     page.get_by_role("searchbox").fill(login[-5:])
     row_link = page.get_by_role("link", name=name)
@@ -142,6 +184,7 @@ def crud(page: Page, web: str, db: str, shots: Path | None) -> None:
     page.wait_for_url(re.compile(r"/staff\?"))
     check(psql(db, f"select deleted_at is not null from persons where username = '{login}'") == "t", "bazada o'chirilgan (soft delete)")
     check(psql(db, "select count(*) from audit_log where payload::text like '%" + shown + "%'") == "0", "auditda parol yo'q")
+    admins_kpi(page, web, db, "o'chirilgandan keyin")
 
     # Menejer adminlar bo'limini ko'rmaydi
     page.evaluate("localStorage.clear()")
@@ -194,6 +237,27 @@ def dashboards(browser, web: str, api: str, db: str, shots: Path | None) -> None
     expect(page.get_by_role("tab", name="O'qituvchilar")).to_be_visible()
     check(page.get_by_role("tab", name="Adminlar").count() == 0, "menejerda 'Adminlar' tabi yo'q")
     ctx.close()
+
+    # Default tab — har rolning eng yuqori boshqaradigan roli; "Adminlar" bandi va KPI faqat owner'da
+    defaults = {"owner": "Adminlar", "admin": "Managerlar", "manager": "O'qituvchilar"}
+    for role, tab in defaults.items():
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        ctx.add_init_script(
+            f"""localStorage.setItem('tc_token', {json.dumps(sessions[role]['token'])});
+            localStorage.setItem('tc_user', {json.dumps(json.dumps(sessions[role]['user']))});
+            localStorage.setItem('tc_lang', 'uz');"""
+        )
+        page = ctx.new_page()
+        page.goto(f"{web}/staff")
+        expect(page.get_by_role("tab", name=tab)).to_have_attribute("data-state", "active")
+        check(True, f"{role}: /staff default tab — {tab}")
+        has_item = sidebar_item(page, "Adminlar").count() > 0
+        check(has_item == (role == "owner"), f"{role}: sidebar 'Adminlar' bandi {'bor' if role == 'owner' else 'yoq'}")
+        page.goto(f"{web}/")
+        expect(page.get_by_text("Haftalik davomat").or_(page.get_by_text("Yo'qlamasi qilinmagan darslar")).first).to_be_visible()
+        has_kpi = page.locator("main").get_by_role("link").filter(has_text=re.compile(r"^Adminlar")).count() > 0
+        check(has_kpi == (role == "owner"), f"{role}: 'Adminlar' KPI {'bor' if role == 'owner' else 'yoq'}")
+        ctx.close()
 
 
 def main() -> None:

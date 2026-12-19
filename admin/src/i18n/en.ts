@@ -37,6 +37,7 @@ export const en: Dict = {
     leads: "Applications",
     notifications: "Parent messages",
     staff: "Staff",
+    admins: "Admins",
     settings: "Settings",
     account: "Profile & password",
     chatbot: "Chatbot",
@@ -152,6 +153,8 @@ export const en: Dict = {
     activeGroups: "Active groups",
     teachers: "Teachers",
     managers: "Managers",
+    admins: "Admins",
+    adminsFooter: (inactive: number) => (inactive ? `active / total · inactive: ${inactive}` : "active / total"),
     lessonsToday: "Lessons today",
     attendanceWeek: "Attendance this week",
     vsPrevWeek: "vs last week",
@@ -999,6 +1002,10 @@ export const en: Dict = {
     kpiActiveGroups: {
       title: "Active groups",
       body: "Groups in the “Active” status (started and not yet finished). Drafts are not counted.",
+    },
+    kpiAdmins: {
+      title: "Admins",
+      body: "Visible to the owner only. The large number is admins who can sign in right now (active); the number after \"/\" is all admins that are not deleted (active + inactive).\n\nClicking opens the \"Admins\" tab of the Staff page, where you can add, edit, deactivate, reset the password of and delete an admin.\n\nNote: an admin has the broadest rights after the owner (manages managers, teachers and students), so deactivate admin accounts that are no longer needed.",
     },
     kpiStaff: {
       title: "Teachers and managers",

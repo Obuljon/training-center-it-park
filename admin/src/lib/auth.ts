@@ -50,3 +50,9 @@ export function canManage(actor: Role | undefined, target: Role): boolean {
 export function manageableStaffRoles(r?: Role): Role[] {
   return (["admin", "manager", "teacher"] as Role[]).filter((x) => canManage(r, x))
 }
+
+/** Xodimlar ro'yxati sahifasida ochiq turgan tab (URL'da rol bo'lmasa — default) */
+export function staffTab(actor: Role | undefined, searchRole?: unknown): Role | undefined {
+  const tabs = manageableStaffRoles(actor)
+  return tabs.includes(searchRole as Role) ? (searchRole as Role) : tabs[0]
+}
