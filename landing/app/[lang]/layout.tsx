@@ -6,6 +6,7 @@ import { ChatWidget } from "@/components/chat/chat-widget"
 import { JsonLd } from "@/components/json-ld"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
+import { ThemeScript } from "@/components/theme-script"
 import { getContent } from "@/content"
 import { getInfo } from "@/lib/api"
 import { sameAs } from "@/lib/contacts"
@@ -51,9 +52,6 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   }
 }
 
-// Rejimni bo'yashdan oldin qo'yamiz — sahifa "miltillamasligi" uchun
-const themeScript = `try{var t=localStorage.getItem("tc_theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`
-
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params
   if (!isLang(lang)) notFound()
@@ -75,9 +73,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
 
   return (
     // suppressHydrationWarning: "dark" klassini va brauzer kengaytmalari qo'shadigan atributlarni React tekshirmasin
-    <html lang={lang} className={onest.variable} suppressHydrationWarning>
+    // data-scroll-behavior: Next sahifa almashganda smooth scroll'ni vaqtincha o'chiradi (yuqoriga sakrash sekinlashmasin)
+    <html lang={lang} className={onest.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <ThemeScript />
       </head>
       <body suppressHydrationWarning>
         <a
