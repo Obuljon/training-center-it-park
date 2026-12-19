@@ -91,8 +91,11 @@ def check_chat_lead(page, base: str, lang: str, shots: Path | None):
     img = form.locator("img")
     expect(img).to_be_visible()
     # Formadagi captcha id'si — so'nggi /api/captcha javobidan (init skript yozib boradi)
-    page.wait_for_function("window.__lastCaptchaId")
-    cid = page.evaluate("window.__lastCaptchaId")
+    # Dev rejimda (StrictMode) captcha ikki marta so'raladi — so'rovlar tugashini kutib, ekrandagi rasmga mos id'ni olamiz
+    page.wait_for_load_state("networkidle")
+    src = img.get_attribute("src")
+    page.wait_for_function("src => window.__captchas && window.__captchas[src]", arg=src)
+    cid = page.evaluate("src => window.__captchas[src]", src)
     if not cid:
         sys.exit("captcha id topilmadi")
     form.locator('input[autocomplete="off"]:not([name])').first.fill(captcha_answer(cid))
@@ -114,12 +117,15 @@ def main():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, channel="chrome" if a.chrome else None)
-        # Captcha id'sini kuzatish uchun: har /api/captcha javobidan keyin window.__lastCaptchaId
+        # Captcha id'sini kuzatish uchun: har /api/captcha javobi window.__captchas[rasm] = id
         init = """
         const f = window.fetch;
         window.fetch = async (...args) => {
           const r = await f(...args);
-          try { if (String(args[0]).endsWith('/api/captcha')) r.clone().json().then(j => window.__lastCaptchaId = j.id) } catch (e) {}
+          try {
+            if (String(args[0]).endsWith('/api/captcha'))
+              r.clone().json().then(j => { window.__lastCaptchaId = j.id; (window.__captchas ||= {})[j.image] = j.id })
+          } catch (e) {}
           return r;
         };
         """

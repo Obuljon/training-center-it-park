@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 export type Challenge = { id: string; image: string; length: number }
 
@@ -8,12 +8,17 @@ export type Challenge = { id: string; image: string; length: number }
 export function useCaptcha(enabled = true) {
   const [challenge, setChallenge] = useState<Challenge | null>(null)
   const [answer, setAnswer] = useState("")
+  // Bir vaqtda bir nechta so'rov bo'lsa (StrictMode, "Boshqa rasm" ketma-ket bosilsa) faqat oxirgisining javobi olinadi —
+  // aks holda kech kelgan eski javob rasmni almashtirib, kiritilgan javob boshqa captcha'ga tegishli bo'lib qoladi
+  const seq = useRef(0)
 
   const refresh = useCallback(async () => {
+    const my = ++seq.current
     setChallenge(null)
     setAnswer("")
     try {
-      setChallenge(await (await fetch("/api/captcha")).json())
+      const c: Challenge = await (await fetch("/api/captcha")).json()
+      if (my === seq.current) setChallenge(c)
     } catch {
       /* ↻ bilan qayta urinish mumkin */
     }
