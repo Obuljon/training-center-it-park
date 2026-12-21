@@ -15,3 +15,8 @@ backend/data/
 .vscode/*
 !.vscode/extensions.json
 logs/
+# Ovoz servisi (Python)
+tts/.venv/
+tts/.cache/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,5 @@
+# Versiyalar qat'iy belgilangan: edge-tts norasmiy xizmat, yangilanishda ehtiyot bo'ling
+edge-tts==7.4.2
+num2words==0.5.14
+fastapi==0.115.6
+uvicorn==0.34.0
