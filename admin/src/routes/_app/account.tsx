@@ -30,7 +30,7 @@ function makeSchema(forced: boolean, forceLogin: boolean, v: Dict["account"]["v"
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9_.]{3,32}$/, v.loginFormat)
+    .regex(/^[a-z0-9_.@-]{3,64}$/, v.loginFormat)
     .refine((x) => !/^\d+$/.test(x), v.loginDigits)
   const passwordRule = z
     .string()

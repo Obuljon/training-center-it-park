@@ -48,7 +48,7 @@ export function CaptchaField({
           onClick={refresh}
           aria-label={t.refresh}
           title={t.refresh}
-          className={`flex ${compact ? "size-10" : "size-12"} shrink-0 items-center justify-center rounded-xl border border-ink/20 hover:bg-brand-50 dark:border-white/20 dark:hover:bg-white/10`}
+          className={`flex ${compact ? "size-10" : "size-12"} shrink-0 items-center justify-center rounded-xl border border-line hover:bg-brand-50 dark:border-white/20 dark:hover:bg-white/10`}
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" strokeLinecap="round" strokeLinejoin="round" />

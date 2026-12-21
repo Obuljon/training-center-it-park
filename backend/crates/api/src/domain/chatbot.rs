@@ -18,6 +18,16 @@ pub struct CourseInfo {
     pub price: i64,
     pub total_lessons: i32,
     pub short_desc: String,
+    /// To'liq tavsif (admin yozgan) — LLM kontekstiga qisqartirilgan holda beriladi
+    pub description: String,
+    /// Kurs dasturi: modullar va mavzular
+    pub modules: Vec<ModuleInfo>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModuleInfo {
+    pub title: String,
+    pub topics: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -468,6 +478,8 @@ mod tests {
                     price: 800_000,
                     total_lessons: 48,
                     short_desc: "Noldan React".into(),
+                    description: String::new(),
+                    modules: vec![],
                 },
                 CourseInfo {
                     name: "Python backend".into(),
@@ -476,6 +488,8 @@ mod tests {
                     price: 1_200_000,
                     total_lessons: 60,
                     short_desc: String::new(),
+                    description: String::new(),
+                    modules: vec![],
                 },
             ],
             groups: vec![GroupInfo {

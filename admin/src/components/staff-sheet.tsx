@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { RefreshCwIcon } from "lucide-react"
-import { useEffect, useMemo } from "react"
+import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
@@ -9,6 +9,7 @@ import { z } from "zod"
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { Button } from "@/components/ui/button"
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -61,7 +62,7 @@ function makeSchema(mode: "create" | "edit", t: Dict) {
         ctx.addIssue({ code: "custom", path: ["phone"], message: v.phone })
       if (needsLogin && !x.username) ctx.addIssue({ code: "custom", path: ["username"], message: v.login })
       if (x.username) {
-        if (!/^[a-z0-9_.]{3,32}$/.test(x.username))
+        if (!/^[a-z0-9_.@-]{3,64}$/.test(x.username))
           ctx.addIssue({ code: "custom", path: ["username"], message: av.loginFormat })
         else if (/^\d+$/.test(x.username))
           ctx.addIssue({ code: "custom", path: ["username"], message: av.loginDigits })
@@ -103,6 +104,8 @@ export function StaffSheet({
   const { lang } = useI18n()
   const qc = useQueryClient()
   const schema = useMemo(() => makeSchema(mode, t), [mode, t])
+  // Yaratilgandan keyin login + parol bir marta ko'rsatiladi (parol serverda saqlanmaydi, keyin ko'rib bo'lmaydi)
+  const [creds, setCreds] = useState<{ login: string; password: string } | null>(null)
 
   const defaults = (): FormValues => ({
     role: person?.role ?? defaultRole,
@@ -138,10 +141,11 @@ export function StaffSheet({
         ? api.post<Person>("/persons", { ...common, role: v.role, password: v.password }).then((r) => r.data)
         : api.patch<Person>(`/persons/${person!.id}`, common).then((r) => r.data)
     },
-    onSuccess: (p) => {
-      if (mode === "create")
-        toast.success(t.staff.created(t.roles[p.role]), { description: t.staff.createdDesc(p.username ?? p.phone ?? "") })
-      else toast.success(t.staff.updated)
+    onSuccess: (p, v) => {
+      if (mode === "create") {
+        toast.success(t.staff.created(t.roles[p.role]))
+        setCreds({ login: p.username ?? p.phone ?? v.username, password: v.password })
+      } else toast.success(t.staff.updated)
       qc.invalidateQueries({ queryKey: ["persons"] })
       qc.invalidateQueries({ queryKey: ["person", p.id] })
       onOpenChange(false)
@@ -151,6 +155,8 @@ export function StaffSheet({
   })
 
   return (
+    <>
+      <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto sm:max-w-lg">
         <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="flex h-full flex-col" noValidate>
@@ -295,5 +301,51 @@ export function StaffSheet({
         </form>
       </SheetContent>
     </Sheet>
+    </>
+  )
+}
+
+function CredentialsDialog({
+  creds,
+  onClose,
+}: {
+  creds: { login: string; password: string } | null
+  onClose: () => void
+}) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    if (!creds) return
+    await navigator.clipboard.writeText(`${t.staff.credsLogin}: ${creds.login}\n${t.staff.tempPassword}: ${creds.password}`)
+    setCopied(true)
+    toast.success(t.staffDetail.copied)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <Dialog open={!!creds} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t.staff.credsTitle}</DialogTitle>
+          <DialogDescription>{t.staff.credsOnce}</DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="c-login">{t.staff.credsLogin}</FieldLabel>
+            <Input id="c-login" readOnly value={creds?.login ?? ""} className="font-mono" onFocus={(e) => e.target.select()} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="c-pass">{t.staff.tempPassword}</FieldLabel>
+            <Input id="c-pass" readOnly value={creds?.password ?? ""} className="font-mono" onFocus={(e) => e.target.select()} />
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="outline" onClick={copy}>
+            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+            {t.staff.credsCopyAll}
+          </Button>
+          <Button onClick={onClose}>{t.common.close}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

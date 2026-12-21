@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/sidebar"
 import type { Role } from "@/lib/api"
 import { useT, type Dict } from "@/i18n"
-import { auth, staffTab } from "@/lib/auth"
+import { auth } from "@/lib/auth"
 
 type Item = {
   to: string
@@ -66,8 +66,9 @@ const MANAGE: Item[] = [
   { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
   { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
   // Faqat owner: adminlar alohida band bo'lib ko'rinadi
-  { to: "/staff", search: { role: "admin" }, label: "admins", icon: ShieldCheckIcon, roles: ["owner"] },
-  { to: "/staff", label: "staff", icon: UserCogIcon, roles: STAFF },
+  { to: "/admins", label: "admins", icon: ShieldCheckIcon, roles: ["owner"] },
+  // Menejer va o'qituvchilarni faqat owner (ko'rish) va admin boshqaradi
+  { to: "/staff", label: "staff", icon: UserCogIcon, roles: ["owner", "admin"] },
   { to: "/settings", label: "settings", icon: SettingsIcon, roles: STAFF },
 ]
 
@@ -76,11 +77,7 @@ function Menu({ items, role }: { items: Item[]; role?: Role }) {
   const loc = useLocation()
   // "Adminlar" va "Xodimlar" bir sahifaga olib boradi — qaysi biri yonishini ochiq tab hal qiladi
   const onStaff = loc.pathname === "/staff" || loc.pathname.startsWith("/staff/")
-  const adminTab =
-    role === "owner" &&
-    loc.pathname === "/staff" &&
-    staffTab(role, (loc.search as Record<string, unknown>).role) === "admin"
-  const staffActive: Partial<Record<keyof Dict["nav"], boolean>> = { admins: adminTab, staff: onStaff && !adminTab }
+  const staffActive: Partial<Record<keyof Dict["nav"], boolean>> = { staff: onStaff }
   return (
     <SidebarMenu>
       {items

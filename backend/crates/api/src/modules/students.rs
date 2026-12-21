@@ -165,7 +165,7 @@ pub async fn list(
                 COALESCE(ARRAY(SELECT g.name FROM enrollments e JOIN groups g ON g.id = e.group_id
                                WHERE e.student_id = p.id AND e.status = 'active'), '{}') AS groups
          FROM persons p
-         WHERE p.role = 'student' AND p.deleted_at IS NULL
+         WHERE p.role = 'student' AND p.deleted_at IS NULL AND ($4::uuid IS NULL OR p.tenant_id = $4)
            AND ($1::text IS NULL OR p.full_name ILIKE '%' || $1 || '%' OR p.phone ILIKE '%' || $1 || '%')
            AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = p.id AND e.group_id = $2))
            AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM enrollments e JOIN groups g ON g.id = e.group_id
@@ -175,6 +175,7 @@ pub async fn list(
     .bind(q.q.filter(|s| !s.trim().is_empty()))
     .bind(q.group_id)
     .bind(teacher_filter)
+    .bind(user.scope())
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
@@ -210,6 +211,9 @@ pub async fn create(
     };
     person_req.validate()?;
 
+    if let Some(gid) = req.group_id {
+        crate::tenant::ensure_group(&st, &user, gid).await?;
+    }
     let mut tx = st.db.begin().await?;
     let person = insert_person(&mut tx, &user, &person_req).await?;
     let parents = insert_parents(&mut tx, person.id, &req.parents).await?;
@@ -245,9 +249,11 @@ pub async fn get_one(
         user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
     }
     let person: Person = sqlx::query_as(&format!(
-        "SELECT {PERSON_COLS} FROM persons WHERE id = $1 AND role = 'student' AND deleted_at IS NULL"
+        "SELECT {PERSON_COLS} FROM persons WHERE id = $1 AND role = 'student' AND deleted_at IS NULL
+         AND ($2::uuid IS NULL OR tenant_id = $2)"
     ))
     .bind(id)
+    .bind(user.scope())
     .fetch_optional(&st.db)
     .await?
     .ok_or(AppError::NotFound("O'quvchi"))?;
@@ -278,9 +284,11 @@ pub async fn replace_parents(
     }
     let mut tx = st.db.begin().await?;
     let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM persons WHERE id=$1 AND role='student' AND deleted_at IS NULL)",
+        "SELECT EXISTS (SELECT 1 FROM persons WHERE id=$1 AND role='student' AND deleted_at IS NULL
+                        AND ($2::uuid IS NULL OR tenant_id = $2))",
     )
     .bind(id)
+    .bind(user.scope())
     .fetch_one(&mut *tx)
     .await?;
     if !exists {
@@ -321,6 +329,7 @@ pub async fn attendance_history(
 ) -> AppResult<Json<Vec<AttendanceHistoryRow>>> {
     if user.id != id {
         user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
+        crate::tenant::ensure_person(&st, &user, id).await?;
     }
     let rows = sqlx::query_as(
         "SELECT l.id AS lesson_id, l.date, l.start_time, g.name AS group_name, a.status

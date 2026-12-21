@@ -303,6 +303,8 @@ pub struct StudentDash {
 #[derive(Clone, Copy)]
 pub enum Scope {
     All,
+    /// Admin: faqat o'z tenant'i (biznesi) ichidagi guruhlar va odamlar
+    Tenant(Uuid),
     Manager(Uuid),
     Teacher(Uuid),
 }
@@ -311,13 +313,14 @@ impl Scope {
     fn id(self) -> Option<Uuid> {
         match self {
             Scope::All => None,
-            Scope::Manager(id) | Scope::Teacher(id) => Some(id),
+            Scope::Tenant(id) | Scope::Manager(id) | Scope::Teacher(id) => Some(id),
         }
     }
     /// `lessons l JOIN groups g` so'rovlari uchun (o'qituvchi — darsning o'qituvchisi, o'rinbosar ham)
     fn lessons(self, n: u8) -> String {
         match self {
             Scope::All => format!("${n}::uuid IS NULL"),
+            Scope::Tenant(_) => format!("g.tenant_id = ${n}"),
             Scope::Manager(_) => format!("g.manager_id = ${n}"),
             Scope::Teacher(_) => format!("l.teacher_id = ${n}"),
         }
@@ -326,6 +329,7 @@ impl Scope {
     fn groups(self, n: u8) -> String {
         match self {
             Scope::All => format!("${n}::uuid IS NULL"),
+            Scope::Tenant(_) => format!("g.tenant_id = ${n}"),
             Scope::Manager(_) => format!("g.manager_id = ${n}"),
             Scope::Teacher(_) => format!("g.teacher_id = ${n}"),
         }
@@ -524,26 +528,35 @@ async fn admin(cx: &Ctx<'_>, is_owner: bool) -> AppResult<AdminDash> {
         enrolled_30d: i64,
         ungrouped: i64,
     }
+    // Admin faqat o'z tenant'ini ko'radi (owner — hammasini)
+    let tenant = match cx.scope {
+        Scope::Tenant(id) => Some(id),
+        _ => None,
+    };
     let k: K = sqlx::query_as(
         "SELECT
            (SELECT count(DISTINCT e.student_id) FROM enrollments e
               JOIN groups g ON g.id = e.group_id AND g.status IN ('draft','active')
               JOIN persons p ON p.id = e.student_id AND p.deleted_at IS NULL AND p.status = 'active'
-             WHERE e.status = 'active') AS active_students,
-           (SELECT count(*) FROM groups WHERE status = 'active') AS active_groups,
-           (SELECT count(*) FROM persons WHERE role = 'teacher' AND status = 'active' AND deleted_at IS NULL) AS teachers,
-           (SELECT count(*) FROM persons WHERE role = 'manager' AND status = 'active' AND deleted_at IS NULL) AS managers,
+             WHERE e.status = 'active' AND ($5::uuid IS NULL OR g.tenant_id = $5)) AS active_students,
+           (SELECT count(*) FROM groups WHERE status = 'active' AND ($5::uuid IS NULL OR tenant_id = $5)) AS active_groups,
+           (SELECT count(*) FROM persons WHERE role = 'teacher' AND status = 'active' AND deleted_at IS NULL
+              AND ($5::uuid IS NULL OR tenant_id = $5)) AS teachers,
+           (SELECT count(*) FROM persons WHERE role = 'manager' AND status = 'active' AND deleted_at IS NULL
+              AND ($5::uuid IS NULL OR tenant_id = $5)) AS managers,
            (SELECT count(*) FROM leads WHERE created_at >= $1) AS leads_week,
            (SELECT count(*) FROM leads WHERE created_at >= $2 AND created_at < $3) AS leads_prev_week,
            (SELECT count(*) FROM leads WHERE created_at >= $4) AS leads_30d,
            (SELECT count(*) FROM leads WHERE created_at >= $4 AND status = 'enrolled') AS enrolled_30d,
            (SELECT count(*) FROM persons p WHERE p.role = 'student' AND p.status = 'active' AND p.deleted_at IS NULL
+              AND ($5::uuid IS NULL OR p.tenant_id = $5)
               AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = p.id AND e.status = 'active')) AS ungrouped",
     )
     .bind(week)
     .bind(prev_week)
     .bind(prev_week_now)
     .bind(month)
+    .bind(tenant)
     .fetch_one(&cx.st.db)
     .await?;
 
@@ -554,13 +567,14 @@ async fn admin(cx: &Ctx<'_>, is_owner: bool) -> AppResult<AdminDash> {
            SELECT l.date,
                   count(*) FILTER (WHERE a.status IN ('present','late')) AS attended,
                   count(*) FILTER (WHERE a.status <> 'excused') AS marked
-           FROM attendance a JOIN lessons l ON l.id = a.lesson_id
-           WHERE l.date BETWEEN $1::date - 29 AND $1
+           FROM attendance a JOIN lessons l ON l.id = a.lesson_id JOIN groups g ON g.id = l.group_id
+           WHERE l.date BETWEEN $1::date - 29 AND $1 AND ($2::uuid IS NULL OR g.tenant_id = $2)
            GROUP BY l.date
          ) s ON s.date = d::date
          ORDER BY 1",
     )
     .bind(cx.today)
+    .bind(tenant)
     .fetch_all(&cx.st.db)
     .await?;
     for p in &mut attendance_30d {
@@ -578,23 +592,29 @@ async fn admin(cx: &Ctx<'_>, is_owner: bool) -> AppResult<AdminDash> {
          FROM enrollments e
          JOIN groups g ON g.id = e.group_id AND g.status IN ('draft','active')
          JOIN courses c ON c.id = g.course_id
-         WHERE e.status = 'active'
+         WHERE e.status = 'active' AND ($1::uuid IS NULL OR g.tenant_id = $1)
          GROUP BY c.id, c.name ORDER BY 2 DESC, 1 LIMIT 12",
     )
+    .bind(tenant)
     .fetch_all(&cx.st.db)
     .await?;
     let ungrouped: Vec<Ungrouped> = sqlx::query_as(
         "SELECT p.id, p.full_name, p.created_at FROM persons p
          WHERE p.role = 'student' AND p.status = 'active' AND p.deleted_at IS NULL
+           AND ($1::uuid IS NULL OR p.tenant_id = $1)
            AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = p.id AND e.status = 'active')
          ORDER BY p.created_at DESC LIMIT 8",
     )
+    .bind(tenant)
     .fetch_all(&cx.st.db)
     .await?;
     let (jobs_pending, jobs_failed): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM notification_jobs WHERE status = 'pending'),
-                (SELECT count(*) FROM notification_jobs WHERE status = 'failed')",
+        "SELECT (SELECT count(*) FROM notification_jobs n JOIN persons s ON s.id = n.student_id
+                  WHERE n.status = 'pending' AND ($1::uuid IS NULL OR s.tenant_id = $1)),
+                (SELECT count(*) FROM notification_jobs n JOIN persons s ON s.id = n.student_id
+                  WHERE n.status = 'failed' AND ($1::uuid IS NULL OR s.tenant_id = $1))",
     )
+    .bind(tenant)
     .fetch_one(&cx.st.db)
     .await?;
 
@@ -751,7 +771,8 @@ pub async fn get(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<D
 /// Testlar sanani o'zi beradi
 pub async fn build(st: &AppState, user: &AuthUser, today: NaiveDate, now: NaiveTime) -> AppResult<Dashboard> {
     let scope = match user.role {
-        Role::Owner | Role::Admin => Scope::All,
+        Role::Owner => Scope::All,
+        Role::Admin => Scope::Tenant(user.tenant.unwrap_or(user.id)),
         Role::Manager => Scope::Manager(user.id),
         Role::Teacher | Role::Student => Scope::Teacher(user.id),
     };
@@ -867,11 +888,12 @@ mod db_tests {
     async fn fixture(db: PgPool) -> Fixture {
         let st = AppState::for_test(db.clone());
         let admin = ts::person(&db, Role::Admin, "adm").await;
-        let m1 = ts::person(&db, Role::Manager, "men_a").await;
-        let m2 = ts::person(&db, Role::Manager, "men_b").await;
-        let t1 = ts::person(&db, Role::Teacher, "teach_a").await;
-        let s1 = ts::person(&db, Role::Student, "stud_a").await.id;
-        let s2 = ts::person(&db, Role::Student, "stud_b").await.id;
+        let tn = Some(admin.id);
+        let m1 = ts::person_in(&db, Role::Manager, "men_a", tn).await;
+        let m2 = ts::person_in(&db, Role::Manager, "men_b", tn).await;
+        let t1 = ts::person_in(&db, Role::Teacher, "teach_a", tn).await;
+        let s1 = ts::person_in(&db, Role::Student, "stud_a", tn).await.id;
+        let s2 = ts::person_in(&db, Role::Student, "stud_b", tn).await.id;
         let c = ts::course(&db).await;
         let g1 = ts::group(&db, c, t1.id, m1.id, "active", day("2026-11-02"), 10).await;
         let g2 = ts::group(&db, c, t1.id, m2.id, "active", day("2026-11-02"), 10).await;
@@ -952,7 +974,7 @@ mod db_tests {
             .await
             .unwrap();
         let owner = match existing {
-            Some(id) => AuthUser { id, role: Role::Owner },
+            Some(id) => AuthUser { id, role: Role::Owner, tenant: None },
             None => ts::person(&db, Role::Owner, "own_a").await,
         };
         let Dashboard::Admin(d) = build(&f.st, &owner, day("2026-12-17"), NOON).await.unwrap() else {
@@ -1000,7 +1022,7 @@ mod db_tests {
         assert_eq!((g1.attended, g1.marked), (7, 10));
         assert_eq!(g1.rate, Some(70.0));
 
-        let s1 = AuthUser { id: f.s1, role: Role::Student };
+        let s1 = AuthUser { id: f.s1, role: Role::Student, tenant: None };
         let Dashboard::Student(d) = build(&f.st, &s1, day("2026-12-17"), eleven).await.unwrap() else {
             panic!()
         };

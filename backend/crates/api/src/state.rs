@@ -12,6 +12,8 @@ pub struct AppState {
     /// Chat va login limitlari (Redis, bo'lmasa — xotira)
     pub limits: Arc<Limits>,
     pub http: reqwest::Client,
+    /// Audio yaratish: bir vaqtda bitta vazifa (ovoz servisini va AI limitini bosmaslik uchun)
+    pub audio_gate: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -24,12 +26,17 @@ impl AppState {
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(45))
                 .build()?,
+            audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
         })
     }
 
     /// Markaz mahalliy vaqtidagi bugungi sana
     pub fn today(&self) -> NaiveDate {
         chrono::Utc::now().with_timezone(&self.cfg.timezone).date_naive()
+    }
+    /// Markaz vaqt zonasidagi hozirgi sana va vaqt
+    pub fn now_local(&self) -> chrono::NaiveDateTime {
+        chrono::Utc::now().with_timezone(&self.cfg.timezone).naive_local()
     }
     pub fn now_time(&self) -> NaiveTime {
         chrono::Utc::now().with_timezone(&self.cfg.timezone).time()
@@ -45,6 +52,12 @@ impl AppState {
             cfg: Arc::new(Config::for_test()),
             limits: Arc::new(Limits::in_memory(100)),
             http: reqwest::Client::new(),
+            audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
         }
+    }
+
+    /// Sozlamasi o'zgartirilgan test holati (masalan, soxta ovoz servisi manzili)
+    pub fn for_test_with(db: PgPool, cfg: Config) -> Self {
+        Self { cfg: Arc::new(cfg), ..Self::for_test(db) }
     }
 }

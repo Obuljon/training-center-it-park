@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { Link, createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon, UserCogIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -24,6 +24,10 @@ type StatusFilter = "all" | "active" | "inactive"
 type StaffSearch = { role?: Role; status?: StatusFilter; q?: string; page?: number }
 
 export const Route = createFileRoute("/_app/staff/")({
+  beforeLoad: () => {
+    // Menejer xodimlarni boshqarmaydi — bu sahifa unga yopiq
+    if (manageableStaffRoles(auth.getUser()?.role).length === 0) throw redirect({ to: "/" })
+  },
   validateSearch: (s: Record<string, unknown>): StaffSearch => ({
     role: ["admin", "manager", "teacher"].includes(String(s.role)) ? (s.role as Role) : undefined,
     status: s.status === "active" || s.status === "inactive" ? s.status : undefined,

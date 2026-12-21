@@ -83,7 +83,7 @@ pub struct Page<T> {
     pub total: i64,
 }
 
-/// Faqat o'zi boshqara oladigan rollar ko'rinadi (admin ro'yxati — faqat owner'ga).
+/// Faqat o'zi boshqara oladigan rollar ko'rinadi (admin ro'yxati — faqat owner'ga); faqat o'z tenant'i ichida.
 pub async fn list(
     user: AuthUser,
     State(st): State<AppState>,
@@ -91,7 +91,8 @@ pub async fn list(
 ) -> AppResult<Json<Page<Person>>> {
     user.require(STAFF)?;
     let roles: Vec<&str> = match q.role {
-        Some(r) if user.role.can_manage(r) => vec![r.as_str()],
+        // Menejer o'qituvchini boshqarmaydi, lekin guruhga biriktirish uchun ro'yxatni ko'ra oladi (o'z tenant'i ichida)
+        Some(r) if user.role.can_manage(r) || (user.role == Role::Manager && r == Role::Teacher) => vec![r.as_str()],
         Some(_) => return Err(AppError::Forbidden),
         None => [Role::Admin, Role::Manager, Role::Teacher, Role::Student]
             .into_iter()
@@ -111,7 +112,7 @@ pub async fn list(
         .filter(|d| d.len() >= 3);
     let limit = q.limit.unwrap_or(25).clamp(1, 200);
     let offset = q.offset.unwrap_or(0).max(0);
-    const WHERE: &str = "deleted_at IS NULL AND role = ANY($1)
+    const WHERE: &str = "deleted_at IS NULL AND role = ANY($1) AND ($5::uuid IS NULL OR tenant_id = $5)
            AND ($2::text IS NULL OR status = $2)
            AND ($3::text IS NULL OR full_name ILIKE '%' || $3 || '%' OR username ILIKE '%' || $3 || '%'
                 OR ($4::text IS NOT NULL AND phone LIKE '%' || $4 || '%'))";
@@ -120,15 +121,17 @@ pub async fn list(
         .bind(&q.status)
         .bind(search)
         .bind(&digits)
+        .bind(user.scope())
         .fetch_one(&st.db)
         .await?;
     let items: Vec<Person> = sqlx::query_as(&format!(
-        "SELECT {PERSON_COLS} FROM persons WHERE {WHERE} ORDER BY created_at DESC LIMIT $5 OFFSET $6"
+        "SELECT {PERSON_COLS} FROM persons WHERE {WHERE} ORDER BY created_at DESC LIMIT $6 OFFSET $7"
     ))
     .bind(&roles)
     .bind(&q.status)
     .bind(search)
     .bind(&digits)
+    .bind(user.scope())
     .bind(limit)
     .bind(offset)
     .fetch_all(&st.db)
@@ -214,10 +217,13 @@ pub async fn insert_person(tx: &mut sqlx::PgConnection, actor: &AuthUser, req: &
         .as_deref()
         .map(|u| u.trim().to_lowercase())
         .filter(|u| !u.is_empty());
+    // Tenant: admin — o'zi (har admin alohida biznes); qolganlar — yaratuvchining tenant'i
+    let id = Uuid::new_v4();
+    let tenant = if req.role == Role::Admin { Some(id) } else { actor.tenant };
     let p: Person = sqlx::query_as(&format!(
         "INSERT INTO persons (full_name, phone, role, password_hash, birth_date, photo_url, bio, show_on_landing,
-                              created_by, username, language, must_change_password)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING {PERSON_COLS}"
+                              created_by, username, language, must_change_password, id, tenant_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING {PERSON_COLS}"
     ))
     .bind(req.full_name.trim())
     .bind(req.phone.as_deref().map(normalize_phone))
@@ -232,6 +238,8 @@ pub async fn insert_person(tx: &mut sqlx::PgConnection, actor: &AuthUser, req: &
     .bind(req.language.unwrap_or_default())
     // Parolni boshqa odam bergan — birinchi kirishda almashtirish shart
     .bind(password.is_some())
+    .bind(id)
+    .bind(tenant)
     .fetch_one(&mut *tx)
     .await
     .map_err(map_unique)?;
@@ -266,11 +274,14 @@ pub async fn create(
 
 // ───────────────────────────── ko'rish ─────────────────────────────
 
-async fn load(st: &AppState, id: Uuid) -> AppResult<Person> {
+/// Faqat o'z tenant'i ichidagi odam topiladi (boshqa admin odami — "topilmadi", mavjudligi ham sezilmaydi)
+async fn load(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<Person> {
     sqlx::query_as(&format!(
-        "SELECT {PERSON_COLS} FROM persons WHERE id = $1 AND deleted_at IS NULL"
+        "SELECT {PERSON_COLS} FROM persons WHERE id = $1 AND deleted_at IS NULL
+         AND ($2::uuid IS NULL OR tenant_id = $2)"
     ))
     .bind(id)
+    .bind(user.scope())
     .fetch_optional(&st.db)
     .await?
     .ok_or(AppError::NotFound("Odam"))
@@ -278,7 +289,7 @@ async fn load(st: &AppState, id: Uuid) -> AppResult<Person> {
 
 /// Boshqarish huquqini tekshirib, maqsadli odamni qaytaradi
 async fn load_managed(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<Person> {
-    let p = load(st, id).await?;
+    let p = load(st, user, id).await?;
     if p.role == Role::Owner {
         return Err(AppError::bad("Owner'ni o'zgartirib bo'lmaydi"));
     }
@@ -307,7 +318,7 @@ pub struct PersonDetail {
 }
 
 pub async fn get_one(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<PersonDetail>> {
-    let person = load(&st, id).await?;
+    let person = load(&st, &user, id).await?;
     if user.id != id && !user.role.can_manage(person.role) {
         return Err(AppError::Forbidden);
     }
@@ -344,7 +355,7 @@ pub async fn audit_history(
     State(st): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<AuditRow>>> {
-    let person = load(&st, id).await?;
+    let person = load(&st, &user, id).await?;
     if user.id != id && !user.role.can_manage(person.role) {
         return Err(AppError::Forbidden);
     }
@@ -402,9 +413,10 @@ async fn transfer_open_groups(
     };
     let ok: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM persons WHERE id = $1 AND deleted_at IS NULL AND status = 'active'
-                        AND role IN ('owner','admin','manager'))",
+                        AND role IN ('owner','admin','manager') AND ($2::uuid IS NULL OR tenant_id = $2))",
     )
     .bind(to)
+    .bind(actor.scope())
     .fetch_one(&mut *tx)
     .await?;
     if !ok {
@@ -573,7 +585,7 @@ pub async fn remove(
     if user.id == id {
         return Err(AppError::bad("O'zingizni o'chira olmaysiz"));
     }
-    let target = load(&st, id).await?;
+    let target = load(&st, &user, id).await?;
     if target.role == Role::Owner {
         return Err(AppError::bad("Owner'ni o'chirib bo'lmaydi"));
     }
@@ -675,23 +687,28 @@ mod db_tests {
         matches!(r, Err(AppError::Forbidden))
     }
 
+    /// Boshqa admin'ning odami "topilmadi" (mavjudligi sezilmaydi) yoki ruxsat yo'q
+    fn is_hidden<T>(r: AppResult<T>) -> bool {
+        matches!(r, Err(AppError::Forbidden) | Err(AppError::NotFound(_)))
+    }
+
     #[sqlx::test(migrations = "../../migrations")]
     async fn admin_cannot_manage_admin_but_manages_lower(db: PgPool) {
         let st = AppState::for_test(db.clone());
         let a1 = ts::person(&db, Role::Admin, "admin1").await;
         let a2 = ts::person(&db, Role::Admin, "admin2").await;
-        let m = ts::person(&db, Role::Manager, "men1").await;
-        let t = ts::person(&db, Role::Teacher, "teach1").await;
+        let m = ts::person_in(&db, Role::Manager, "men1", Some(a1.id)).await;
+        let t = ts::person_in(&db, Role::Teacher, "teach1", Some(a1.id)).await;
 
         // admin → admin: hech narsa mumkin emas (yaratish ham — maydonlar noto'g'ri bo'lsa ham avval 403)
         let new_admin = CreatePerson::basic("X".into(), None, Role::Admin);
         assert!(is_forbidden(create(a1.clone(), State(st.clone()), Json(new_admin)).await));
         let r = update(a1.clone(), State(st.clone()), Path(a2.id), Json(upd())).await;
-        assert!(is_forbidden(r));
-        assert!(is_forbidden(reset_password(a1.clone(), State(st.clone()), Path(a2.id)).await));
+        assert!(is_hidden(r));
+        assert!(is_hidden(reset_password(a1.clone(), State(st.clone()), Path(a2.id)).await));
         let q = Query(RemoveQuery { transfer_groups_to: None });
-        assert!(is_forbidden(remove(a1.clone(), State(st.clone()), Path(a2.id), q).await));
-        assert!(is_forbidden(get_one(a1.clone(), State(st.clone()), Path(a2.id)).await));
+        assert!(is_hidden(remove(a1.clone(), State(st.clone()), Path(a2.id), q).await));
+        assert!(is_hidden(get_one(a1.clone(), State(st.clone()), Path(a2.id)).await));
         // admin ro'yxatini faqat owner ko'radi
         let lq = |role| Query(ListQuery { role: Some(role), q: None, status: None, limit: None, offset: None });
         assert!(is_forbidden(list(a1.clone(), State(st.clone()), lq(Role::Admin)).await));
@@ -703,14 +720,74 @@ mod db_tests {
         assert_eq!(p.full_name, "Yangi Ism");
         assert!(reset_password(a1.clone(), State(st.clone()), Path(t.id)).await.is_ok());
 
-        // menejer → admin / menejer: yo'q; menejer → o'qituvchi: ha
-        let m2 = ts::person(&db, Role::Manager, "men2").await;
+        // menejer → admin / menejer / o'qituvchi: yo'q; menejer → o'quvchi: ha
+        let m2 = ts::person_in(&db, Role::Manager, "men2", Some(a1.id)).await;
+        let s = ts::person_in(&db, Role::Student, "stud1", Some(a1.id)).await;
         assert!(is_forbidden(update(m.clone(), State(st.clone()), Path(a1.id), Json(upd())).await));
         assert!(is_forbidden(update(m.clone(), State(st.clone()), Path(m2.id), Json(upd())).await));
-        assert!(update(m.clone(), State(st.clone()), Path(t.id), Json(upd())).await.is_ok());
+        assert!(is_forbidden(update(m.clone(), State(st.clone()), Path(t.id), Json(upd())).await));
+        assert!(update(m.clone(), State(st.clone()), Path(s.id), Json(upd())).await.is_ok());
+        // menejer o'qituvchilar ro'yxatini ko'ra oladi (guruhga biriktirish uchun), lekin boshqa rollarni emas
+        let lq = |role| Query(ListQuery { role: Some(role), q: None, status: None, limit: None, offset: None });
+        let Json(ts_) = list(m.clone(), State(st.clone()), lq(Role::Teacher)).await.unwrap();
+        assert_eq!(ts_.items.len(), 1);
+        assert!(is_forbidden(list(m.clone(), State(st.clone()), lq(Role::Manager)).await));
         // o'qituvchi hech kimni boshqarmaydi
-        let s = ts::person(&db, Role::Student, "stud1").await;
         assert!(is_forbidden(update(t.clone(), State(st.clone()), Path(s.id), Json(upd())).await));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn admin_only_sees_and_manages_own_people(db: PgPool) {
+        let st = AppState::for_test(db.clone());
+        let owner = ts::person(&db, Role::Owner, "boss").await;
+        let a1 = ts::person(&db, Role::Admin, "admin1").await;
+        let a2 = ts::person(&db, Role::Admin, "admin2").await;
+        let m1 = ts::person_in(&db, Role::Manager, "men1", Some(a1.id)).await;
+        let m2 = ts::person_in(&db, Role::Manager, "men2", Some(a2.id)).await;
+        let t2 = ts::person_in(&db, Role::Teacher, "teach2", Some(a2.id)).await;
+        let lq = |role| Query(ListQuery { role: Some(role), q: None, status: None, limit: None, offset: None });
+
+        // a1 faqat o'z menejerini ko'radi
+        let Json(page) = list(a1.clone(), State(st.clone()), lq(Role::Manager)).await.unwrap();
+        assert_eq!(page.items.iter().map(|p| p.id).collect::<Vec<_>>(), vec![m1.id]);
+        // boshqa admin'ning menejeri/o'qituvchisini ko'rolmaydi, boshqara olmaydi
+        assert!(is_hidden(get_one(a1.clone(), State(st.clone()), Path(m2.id)).await));
+        assert!(is_hidden(update(a1.clone(), State(st.clone()), Path(m2.id), Json(upd())).await));
+        assert!(is_hidden(reset_password(a1.clone(), State(st.clone()), Path(t2.id)).await));
+        let q = Query(RemoveQuery { transfer_groups_to: None });
+        assert!(is_hidden(remove(a1.clone(), State(st.clone()), Path(t2.id), q).await));
+        // owner hammasini ko'radi
+        let Json(all) = list(owner.clone(), State(st.clone()), lq(Role::Manager)).await.unwrap();
+        assert_eq!(all.total, 2);
+
+        // admin yaratgan menejer va o'qituvchi — admin tenant'ida; menejer yaratgan o'quvchi ham
+        let mut mp = CreatePerson::basic("Yangi Menejer".into(), Some("+998901230001".into()), Role::Manager);
+        mp.username = Some("yangi.menejer".into());
+        mp.password = Some("Kuchli2026x".into());
+        let Json(newm) = create(a1.clone(), State(st.clone()), Json(mp)).await.unwrap();
+        let tenant: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM persons WHERE id = $1")
+            .bind(newm.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(tenant, Some(a1.id));
+        // owner'ning yaratgan admin'i o'z tenant'i
+        let mut ap = CreatePerson::basic("Yangi Admin".into(), Some("+998901230002".into()), Role::Admin);
+        ap.username = Some("yangi.admin".into());
+        ap.password = Some("Kuchli2026x".into());
+        let Json(newa) = create(owner.clone(), State(st.clone()), Json(ap)).await.unwrap();
+        let tenant: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM persons WHERE id = $1")
+            .bind(newa.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(tenant, Some(newa.id));
+        // owner menejer/o'qituvchi yarata olmaydi (ular faqat admin tomonidan)
+        let r = create(owner.clone(), State(st.clone()), Json(CreatePerson::basic("M".into(), None, Role::Manager))).await;
+        assert!(is_forbidden(r));
+        // menejer o'qituvchi yarata olmaydi
+        let r = create(m1.clone(), State(st.clone()), Json(CreatePerson::basic("T".into(), None, Role::Teacher))).await;
+        assert!(is_forbidden(r));
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -720,10 +797,11 @@ mod db_tests {
         let admin = ts::person(&db, Role::Admin, "adm").await;
         let q = || Query(RemoveQuery { transfer_groups_to: None });
 
+        // Admin owner'ni umuman ko'rmaydi (tenant'i boshqa) — o'zgartira ham, o'chira ham olmaydi
         let r = update(admin.clone(), State(st.clone()), Path(owner.id), Json(upd())).await;
-        assert!(matches!(r, Err(AppError::BadRequest(_))), "admin owner'ni o'zgartira olmaydi");
+        assert!(r.is_err(), "admin owner'ni o'zgartira olmaydi");
         let r = remove(admin.clone(), State(st.clone()), Path(owner.id), q()).await;
-        assert!(matches!(r, Err(AppError::BadRequest(_))));
+        assert!(r.is_err());
         assert!(reset_password(admin.clone(), State(st.clone()), Path(owner.id)).await.is_err());
         // owner ham o'zini (shu endpoint orqali) o'zgartira/o'chira olmaydi
         assert!(update(owner.clone(), State(st.clone()), Path(owner.id), Json(upd())).await.is_err());
@@ -793,9 +871,9 @@ mod db_tests {
     async fn manager_with_open_groups_must_transfer_first(db: PgPool) {
         let st = AppState::for_test(db.clone());
         let admin = ts::person(&db, Role::Admin, "adm").await;
-        let m1 = ts::person(&db, Role::Manager, "men_a").await;
-        let m2 = ts::person(&db, Role::Manager, "men_b").await;
-        let t = ts::person(&db, Role::Teacher, "teach_a").await;
+        let m1 = ts::person_in(&db, Role::Manager, "men_a", Some(admin.id)).await;
+        let m2 = ts::person_in(&db, Role::Manager, "men_b", Some(admin.id)).await;
+        let t = ts::person_in(&db, Role::Teacher, "teach_a", Some(admin.id)).await;
         let c = ts::course(&db).await;
         let d = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
         let g_open = ts::group(&db, c, t.id, m1.id, "active", d, 10).await;

@@ -156,6 +156,8 @@ export const uz = {
     typing: "Yozmoqda…",
     error: "Javob kelmadi. Internetni tekshirib, qayta urinib ko'ring.",
     retry: "Qayta urinish",
+    expand: "Butun sahifaga ochish",
+    collapse: "Kichraytirish",
     restart: "Yangi suhbat",
     quick: ["Qaysi kurslar bor?", "Narxi qancha?", "Qachon boshlanadi?"],
     quickLabel: "Tez savollar",

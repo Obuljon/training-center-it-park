@@ -124,10 +124,17 @@ function StaffDetailPage() {
     <>
       <div className="flex flex-col gap-4">
         <Button variant="ghost" size="sm" className="self-start" asChild>
-          <Link to="/staff" search={{ role: p.role }}>
-            <ArrowLeftIcon data-icon="inline-start" />
-            {t.staffDetail.back}
-          </Link>
+          {p.role === "admin" ? (
+            <Link to="/admins">
+              <ArrowLeftIcon data-icon="inline-start" />
+              {t.staffDetail.back}
+            </Link>
+          ) : (
+            <Link to="/staff" search={{ role: p.role }}>
+              <ArrowLeftIcon data-icon="inline-start" />
+              {t.staffDetail.back}
+            </Link>
+          )}
         </Button>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-2">
@@ -458,7 +465,8 @@ function DeleteDialog({
       toast.success(t.staffDetail.deleted)
       qc.invalidateQueries({ queryKey: ["persons"] })
       onOpenChange(false)
-      navigate({ to: "/staff", search: { role: person.role } })
+      if (person.role === "admin") navigate({ to: "/admins" })
+      else navigate({ to: "/staff", search: { role: person.role } })
     },
     onError: (e) => toast.error(errorMessage(e)),
   })

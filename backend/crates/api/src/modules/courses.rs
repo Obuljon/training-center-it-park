@@ -128,8 +128,11 @@ fn check_level(l: &str) -> AppResult<()> {
 
 pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Vec<Course>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
-    let rows = sqlx::query_as(&format!("SELECT {COURSE_COLS} FROM courses ORDER BY created_at DESC"))
-        .fetch_all(&st.db)
+    let rows = sqlx::query_as(&format!(
+        "SELECT {COURSE_COLS} FROM courses WHERE ($1::uuid IS NULL OR tenant_id = $1) ORDER BY created_at DESC"
+    ))
+    .bind(user.scope())
+    .fetch_all(&st.db)
         .await?;
     Ok(Json(rows))
 }
@@ -140,8 +143,11 @@ pub async fn get_one(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<CourseDetail>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
-    let course: Course = sqlx::query_as(&format!("SELECT {COURSE_COLS} FROM courses WHERE id = $1"))
+    let course: Course = sqlx::query_as(&format!(
+        "SELECT {COURSE_COLS} FROM courses WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2)"
+    ))
         .bind(id)
+        .bind(user.scope())
         .fetch_optional(&st.db)
         .await?
         .ok_or(AppError::NotFound("Kurs"))?;
@@ -160,8 +166,8 @@ pub async fn create(
     let slug = slugify(req.slug.as_deref().filter(|s| !s.is_empty()).unwrap_or(&req.name));
     let mut tx = st.db.begin().await?;
     let course: Course = sqlx::query_as(&format!(
-        "INSERT INTO courses (slug, name, short_desc, description, level, price, total_lessons, image_url, is_published)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING {COURSE_COLS}"
+        "INSERT INTO courses (slug, name, short_desc, description, level, price, total_lessons, image_url, is_published, tenant_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {COURSE_COLS}"
     ))
     .bind(&slug)
     .bind(&req.name)
@@ -172,6 +178,7 @@ pub async fn create(
     .bind(req.total_lessons)
     .bind(&req.image_url)
     .bind(req.is_published)
+    .bind(user.scope())
     .fetch_one(&mut *tx)
     .await?;
     save_modules(&mut tx, course.id, &req.modules).await?;
@@ -199,6 +206,7 @@ pub async fn update(
     req.validate()?;
     check_level(&req.level)?;
     let slug = slugify(req.slug.as_deref().filter(|s| !s.is_empty()).unwrap_or(&req.name));
+    crate::tenant::ensure_course(&st, &user, id).await?;
     let mut tx = st.db.begin().await?;
     let course: Course = sqlx::query_as(&format!(
         "UPDATE courses SET slug=$2, name=$3, short_desc=$4, description=$5, level=$6, price=$7, total_lessons=$8,
@@ -230,6 +238,7 @@ pub async fn remove(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
+    crate::tenant::ensure_course(&st, &user, id).await?;
     let has_groups: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM groups WHERE course_id = $1)")
         .bind(id)
         .fetch_one(&st.db)

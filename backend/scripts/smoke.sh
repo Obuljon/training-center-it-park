@@ -23,6 +23,7 @@ first_login() {
     -d "{$(cap),\"current_password\":\"$2\",\"new_password\":\"$3\"}" | jq -r .token
 }
 code_of() { curl -s -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" -H "Authorization: Bearer $T" "$@"; }
+afail() { echo "  XATO: $*"; exit 1; }
 ADMIN_PW=Admin2026doimiy; MAN_PW=Menejer2026doimiy; TEACH_PW=Ustoz2026doimiy
 # SMOKE_ONLY=chat — faqat chatbot/limit qismi (birinchi to'liq ishga tushirishdan keyin, masalan Redis'siz qayta tekshirish)
 if [ "${SMOKE_ONLY:-}" = chat ]; then
@@ -36,13 +37,15 @@ echo "default owner -> boshqa endpoint (kutilgan password_change_required):"; j 
 T=$(j -X POST $B/auth/credentials -d "{$(cap),\"current_password\":\"owner12345\",\"new_login\":\"obiljon\",\"new_password\":\"Yangi2026parol\",\"full_name\":\"Obiljon Rahimov\",\"phone\":\"+998901112233\"}" | jq -r .token)
 echo "owner login/parol yangilandi, token: ${T:0:20}..."
 A=$(j -X POST $B/persons -d '{"full_name":"Admin Aka","phone":"901000001","username":"admin.aka","role":"admin","password":"admin1234"}' | jq -r .id); echo admin=$A
+echo "owner -> menejer (kutilgan 403: menejerni faqat admin yaratadi):"; code=$(code_of -X POST $B/persons -d '{"full_name":"Owner Menejer","phone":"901000008","username":"owner.men","role":"manager","password":"manager123"}'); [ "$code" = 403 ] || afail "$code"; echo "  $code"
 T=$(login admin.aka admin1234)
 echo "vaqtinchalik parol bilan admin -> dashboard (kutilgan password_change_required):"; j $B/dashboard | jq -r .error
 T=$(first_login admin.aka admin1234 $ADMIN_PW)
 echo "admin -> admin (kutilgan 403):"; j -X POST $B/persons -d '{"full_name":"Ikkinchi Admin","role":"admin"}' ; echo
 M=$(j -X POST $B/persons -d '{"full_name":"Manager Opa","phone":"901000002","username":"manager.opa","role":"manager","password":"manager123"}' | jq -r .id); echo manager=$M
-T=$(first_login +998901000002 manager123 $MAN_PW)
 TE=$(j -X POST $B/persons -d '{"full_name":"Ustoz Bek","phone":"901000003","role":"teacher","password":"teacher123","show_on_landing":true,"bio":"5 yillik React tajriba"}' | jq -r .id); echo teacher=$TE
+T=$(first_login +998901000002 manager123 $MAN_PW)
+echo "menejer -> o'qituvchi yaratish (kutilgan 403: o'qituvchini faqat admin qo'shadi):"; code=$(code_of -X POST $B/persons -d '{"full_name":"Menejer Ustoz","phone":"901000007","role":"teacher","password":"teacher123"}'); [ "$code" = 403 ] || afail "$code"; echo "  $code"
 C=$(j -X POST $B/courses -d '{"name":"Frontend (React)","price":800000,"total_lessons":6,"is_published":true,"short_desc":"Noldan React","modules":[{"title":"HTML/CSS","topics":["Flexbox","Grid"]},{"title":"React","topics":["Hooks"]}]}' | jq -r .id); echo course=$C
 R=$(j -X POST $B/rooms -d '{"name":"101-xona","capacity":12}' | jq -r .id)
 TODAY=$(TZ=Asia/Tashkent date +%F); DOW=$(TZ=Asia/Tashkent date +%u)
@@ -63,6 +66,7 @@ j $B/lessons/$L/attendance | jq -c '{editable, rows}'
 echo "mark absent:"; j -X PUT $B/lessons/$L/attendance -d "{\"items\":[{\"student_id\":\"$SID\",\"status\":\"absent\"}]}" | jq -c .
 echo "teacher dashboard:"; j $B/dashboard | jq -c '{kind, today_lessons: [.today_lessons[] | {group_name, attendance_taken}], overdue: .overdue.total, at_risk: (.at_risk | length)}'
 T=$(login +998901000002 $MAN_PW)
+echo "menejer yo'qlama qilishga urinadi (kutilgan 403: faqat o'qituvchi):"; code=$(code_of -X PUT $B/lessons/$L/attendance -d "{\"items\":[{\"student_id\":\"$SID\",\"status\":\"present\"}]}"); [ "$code" = 403 ] || afail "$code"; echo "  $code"
 echo notifications:; j $B/notifications | jq -r '.[] | "\(.status) | \(.telegram_username) | \(.text)"'
 echo "public:"; curl -s $B/public/courses | jq -c '.[] | {slug, next_start}'; curl -s $B/public/courses/frontend-react | jq -c '{name: .course.name, modules: (.modules|length), groups: [.groups[] | {name, seats_left, teacher_name}]}'
 curl -s $B/public/teachers | jq -c .
@@ -71,7 +75,6 @@ echo leads:; j $B/leads | jq -c '.[] | {full_name, phone, course_name, status}'
 echo dashboard:; j $B/dashboard | jq -c '{kind, today_lessons: (.today_lessons | length), new_leads: .new_leads.total, starting: (.starting_groups | length), at_risk: (.at_risk | length)}'
 
 # ---------- adminlarni boshqarish: owner → admin yaratish → admin kiradi va parolni almashtiradi → tahrir → nofaol → o'chirish ----------
-afail() { echo "  XATO: $*"; exit 1; }
 T=$(login obiljon Yangi2026parol); OWNER_T=$T
 A2=$(j -X POST $B/persons -d '{"full_name":"Ikkinchi Admin","phone":"+998 90 100 00 09","username":"admin.ikki","role":"admin","password":"Vaqtin2026","language":"ru"}' | jq -r .id)
 [ "$A2" != null ] || afail "admin yaratilmadi"; echo "admin2=$A2"

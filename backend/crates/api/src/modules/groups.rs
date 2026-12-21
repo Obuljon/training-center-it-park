@@ -65,17 +65,20 @@ pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
     let teacher = (user.role == Role::Teacher).then_some(user.id);
     let rows = sqlx::query_as(&format!(
-        "{GROUP_SELECT} WHERE ($1::uuid IS NULL OR g.teacher_id = $1) ORDER BY g.created_at DESC"
+        "{GROUP_SELECT} WHERE ($1::uuid IS NULL OR g.teacher_id = $1)
+           AND ($2::uuid IS NULL OR g.tenant_id = $2) ORDER BY g.created_at DESC"
     ))
     .bind(teacher)
+    .bind(user.scope())
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
 }
 
-async fn fetch_group(st: &AppState, id: Uuid) -> AppResult<GroupRow> {
-    sqlx::query_as(&format!("{GROUP_SELECT} WHERE g.id = $1"))
+async fn fetch_group(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<GroupRow> {
+    sqlx::query_as(&format!("{GROUP_SELECT} WHERE g.id = $1 AND ($2::uuid IS NULL OR g.tenant_id = $2)"))
         .bind(id)
+        .bind(user.scope())
         .fetch_optional(&st.db)
         .await?
         .ok_or(AppError::NotFound("Guruh"))
@@ -83,7 +86,7 @@ async fn fetch_group(st: &AppState, id: Uuid) -> AppResult<GroupRow> {
 
 pub async fn get_one(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<GroupRow>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
-    let g = fetch_group(&st, id).await?;
+    let g = fetch_group(&st, &user, id).await?;
     if user.role == Role::Teacher && g.teacher_id != user.id {
         return Err(AppError::Forbidden);
     }
@@ -108,12 +111,14 @@ pub struct CreateGroup {
 }
 
 /// Mas'ul menejer bo'la oladi: faol owner, admin yoki menejer
-async fn ensure_manager(st: &AppState, id: Uuid) -> AppResult<()> {
+/// `tenant` — guruh tenant'i: mas'ul va o'qituvchi shu admin'ning odami bo'lishi shart (NULL — cheklovsiz)
+async fn ensure_manager(st: &AppState, id: Uuid, tenant: Option<Uuid>) -> AppResult<()> {
     let ok: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM persons WHERE id = $1 AND role IN ('owner','admin','manager')
-                        AND status = 'active' AND deleted_at IS NULL)",
+                        AND status = 'active' AND deleted_at IS NULL AND ($2::uuid IS NULL OR tenant_id = $2))",
     )
     .bind(id)
+    .bind(tenant)
     .fetch_one(&st.db)
     .await?;
     if ok {
@@ -132,11 +137,13 @@ fn resolve_manager(user: &AuthUser, requested: Option<Uuid>) -> AppResult<Uuid> 
     }
 }
 
-async fn ensure_teacher(st: &AppState, id: Uuid) -> AppResult<()> {
+async fn ensure_teacher(st: &AppState, id: Uuid, tenant: Option<Uuid>) -> AppResult<()> {
     let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM persons WHERE id = $1 AND role = 'teacher' AND status = 'active' AND deleted_at IS NULL)",
+        "SELECT EXISTS (SELECT 1 FROM persons WHERE id = $1 AND role = 'teacher' AND status = 'active'
+                        AND deleted_at IS NULL AND ($2::uuid IS NULL OR tenant_id = $2))",
     )
     .bind(id)
+    .bind(tenant)
     .fetch_one(&st.db)
     .await?;
     if ok {
@@ -160,21 +167,27 @@ pub async fn create(
             "Hafta kunlari 1..7 oralig'ida va kamida bitta bo'lishi kerak",
         ));
     }
-    ensure_teacher(&st, req.teacher_id).await?;
+    // Kurs o'z tenant'ida bo'lishi shart; guruh, o'qituvchi, mas'ul va xona — kursning tenant'i ichida
+    let (course_lessons, tenant): (i32, Option<Uuid>) =
+        sqlx::query_as("SELECT total_lessons, tenant_id FROM courses WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2)")
+            .bind(req.course_id)
+            .bind(user.scope())
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or(AppError::NotFound("Kurs"))?;
+    ensure_teacher(&st, req.teacher_id, tenant).await?;
     let manager_id = resolve_manager(&user, req.manager_id)?;
-    ensure_manager(&st, manager_id).await?;
-    let course_lessons: i32 = sqlx::query_scalar("SELECT total_lessons FROM courses WHERE id = $1")
-        .bind(req.course_id)
-        .fetch_optional(&st.db)
-        .await?
-        .ok_or(AppError::NotFound("Kurs"))?;
+    ensure_manager(&st, manager_id, tenant).await?;
+    if let Some(r) = req.room_id {
+        crate::tenant::ensure_room(&st, &user, r).await?;
+    }
     let mut days = req.week_days.clone();
     days.sort();
     days.dedup();
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO groups (course_id, name, teacher_id, room_id, start_date, week_days, start_time, end_time,
-                             total_lessons, capacity, created_by, manager_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+                             total_lessons, capacity, created_by, manager_id, tenant_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
     )
     .bind(req.course_id)
     .bind(req.name.trim())
@@ -188,10 +201,11 @@ pub async fn create(
     .bind(req.capacity.unwrap_or(15))
     .bind(user.id)
     .bind(manager_id)
+    .bind(tenant)
     .fetch_one(&st.db)
     .await?;
     audit::log(&st.db, user.id, "create", "group", id, json!({ "name": req.name, "manager_id": manager_id })).await;
-    Ok(Json(fetch_group(&st, id).await?))
+    Ok(Json(fetch_group(&st, &user, id).await?))
 }
 
 #[derive(Debug, Deserialize)]
@@ -219,7 +233,11 @@ pub async fn update(
     Json(req): Json<UpdateGroup>,
 ) -> AppResult<Json<GroupRow>> {
     user.require(STAFF)?;
-    let g = fetch_group(&st, id).await?;
+    let g = fetch_group(&st, &user, id).await?;
+    let tenant: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM groups WHERE id = $1")
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
     let schedule_change = req.teacher_id.is_some()
         || req.start_date.is_some()
         || req.week_days.is_some()
@@ -232,13 +250,16 @@ pub async fn update(
         ));
     }
     if let Some(t) = req.teacher_id {
-        ensure_teacher(&st, t).await?;
+        ensure_teacher(&st, t, tenant).await?;
+    }
+    if let Some(r) = req.room_id {
+        crate::tenant::ensure_room(&st, &user, r).await?;
     }
     if let Some(m) = req.manager_id
         && m != g.manager_id
     {
         user.require(&[Role::Owner, Role::Admin])?;
-        ensure_manager(&st, m).await?;
+        ensure_manager(&st, m, tenant).await?;
     }
     if let Some(s) = &req.status
         && !["draft", "active", "finished", "cancelled"].contains(&s.as_str())
@@ -272,7 +293,7 @@ pub async fn update(
     .execute(&st.db)
     .await?;
     audit::log(&st.db, user.id, "update", "group", id, json!({ "manager_id": req.manager_id })).await;
-    Ok(Json(fetch_group(&st, id).await?))
+    Ok(Json(fetch_group(&st, &user, id).await?))
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -291,8 +312,9 @@ pub async fn students(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<GroupStudent>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
+    crate::tenant::ensure_group(&st, &user, id).await?;
     if user.role == Role::Teacher {
-        let g = fetch_group(&st, id).await?;
+        let g = fetch_group(&st, &user, id).await?;
         if g.teacher_id != user.id {
             return Err(AppError::Forbidden);
         }
@@ -350,6 +372,22 @@ pub async fn enroll(
     Json(req): Json<EnrollReq>,
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
+    crate::tenant::ensure_group(&st, &user, id).await?;
+    // O'quvchilar guruh bilan bir tenant'dan bo'lishi shart
+    for sid in &req.student_ids {
+        let ok: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM persons p JOIN groups g ON g.id = $2
+                            WHERE p.id = $1 AND p.role = 'student' AND p.deleted_at IS NULL
+                              AND (g.tenant_id IS NULL OR p.tenant_id = g.tenant_id))",
+        )
+        .bind(sid)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+        if !ok {
+            return Err(AppError::NotFound("O'quvchi"));
+        }
+    }
     let mut tx = st.db.begin().await?;
     for sid in &req.student_ids {
         enroll_in_tx(&mut tx, id, *sid).await?;
@@ -373,6 +411,7 @@ pub async fn unenroll(
     Path((id, student_id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
+    crate::tenant::ensure_group(&st, &user, id).await?;
     sqlx::query("UPDATE enrollments SET status = 'left' WHERE group_id = $1 AND student_id = $2")
         .bind(id)
         .bind(student_id)
@@ -404,7 +443,7 @@ pub async fn start(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
-    let g = fetch_group(&st, id).await?;
+    let g = fetch_group(&st, &user, id).await?;
     if g.status != "draft" {
         return Err(AppError::Conflict("Guruh allaqachon boshlangan".into()));
     }
@@ -502,8 +541,9 @@ pub async fn lessons(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<LessonRow>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
+    crate::tenant::ensure_group(&st, &user, id).await?;
     if user.role == Role::Teacher {
-        let g = fetch_group(&st, id).await?;
+        let g = fetch_group(&st, &user, id).await?;
         if g.teacher_id != user.id {
             return Err(AppError::Forbidden);
         }

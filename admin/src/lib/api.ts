@@ -168,6 +168,125 @@ export interface CourseDetail extends Course {
   modules: CourseModule[]
 }
 
+export const AI_PROVIDERS = ["anthropic", "openai", "gemini", "mistral", "deepseek", "groq"] as const
+export type ApiKeyProvider = (typeof AI_PROVIDERS)[number]
+
+/** Kalit boshlanishidan provayderni taniydi (backend `secrets::guess_provider` bilan bir xil) */
+export function guessProvider(key: string): ApiKeyProvider | null {
+  const k = key.trim()
+  if (k.startsWith("gsk_")) return "groq"
+  if (k.startsWith("sk-ant-")) return "anthropic"
+  if (k.startsWith("AIza")) return "gemini"
+  return null
+}
+
+/** Kalit olish sahifasi, bepul tarif va standart manzil/model (backend `domain/llm.rs` bilan bir xil; forma placeholder'lari uchun). Matnlar: i18n settings.keyGuide */
+export const PROVIDER_GUIDE: Record<ApiKeyProvider, { url: string; free: boolean; endpoint: string; model: string }> = {
+  anthropic: { url: "https://console.anthropic.com/settings/keys", free: false, endpoint: "https://api.anthropic.com/v1/messages", model: "claude-haiku-5-5" },
+  openai: { url: "https://platform.openai.com/api-keys", free: false, endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
+  gemini: { url: "https://aistudio.google.com/apikey", free: true, endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.5-flash-lite" },
+  mistral: { url: "https://console.mistral.ai/api-keys", free: true, endpoint: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest" },
+  deepseek: { url: "https://platform.deepseek.com/api_keys", free: false, endpoint: "https://api.deepseek.com/chat/completions", model: "deepseek-chat" },
+  groq: { url: "https://console.groq.com/keys", free: true, endpoint: "https://api.groq.com/openai/v1/responses", model: "openai/gpt-oss-20b" },
+}
+
+/** Saqlangan AI kalit — kalitning o'zi hech qachon qaytmaydi, faqat nomi va oxirgi 4 belgi */
+export interface ApiKey {
+  id: string
+  provider: ApiKeyProvider
+  label: string
+  hint: string
+  is_default: boolean
+  is_free: boolean
+  /** Landing chatbot shu kalit bilan javob beradi (faqat owner'ning kaliti) */
+  use_for_chat: boolean
+  /** To'liq murojaat manzili; null — provayderning standarti */
+  endpoint: string | null
+  /** Standart model; null — provayderning standarti */
+  model: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Kalitni sinash chatidagi xabar */
+export interface KeyChatMsg {
+  role: "user" | "assistant"
+  content: string
+}
+
+/** POST /api-keys/{id}/chat — provayder xatosi ham 200 bilan `ok: false` qaytadi */
+export interface KeyChatResult {
+  ok: boolean
+  reply: string | null
+  error: "invalid_key" | "rate_limited" | "model_not_found" | "network" | "unavailable" | "provider_error" | "server" | null
+  http_status: number | null
+  detail: string | null
+  model: string
+  url: string
+  ms: number
+}
+
+/** Guruhning dars rejasi elementi */
+export interface PlanItem {
+  id: string
+  position: number
+  title: string
+  content: string
+  source: "manual" | "pdf" | "docx" | "txt"
+  file_name: string | null
+  updated_at: string
+}
+
+/** Fayldan ajratilgan matn (hech narsa saqlanmaydi) */
+export interface PlanExtract {
+  file_name: string
+  source: "pdf" | "docx" | "txt"
+  text: string
+  lessons: { title: string; content: string }[]
+}
+
+/** Dars audiosi holati (backend `lesson_audio` moduli) */
+export interface AudioItem {
+  position: number
+  status: "none" | "queued" | "processing" | "ready" | "failed"
+  audio_id: string | null
+  duration_ms: number | null
+  /** llm_key | llm_limit | llm_busy | llm_other | tts_down | tts_failed | internal */
+  error: string | null
+  chars: number
+  too_long: boolean
+  empty: boolean
+}
+
+export interface AudioOverview {
+  max_chars: number
+  daily_limit: number
+  used_today: number
+  ai_ready: boolean
+  tts_ready: boolean
+  items: AudioItem[]
+}
+
+export interface AudioWord {
+  w: string
+  lang: "uz" | "en" | "ru"
+  /** boshlanish / tugash, millisekund */
+  s: number
+  e: number
+  /** raqam bo'lsa — qanday o'qilishi */
+  num?: boolean
+  say?: string
+}
+
+export type AudioSentence = { p: number; s: number; e: number; words: AudioWord[] } | { p: number; code: string }
+
+export interface AudioDetail {
+  id: string
+  group_id: string
+  duration_ms: number
+  sentences: AudioSentence[]
+}
+
 export interface Room {
   id: string
   name: string
@@ -432,7 +551,9 @@ export type DashboardData = AdminDashboard | ManagerDashboard | TeacherDashboard
 
 // ── Chatbot (backend: modules/chat.rs, modules/faq.rs) ──
 export interface ChatOverview {
-  provider: "faq" | "anthropic"
+  /** "faq" yoki javob berayotgan provayder (anthropic, gemini, groq...) */
+  provider: string
+  chat_key: { label: string; provider: string } | null
   provider_configured: "faq" | "anthropic"
   api_key_set: boolean
   model: string

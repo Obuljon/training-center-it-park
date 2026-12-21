@@ -25,30 +25,38 @@ export const auth = {
 export const STAFF: Role[] = ["owner", "admin", "manager"]
 export const isStaff = (r?: Role) => !!r && STAFF.includes(r)
 
-/** Backend'dagi Role::can_create bilan bir xil */
+/**
+ * Backend'dagi Role::can_create bilan bir xil (xodim yaratish formasi uchun; o'quvchini hamma STAFF "O'quvchilar" sahifasidan qo'shadi):
+ * owner → faqat admin; admin → menejer va o'qituvchi; menejer — xodim yaratmaydi.
+ */
 export function creatableRoles(r?: Role): Role[] {
   switch (r) {
     case "owner":
-      return ["admin", "manager", "teacher"]
+      return ["admin"]
     case "admin":
       return ["manager", "teacher"]
-    case "manager":
-      return ["teacher"]
     default:
       return []
   }
 }
 
-const RANK: Record<Role, number> = { student: 0, teacher: 1, manager: 2, admin: 3, owner: 4 }
-
-/** Backend'dagi Role::can_manage bilan bir xil: pastga tranzitiv, owner'ga hech kim tegmaydi */
+/** Backend'dagi Role::can_manage bilan bir xil: owner → hamma; admin → menejer/o'qituvchi/o'quvchi; menejer → faqat o'quvchi */
 export function canManage(actor: Role | undefined, target: Role): boolean {
-  return !!actor && RANK[actor] > RANK[target] && target !== "owner" && RANK[actor] >= RANK.manager
+  switch (actor) {
+    case "owner":
+      return target !== "owner"
+    case "admin":
+      return target === "manager" || target === "teacher" || target === "student"
+    case "manager":
+      return target === "student"
+    default:
+      return false
+  }
 }
 
-/** Xodimlar sahifasidagi tablar: shu rol boshqara oladigan xodim rollari */
+/** Xodimlar sahifasidagi tablar (adminlar — alohida "Adminlar" sahifasida): menejer va o'qituvchi */
 export function manageableStaffRoles(r?: Role): Role[] {
-  return (["admin", "manager", "teacher"] as Role[]).filter((x) => canManage(r, x))
+  return (["manager", "teacher"] as Role[]).filter((x) => canManage(r, x))
 }
 
 /** Xodimlar ro'yxati sahifasida ochiq turgan tab (URL'da rol bo'lmasa — default) */

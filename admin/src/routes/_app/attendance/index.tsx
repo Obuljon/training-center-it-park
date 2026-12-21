@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { useT } from "@/i18n"
 import { api, type TodayLesson } from "@/lib/api"
+import { auth } from "@/lib/auth"
 import { hhmm } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/attendance/")({ component: TodayLessons })
 
 function TodayLessons() {
   const t = useT()
+  // Yo'qlamani faqat o'qituvchi qiladi; boshqalar faqat ko'radi
+  const isTeacher = auth.getUser()?.role === "teacher"
   const { data, isLoading } = useQuery({
     queryKey: ["lessons", "today"],
     queryFn: () => api.get<TodayLesson[]>("/lessons/today").then((r) => r.data),
@@ -63,7 +66,7 @@ function TodayLessons() {
               <CardFooter>
                 <Button className="w-full" variant={l.marked ? "outline" : "default"} disabled={l.status === "cancelled"} asChild>
                   <Link to="/attendance/$lessonId" params={{ lessonId: l.id }}>
-                    {l.marked ? t.attendance.view : t.attendance.open}
+                    {l.marked || !isTeacher ? t.attendance.view : t.attendance.open}
                   </Link>
                 </Button>
               </CardFooter>

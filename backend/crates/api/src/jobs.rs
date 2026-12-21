@@ -2,6 +2,7 @@
 //! - vaqti o'tgan, lekin yo'qlama qilinmagan darslarni `completed` qiladi
 //! - barcha darslari o'tgan guruhlarni `finished`, o'quvchilarini `finished` qiladi
 //! - 30 kundan eski chatbot suhbatlari va sarf statistikasini o'chiradi
+//! - eski audio xatolari va hech kimga kerak bo'lmay qolgan audio fayllarni tozalaydi
 
 use std::time::Duration;
 
@@ -58,6 +59,9 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
         .bind(today)
         .execute(&st.db)
         .await?;
+    if let Err(e) = crate::modules::lesson_audio::cleanup(st).await {
+        tracing::warn!(error = ?e, "audio tozalash xatosi");
+    }
     if chats > 0 {
         tracing::info!(chat_sessions_deleted = chats, "eski suhbatlar tozalandi");
     }

@@ -1,8 +1,9 @@
 //! Darslar va yo'qlama.
 //!
 //! Yo'qlama qoidalari:
-//! - O'qituvchi faqat o'z darsini va faqat dars kuni belgilaydi (keyin qulflanadi).
-//! - Owner/admin/manager istalgan vaqtda tuzata oladi (audit log'ga yoziladi).
+//! - Yo'qlamani **faqat o'qituvchi** qiladi: o'zining darsini va faqat dars vaqtida
+//!   (boshlanishidan tugaganidan keyin `ATTENDANCE_GRACE_MINUTES` daqiqagacha). Oyna yopilgach qulflanadi.
+//! - Owner/admin/manager yo'qlamani faqat ko'ra oladi — belgilay ham, tuzata ham olmaydi.
 //! - "absent" belgilanganda ota-onaga xabar navbatga qo'yiladi (`notification_jobs`),
 //!   NOTIFY_DELAY_MINUTES dan keyin yuboriladi. Agar shu orada "present"ga o'zgartirilsa — bekor qilinadi.
 
@@ -10,7 +11,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use chrono::{Duration, NaiveDate, NaiveTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -56,10 +57,12 @@ pub async fn today(user: AuthUser, State(st): State<AppState>) -> AppResult<Json
          JOIN persons t ON t.id = l.teacher_id
          LEFT JOIN rooms r ON r.id = l.room_id
          WHERE l.date = $1 AND ($2::uuid IS NULL OR l.teacher_id = $2)
+           AND ($3::uuid IS NULL OR g.tenant_id = $3)
          ORDER BY l.start_time",
     )
     .bind(st.today())
     .bind(teacher)
+    .bind(user.scope())
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
@@ -85,6 +88,13 @@ pub async fn update(
     Json(req): Json<UpdateLesson>,
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
+    crate::tenant::ensure_lesson(&st, &user, id).await?;
+    if let Some(t) = req.teacher_id {
+        crate::tenant::ensure_person(&st, &user, t).await?;
+    }
+    if let Some(r) = req.room_id {
+        crate::tenant::ensure_room(&st, &user, r).await?;
+    }
     if let Some(s) = &req.status
         && !["scheduled", "completed", "cancelled"].contains(&s.as_str())
     {
@@ -127,14 +137,18 @@ struct LessonInfo {
     teacher_id: Uuid,
     date: NaiveDate,
     start_time: NaiveTime,
+    end_time: NaiveTime,
     status: String,
     course_name: String,
     group_name: String,
 }
 
+/// Dars tugagandan keyin yo'qlama yana shuncha daqiqa ochiq turadi (oxirgi daqiqada ulgurmaganlar uchun)
+const ATTENDANCE_GRACE_MINUTES: i64 = 30;
+
 async fn lesson_info(st: &AppState, id: Uuid) -> AppResult<LessonInfo> {
     sqlx::query_as(
-        "SELECT l.id, l.group_id, l.teacher_id, l.date, l.start_time, l.status, c.name AS course_name, g.name AS group_name
+        "SELECT l.id, l.group_id, l.teacher_id, l.date, l.start_time, l.end_time, l.status, c.name AS course_name, g.name AS group_name
          FROM lessons l JOIN groups g ON g.id = l.group_id JOIN courses c ON c.id = g.course_id WHERE l.id = $1",
     )
     .bind(id)
@@ -162,14 +176,16 @@ pub struct AttendanceSheet {
     pub rows: Vec<AttendanceRow>,
 }
 
-fn can_edit(user: &AuthUser, l: &LessonInfo, today: NaiveDate) -> bool {
-    if l.status == "cancelled" {
-        return false;
-    }
-    if user.role.is_staff() {
-        return true;
-    }
-    user.role == Role::Teacher && l.teacher_id == user.id && l.date == today
+/// Yo'qlama oynasi ochiqmi: dars boshlanganidan tugaganidan keyin `ATTENDANCE_GRACE_MINUTES` gacha
+fn in_attendance_window(l: &LessonInfo, now: NaiveDateTime) -> bool {
+    let start = l.date.and_time(l.start_time);
+    let end = l.date.and_time(l.end_time) + Duration::minutes(ATTENDANCE_GRACE_MINUTES);
+    now >= start && now <= end
+}
+
+/// Yo'qlamani faqat shu darsning o'qituvchisi va faqat dars vaqtida belgilaydi
+fn can_edit(user: &AuthUser, l: &LessonInfo, now: NaiveDateTime) -> bool {
+    l.status != "cancelled" && user.role == Role::Teacher && l.teacher_id == user.id && in_attendance_window(l, now)
 }
 
 pub async fn get_attendance(
@@ -178,6 +194,7 @@ pub async fn get_attendance(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<AttendanceSheet>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
+    crate::tenant::ensure_lesson(&st, &user, id).await?;
     let l = lesson_info(&st, id).await?;
     if user.role == Role::Teacher && l.teacher_id != user.id {
         return Err(AppError::Forbidden);
@@ -199,7 +216,7 @@ pub async fn get_attendance(
     .await?;
     Ok(Json(AttendanceSheet {
         lesson_id: l.id,
-        editable: can_edit(&user, &l, st.today()),
+        editable: can_edit(&user, &l, st.now_local()),
         group_name: l.group_name,
         course_name: l.course_name,
         date: l.date,
@@ -226,16 +243,29 @@ pub async fn mark_attendance(
     Path(id): Path<Uuid>,
     Json(req): Json<MarkReq>,
 ) -> AppResult<Json<serde_json::Value>> {
-    user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
+    // Yo'qlamani faqat o'qituvchi belgilaydi (owner/admin/menejer — faqat ko'radi)
+    user.require(&[Role::Teacher])?;
+    crate::tenant::ensure_lesson(&st, &user, id).await?;
     let l = lesson_info(&st, id).await?;
-    let today = st.today();
-    if !can_edit(&user, &l, today) {
-        return Err(if user.role == Role::Teacher && l.teacher_id == user.id {
-            AppError::Conflict("Yo'qlama faqat dars kuni qilinadi. Tuzatish uchun managerga murojaat qiling".into())
-        } else {
-            AppError::Forbidden
-        });
+    if l.teacher_id != user.id {
+        return Err(AppError::Forbidden);
     }
+    if l.status == "cancelled" {
+        return Err(AppError::Conflict("Dars bekor qilingan".into()));
+    }
+    if !can_edit(&user, &l, st.now_local()) {
+        let window = format!(
+            "{}–{}",
+            l.start_time.format("%H:%M"),
+            (l.date.and_time(l.end_time) + Duration::minutes(ATTENDANCE_GRACE_MINUTES)).time().format("%H:%M")
+        );
+        return Err(AppError::Conflict(format!(
+            "Yo'qlama faqat dars vaqtida qilinadi: {} {}",
+            l.date.format("%d.%m.%Y"),
+            window
+        )));
+    }
+    let today = st.today();
     for it in &req.items {
         if !["present", "absent", "late", "excused"].contains(&it.status.as_str()) {
             return Err(AppError::bad(format!("Noto'g'ri status: {}", it.status)));
@@ -288,17 +318,6 @@ pub async fn mark_attendance(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    if user.role.is_staff() && l.teacher_id != user.id {
-        audit::log(
-            &mut *tx,
-            user.id,
-            "attendance_edit",
-            "lesson",
-            id,
-            json!({ "items": req.items.len() }),
-        )
-        .await;
-    }
     tx.commit().await?;
     Ok(Json(json!({ "ok": true, "notifications_queued": queued })))
 }
@@ -353,4 +372,113 @@ async fn enqueue_absence(
         n += r.rows_affected();
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{
+        Json,
+        extract::{Path, State},
+    };
+    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::test_support as ts;
+
+    fn info(date: &str, start: (u32, u32), end: (u32, u32)) -> LessonInfo {
+        LessonInfo {
+            id: Uuid::nil(),
+            group_id: Uuid::nil(),
+            teacher_id: Uuid::nil(),
+            date: date.parse().unwrap(),
+            start_time: NaiveTime::from_hms_opt(start.0, start.1, 0).unwrap(),
+            end_time: NaiveTime::from_hms_opt(end.0, end.1, 0).unwrap(),
+            status: "scheduled".into(),
+            course_name: "K".into(),
+            group_name: "G".into(),
+        }
+    }
+
+    fn at(s: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
+    }
+
+    #[test]
+    fn attendance_window_is_lesson_time_plus_grace() {
+        let l = info("2026-12-21", (10, 0), (12, 0));
+        assert!(!in_attendance_window(&l, at("2026-12-21 09:59")), "dars boshlanmagan");
+        assert!(in_attendance_window(&l, at("2026-12-21 10:00")));
+        assert!(in_attendance_window(&l, at("2026-12-21 11:30")));
+        assert!(in_attendance_window(&l, at("2026-12-21 12:30")), "tugagach 30 daqiqagacha");
+        assert!(!in_attendance_window(&l, at("2026-12-21 12:31")));
+        assert!(!in_attendance_window(&l, at("2026-12-22 10:30")), "ertasi kuni — yopiq");
+    }
+
+    async fn lesson_for(db: &PgPool, teacher: &AuthUser, admin: Uuid, date: NaiveDate, start: &str, end: &str) -> Uuid {
+        let c = ts::course_in(db, admin).await;
+        let m = ts::person_in(db, Role::Manager, &format!("m{}", Uuid::new_v4().simple()), Some(admin)).await;
+        let g = ts::group(db, c, teacher.id, m.id, "active", date, 10).await;
+        sqlx::query_scalar(
+            "INSERT INTO lessons (group_id, lesson_no, date, start_time, end_time, teacher_id)
+             VALUES ($1, 1, $2, $3::time, $4::time, $5) RETURNING id",
+        )
+        .bind(g)
+        .bind(date)
+        .bind(start)
+        .bind(end)
+        .bind(teacher.id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    }
+
+    fn marks(student: Uuid) -> Json<MarkReq> {
+        Json(MarkReq { items: vec![MarkItem { student_id: student, status: "absent".into() }] })
+    }
+
+    /// Yo'qlamani faqat dars o'qituvchisi va faqat dars vaqtida qiladi; qolganlar faqat ko'radi
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn only_the_lessons_teacher_marks_attendance_during_the_lesson(db: PgPool) {
+        let st = AppState::for_test(db.clone());
+        let admin = ts::person(&db, Role::Admin, "adm").await;
+        let teacher = ts::person_in(&db, Role::Teacher, "teach", Some(admin.id)).await;
+        let other = ts::person_in(&db, Role::Teacher, "teach2", Some(admin.id)).await;
+        let manager = ts::person_in(&db, Role::Manager, "men", Some(admin.id)).await;
+        let student = ts::person_in(&db, Role::Student, "stud", Some(admin.id)).await;
+        let today = st.today();
+
+        // Bugun kun bo'yi davom etadigan dars — oyna doim ochiq
+        let open = lesson_for(&db, &teacher, admin.id, today, "00:00", "23:59").await;
+        sqlx::query("INSERT INTO enrollments (group_id, student_id) SELECT group_id, $2 FROM lessons WHERE id = $1")
+            .bind(open)
+            .bind(student.id)
+            .execute(&db)
+            .await
+            .unwrap();
+        let Json(sheet) = get_attendance(teacher.clone(), State(st.clone()), Path(open)).await.unwrap();
+        assert!(sheet.editable);
+        assert!(mark_attendance(teacher.clone(), State(st.clone()), Path(open), marks(student.id)).await.is_ok());
+
+        // Owner/admin/menejer belgilay ham, tuzata ham olmaydi — faqat ko'radi
+        for who in [&admin, &manager] {
+            let r = mark_attendance(who.clone(), State(st.clone()), Path(open), marks(student.id)).await;
+            assert!(matches!(r, Err(AppError::Forbidden)), "{:?} yo'qlama qila olmaydi", who.role);
+            let Json(sheet) = get_attendance(who.clone(), State(st.clone()), Path(open)).await.unwrap();
+            assert!(!sheet.editable);
+        }
+        // Boshqa o'qituvchi (o'z darsi emas)
+        let r = mark_attendance(other.clone(), State(st.clone()), Path(open), marks(student.id)).await;
+        assert!(matches!(r, Err(AppError::Forbidden)));
+
+        // O'tgan kundagi dars — oyna yopilgan, o'qituvchi ham belgilay olmaydi
+        let past = lesson_for(&db, &teacher, admin.id, today - Duration::days(1), "10:00", "12:00").await;
+        let r = mark_attendance(teacher.clone(), State(st.clone()), Path(past), marks(student.id)).await;
+        assert!(matches!(r, Err(AppError::Conflict(_))));
+        // Kelajakdagi dars — hali boshlanmagan
+        let future = lesson_for(&db, &teacher, admin.id, today + Duration::days(1), "10:00", "12:00").await;
+        let r = mark_attendance(teacher.clone(), State(st.clone()), Path(future), marks(student.id)).await;
+        assert!(matches!(r, Err(AppError::Conflict(_))));
+    }
 }

@@ -11,6 +11,9 @@ import { MAX_CHARS, useChat } from "./use-chat"
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/** To'liq sahifada mazmun markazda (≈48rem) turadi, chetlar bo'sh qoladi */
+const SIDE = "px-4 sm:px-[max(1rem,calc((100%-48rem)/2))]"
+
 /** Chat ichidagi ariza: ism, telefon, captcha → POST /api/public/leads (source = chatbot) */
 function ChatLeadForm({ lang, sessionId, onDone }: { lang: Lang; sessionId: string; onDone: (msg: string) => void }) {
   const t = getContent(lang)
@@ -101,6 +104,8 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [text, setText] = useState("")
+  // Butun sahifa rejimi (kompyuterda); telefonda panel doim butun ekran
+  const [full, setFull] = useState(false)
   const chat = useChat(lang, t.greeting)
   const showLeadForm = !chat.leadDone && chat.messages.some((m) => m.lead)
   const chips = chat.suggestions ?? [...t.quick, t.leadTitle]
@@ -108,6 +113,15 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
   useEffect(() => {
     if (open) input.current?.focus()
   }, [open])
+  // To'liq sahifada orqadagi sahifa aylanmasin
+  useEffect(() => {
+    if (!open || !full) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [open, full])
   // Esc — fokus qayerda bo'lishidan qat'i nazar (masalan, bosilgan tugma vaqtincha o'chirilganda)
   useEffect(() => {
     if (!open) return
@@ -151,9 +165,14 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       hidden={!open}
-      className="fixed inset-0 z-50 flex-col [&:not([hidden])]:flex bg-white text-ink sm:inset-auto sm:right-6 sm:bottom-24 sm:h-[min(38rem,calc(100dvh-8rem))] sm:w-[24rem] sm:overflow-hidden sm:rounded-3xl sm:border sm:border-ink/10 sm:shadow-2xl dark:bg-brand-950 dark:text-brand-50 sm:dark:border-white/15"
+      data-full={full || undefined}
+      className={`fixed inset-0 z-50 flex-col [&:not([hidden])]:flex bg-white text-ink dark:bg-brand-950 dark:text-brand-50 ${
+        full
+          ? ""
+          : "sm:inset-auto sm:right-6 sm:bottom-24 sm:h-[min(38rem,calc(100dvh-8rem))] sm:w-[24rem] sm:overflow-hidden sm:rounded-3xl sm:border sm:border-ink/10 sm:shadow-2xl sm:dark:border-white/15"
+      }`}
     >
-      <div className="flex items-center gap-3 bg-brand-800 px-4 py-3 text-white dark:bg-brand-900">
+      <div className={`flex items-center gap-3 bg-brand-800 py-3 text-white dark:bg-brand-900 ${full ? SIDE : "px-4"}`}>
         <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-white/15 text-sm font-bold">
           IT
         </span>
@@ -170,6 +189,22 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
         >
           {t.restart}
         </button>
+        <button
+          type="button"
+          onClick={() => setFull((v) => !v)}
+          aria-pressed={full}
+          aria-label={full ? t.collapse : t.expand}
+          title={full ? t.collapse : t.expand}
+          className="hidden size-9 items-center justify-center rounded-full hover:bg-white/10 sm:flex"
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            {full ? (
+              <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+            ) : (
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            )}
+          </svg>
+        </button>
         <button type="button" onClick={onClose} aria-label={t.close} className="flex size-9 items-center justify-center rounded-full hover:bg-white/10">
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -177,7 +212,7 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
         </button>
       </div>
 
-      <div ref={log} role="log" aria-live="polite" aria-relevant="additions" className="flex flex-1 flex-col gap-3 overflow-y-auto bg-brand-50/60 px-4 py-4 dark:bg-white/[0.03]">
+      <div ref={log} role="log" aria-live="polite" aria-relevant="additions" className={`flex flex-1 flex-col gap-3 overflow-y-auto bg-brand-50/60 py-4 dark:bg-white/[0.03] ${full ? SIDE : "px-4"}`}>
         {chat.messages.map((m) => (
           <div key={m.id} data-msg={m.role} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
             <p
@@ -213,7 +248,7 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
         )}
       </div>
 
-      <div className="border-t border-ink/10 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10">
+      <div className={`border-t border-ink/10 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 ${full ? SIDE : "px-3"}`}>
         <div role="group" aria-label={t.quickLabel} className="mb-3 flex gap-2 overflow-x-auto pb-1">
           {chips.map((q) => (
             <button

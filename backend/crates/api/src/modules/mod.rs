@@ -5,6 +5,7 @@ use axum::{
 
 use crate::state::AppState;
 
+pub mod api_keys;
 pub mod audit;
 pub mod auth;
 pub mod dashboard;
@@ -14,6 +15,8 @@ pub mod courses;
 pub mod faq;
 pub mod groups;
 pub mod leads;
+pub mod lesson_audio;
+pub mod lesson_plan;
 pub mod lessons;
 pub mod notifications;
 pub mod persons;
@@ -60,6 +63,17 @@ pub fn router() -> Router<AppState> {
         .route("/groups/{id}/students/{student_id}", delete(groups::unenroll))
         .route("/groups/{id}/start", post(groups::start))
         .route("/groups/{id}/lessons", get(groups::lessons))
+        // dars rejasi (o'qituvchi: o'z guruhi). Fayl — 10 MB gacha, multipart
+        .route("/groups/{id}/plan", get(lesson_plan::get).put(lesson_plan::put))
+        .route(
+            "/groups/{id}/plan/extract",
+            post(lesson_plan::extract).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+        )
+        // dars audiosi: yaratish (staff/o'qituvchi) va tinglash (o'quvchi ham)
+        .route("/groups/{id}/plan/audio", get(lesson_audio::overview).post(lesson_audio::generate_all))
+        .route("/groups/{id}/plan/{position}/audio", post(lesson_audio::generate))
+        .route("/lesson-audio/{id}", get(lesson_audio::detail))
+        .route("/lesson-audio/{id}/file", get(lesson_audio::file))
         // darslar va yo'qlama
         .route("/lessons/today", get(lessons::today))
         .route("/lessons/{id}", patch(lessons::update))
@@ -75,6 +89,10 @@ pub fn router() -> Router<AppState> {
         .route("/notifications", get(notifications::list))
         .route("/notifications/status", get(notifications::status))
         .route("/notifications/{id}/retry", post(notifications::retry))
+        // API kalitlar (owner/admin)
+        .route("/api-keys", get(api_keys::list).post(api_keys::create))
+        .route("/api-keys/{id}", patch(api_keys::update).delete(api_keys::remove))
+        .route("/api-keys/{id}/chat", post(api_keys::chat_test))
         // statistika
         .route("/dashboard", get(dashboard::get))
         // chatbot (panel)

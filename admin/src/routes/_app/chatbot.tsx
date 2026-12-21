@@ -31,6 +31,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { PROVIDER_NAMES } from "@/components/key-chat"
 import { useT } from "@/i18n"
 import {
   api,
@@ -112,7 +113,8 @@ function Overview() {
   })
   if (isLoading || !o) return <TableSkeleton rows={4} />
 
-  const llm = o.provider === "anthropic"
+  const llm = o.provider !== "faq"
+  const providerName = llm ? (PROVIDER_NAMES[o.provider as keyof typeof PROVIDER_NAMES] ?? o.provider) : c.providerFaq
   const used = o.today.llm_requests
   const exhausted = llm && used >= o.daily_limit
   const misconfigured = o.provider_configured === "anthropic" && !o.api_key_set
@@ -126,7 +128,7 @@ function Overview() {
           </CardTitle>
           <CardDescription>{llm ? c.usageOf(used, o.daily_limit) : c.usageOff}</CardDescription>
           <CardAction>
-            <Badge variant={llm ? "default" : "secondary"}>{llm ? c.providerLlm : c.providerFaq}</Badge>
+            <Badge variant={llm ? "default" : "secondary"}>{providerName}</Badge>
           </CardAction>
         </CardHeader>
         {llm && (
@@ -136,6 +138,13 @@ function Overview() {
           </CardContent>
         )}
       </Card>
+
+      {!llm && !misconfigured && (
+        <Alert>
+          <BotIcon />
+          <AlertDescription>{c.pickKeyHint}</AlertDescription>
+        </Alert>
+      )}
 
       {misconfigured && (
         <Alert>
@@ -161,7 +170,10 @@ function Overview() {
           <Table>
             <TableBody>
               <ConfigRow label={c.provider} help={t.help.chatProvider}>
-                {llm ? c.providerLlm : c.providerFaq}
+                {providerName}
+              </ConfigRow>
+              <ConfigRow label={c.keyUsed} help={t.help.chatKey}>
+                {o.chat_key ? o.chat_key.label : c.keyNone}
               </ConfigRow>
               <ConfigRow label={c.model} help={t.help.chatModel}>
                 <code className="text-sm">{o.model}</code>

@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og"
 
 import { getContent } from "@/content"
+import { MARK_PATH, WORD_PATH } from "@/lib/brand-paths"
 import { LANGS, isLang } from "@/lib/i18n"
 
 export const alt = "IT Park"
@@ -11,7 +12,7 @@ export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }))
 }
 
-/** OpenGraph rasmi: yashil fon, markaz nomi va qisqa taklif. Logo fayllari qo'shilgach — logo bilan. */
+/** OpenGraph rasmi: yashil fon, markaz nomi va qisqa taklif. Rasmiy logo bilan. */
 export default async function Image({ params }: { params: Promise<{ lang: string }> }) {
   const { lang } = await params
   const t = getContent(isLang(lang) ? lang : "uz")
@@ -25,20 +26,16 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 72,
-          background: "#14532d",
+          background: "#1d2c0c",
           color: "white",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", width: 72, height: 72, gap: 6, padding: 12, background: "white", borderRadius: 16 }}>
-            {[1, 1, 1, 0.4].map((o, i) => (
-              <div key={i} style={{ width: 21, height: 21, borderRadius: 4, background: "#15803d", opacity: o }} />
-            ))}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 44, fontWeight: 700 }}>IT Park</div>
-            <div style={{ fontSize: 28, opacity: 0.85 }}>{t.brandSub}</div>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
+          <svg width={440} height={152} viewBox="0 0 13837 4766">
+            <path fill="#7eba27" transform="translate(-7813 -10742)" d={MARK_PATH} />
+            <path fill="#ffffff" transform="translate(-444 -14595.5)" d={WORD_PATH} />
+          </svg>
+          <div style={{ fontSize: 28, opacity: 0.85, borderLeft: "2px solid rgba(255,255,255,0.35)", paddingLeft: 24 }}>{t.brandSub}</div>
         </div>
         <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.1, maxWidth: 980 }}>{t.hero.title}</div>
         <div style={{ display: "flex", fontSize: 28, opacity: 0.85 }}>{`${t.hero.ctaApply} · uz / ru / en`}</div>

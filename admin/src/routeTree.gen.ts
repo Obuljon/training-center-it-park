@@ -18,6 +18,7 @@ import { Route as AppCoursesRouteImport } from './routes/_app/courses'
 import { Route as AppLeadsRouteImport } from './routes/_app/leads'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppAdminsIndexRouteImport } from './routes/_app/admins/index'
 import { Route as AppAttendanceIndexRouteImport } from './routes/_app/attendance/index'
 import { Route as AppAttendanceLessonIdRouteImport } from './routes/_app/attendance/$lessonId'
 import { Route as AppGroupsIndexRouteImport } from './routes/_app/groups/index'
@@ -70,6 +71,11 @@ const AppNotificationsRoute = AppNotificationsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminsIndexRoute = AppAdminsIndexRouteImport.update({
+  id: '/admins/',
+  path: '/admins/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAttendanceIndexRoute = AppAttendanceIndexRouteImport.update({
@@ -132,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/staff/$id': typeof AppStaffIdRoute
   '/students/$id': typeof AppStudentsIdRoute
   '/students/new': typeof AppStudentsNewRoute
+  '/admins/': typeof AppAdminsIndexRoute
   '/attendance/': typeof AppAttendanceIndexRoute
   '/groups/': typeof AppGroupsIndexRoute
   '/staff/': typeof AppStaffIndexRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/staff/$id': typeof AppStaffIdRoute
   '/students/$id': typeof AppStudentsIdRoute
   '/students/new': typeof AppStudentsNewRoute
+  '/admins': typeof AppAdminsIndexRoute
   '/attendance': typeof AppAttendanceIndexRoute
   '/groups': typeof AppGroupsIndexRoute
   '/staff': typeof AppStaffIndexRoute
@@ -172,6 +180,7 @@ export interface FileRoutesById {
   '/_app/staff/$id': typeof AppStaffIdRoute
   '/_app/students/$id': typeof AppStudentsIdRoute
   '/_app/students/new': typeof AppStudentsNewRoute
+  '/_app/admins/': typeof AppAdminsIndexRoute
   '/_app/attendance/': typeof AppAttendanceIndexRoute
   '/_app/groups/': typeof AppGroupsIndexRoute
   '/_app/staff/': typeof AppStaffIndexRoute
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
     | '/staff/$id'
     | '/students/$id'
     | '/students/new'
+    | '/admins/'
     | '/attendance/'
     | '/groups/'
     | '/staff/'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/staff/$id'
     | '/students/$id'
     | '/students/new'
+    | '/admins'
     | '/attendance'
     | '/groups'
     | '/staff'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/_app/staff/$id'
     | '/_app/students/$id'
     | '/_app/students/new'
+    | '/_app/admins/'
     | '/_app/attendance/'
     | '/_app/groups/'
     | '/_app/staff/'
@@ -306,6 +318,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admins/': {
+      id: '/_app/admins/'
+      path: '/admins'
+      fullPath: '/admins/'
+      preLoaderRoute: typeof AppAdminsIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/attendance/': {
@@ -387,6 +406,7 @@ interface AppRouteChildren {
   AppStaffIdRoute: typeof AppStaffIdRoute
   AppStudentsIdRoute: typeof AppStudentsIdRoute
   AppStudentsNewRoute: typeof AppStudentsNewRoute
+  AppAdminsIndexRoute: typeof AppAdminsIndexRoute
   AppAttendanceIndexRoute: typeof AppAttendanceIndexRoute
   AppGroupsIndexRoute: typeof AppGroupsIndexRoute
   AppStaffIndexRoute: typeof AppStaffIndexRoute
@@ -406,6 +426,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStaffIdRoute: AppStaffIdRoute,
   AppStudentsIdRoute: AppStudentsIdRoute,
   AppStudentsNewRoute: AppStudentsNewRoute,
+  AppAdminsIndexRoute: AppAdminsIndexRoute,
   AppAttendanceIndexRoute: AppAttendanceIndexRoute,
   AppGroupsIndexRoute: AppGroupsIndexRoute,
   AppStaffIndexRoute: AppStaffIndexRoute,

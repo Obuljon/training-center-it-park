@@ -21,21 +21,30 @@ use crate::{
 
 pub const PASSWORD: &str = "Sinov2026";
 
-/// Odam qo'shadi (parol — `PASSWORD`), `AuthUser` qaytaradi
+/// Odam qo'shadi (parol — `PASSWORD`), `AuthUser` qaytaradi. Tenant yo'q (owner'ga tegishli); admin — o'z tenant'i.
 pub async fn person(db: &PgPool, role: Role, login: &str) -> AuthUser {
-    let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO persons (full_name, role, username, phone, password_hash)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    person_in(db, role, login, None).await
+}
+
+/// Berilgan admin tenant'ida odam qo'shadi (admin uchun `tenant` e'tiborga olinmaydi — u o'z tenant'i)
+pub async fn person_in(db: &PgPool, role: Role, login: &str, tenant: Option<Uuid>) -> AuthUser {
+    let id = Uuid::new_v4();
+    let tenant = if role == Role::Admin { Some(id) } else if role == Role::Owner { None } else { tenant };
+    sqlx::query(
+        "INSERT INTO persons (id, full_name, role, username, phone, password_hash, tenant_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
+    .bind(id)
     .bind(format!("Test {login}"))
     .bind(role.as_str())
     .bind(login)
     .bind(format!("+99890{:07}", fastrand(login)))
     .bind(hash_password(PASSWORD).unwrap())
-    .fetch_one(db)
+    .bind(tenant)
+    .execute(db)
     .await
     .unwrap();
-    AuthUser { id, role }
+    AuthUser { id, role, tenant: if role == Role::Owner { None } else { tenant } }
 }
 
 /// Logindan barqaror 7 xonali son (telefonlar takrorlanmasin)
@@ -84,6 +93,17 @@ pub async fn try_login(st: &AppState, login_name: &str, password: &str) -> AppRe
     .await
 }
 
+/// Berilgan admin tenant'idagi kurs
+pub async fn course_in(db: &PgPool, tenant: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO courses (slug, name, total_lessons, tenant_id) VALUES ('c-' || gen_random_uuid(), 'Kurs', 12, $1) RETURNING id",
+    )
+    .bind(tenant)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 pub async fn course(db: &PgPool) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO courses (slug, name, total_lessons) VALUES ('c-' || gen_random_uuid(), 'Kurs', 12) RETURNING id",
@@ -105,8 +125,9 @@ pub async fn group(
 ) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO groups (course_id, name, teacher_id, manager_id, start_date, week_days, start_time, end_time,
-                             total_lessons, capacity, status)
-         VALUES ($1, 'G-' || left(gen_random_uuid()::text, 4), $2, $3, $4, '{1,3,5}', '10:00', '12:00', 12, $5, $6)
+                             total_lessons, capacity, status, tenant_id)
+         VALUES ($1, 'G-' || left(gen_random_uuid()::text, 4), $2, $3, $4, '{1,3,5}', '10:00', '12:00', 12, $5, $6,
+                 (SELECT tenant_id FROM persons WHERE id = $2))
          RETURNING id",
     )
     .bind(course)
@@ -119,3 +140,5 @@ pub async fn group(
     .await
     .unwrap()
 }
+
+

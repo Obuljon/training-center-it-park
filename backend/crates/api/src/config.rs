@@ -27,6 +27,23 @@ pub struct Config {
     pub telegram_enabled: bool,
     /// Chat/login limitlari uchun (ixtiyoriy — ulanmasa xotiradagi limiter ishlaydi)
     pub redis_url: String,
+    /// API kalitlarni shifrlash kaliti (SECRETS_KEY, bo'lmasa JWT_SECRET) — SHA-256
+    pub secrets_key: [u8; 32],
+    pub audio: AudioConfig,
+}
+
+/// Dars audiosi: ovoz servisi (`tts/`) va tayyor fayllar joyi
+#[derive(Clone, Debug)]
+pub struct AudioConfig {
+    pub tts_url: String,
+    /// Ovoz servisi bilan umumiy sir (`X-TTS-Token`); bo'sh bo'lsa yuborilmaydi
+    pub tts_token: Option<String>,
+    /// Tayyor mp3 fayllar. Ovoz servisining `TTS_AUDIO_DIR` i bilan bir xil papka bo'lishi shart
+    pub dir: std::path::PathBuf,
+    /// Bitta dars matni (sarlavha bilan) uchun belgilar chegarasi
+    pub max_chars: usize,
+    /// Bitta markaz (tenant) uchun kuniga nechta yangi audio yaratish mumkin
+    pub daily_limit: i64,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -86,10 +103,20 @@ impl Config {
 
     pub fn from_env() -> anyhow::Result<Self> {
         let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let jwt_secret = get("JWT_SECRET").ok_or_else(|| anyhow::anyhow!("JWT_SECRET kerak"))?;
+        let secrets_key = crate::secrets::master_key(&get("SECRETS_KEY").unwrap_or_else(|| jwt_secret.clone()));
         Ok(Self {
+            secrets_key,
+            audio: AudioConfig {
+                tts_url: get("TTS_URL").unwrap_or_else(|| "http://127.0.0.1:8090".into()).trim_end_matches('/').to_string(),
+                tts_token: get("TTS_TOKEN"),
+                dir: get("AUDIO_DIR").unwrap_or_else(|| "./data/audio".into()).into(),
+                max_chars: get("AUDIO_MAX_CHARS").and_then(|v| v.parse().ok()).unwrap_or(20_000).clamp(500, 30_000),
+                daily_limit: get("AUDIO_DAILY_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(30).max(0),
+            },
             database_url: get("DATABASE_URL").ok_or_else(|| anyhow::anyhow!("DATABASE_URL kerak"))?,
             bind_addr: get("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()),
-            jwt_secret: get("JWT_SECRET").ok_or_else(|| anyhow::anyhow!("JWT_SECRET kerak"))?,
+            jwt_secret,
             jwt_ttl_hours: get("JWT_TTL_HOURS").and_then(|v| v.parse().ok()).unwrap_or(24),
             timezone: get("APP_TIMEZONE")
                 .unwrap_or_else(|| "Asia/Tashkent".into())
@@ -164,6 +191,14 @@ impl Config {
             trust_proxy: false,
             telegram_enabled: false,
             redis_url: String::new(),
+            secrets_key: crate::secrets::master_key("test-secret"),
+            audio: AudioConfig {
+                tts_url: "http://127.0.0.1:1".into(),
+                tts_token: None,
+                dir: std::env::temp_dir().join("tc-test-audio"),
+                max_chars: 2000,
+                daily_limit: 5,
+            },
         }
     }
 }

@@ -65,6 +65,28 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    // dars audiosi
+    (
+        "Dars matni bo'sh — avval matn kiriting",
+        "Текст урока пуст — сначала введите текст",
+        "The lesson text is empty — enter the text first",
+    ),
+    (
+        "Matn juda uzun (audio uchun {} belgigacha)",
+        "Текст слишком длинный (для аудио — до {} символов)",
+        "The text is too long (up to {} characters for audio)",
+    ),
+    (
+        "Audio uchun AI kalit kerak: Sozlamalar → API kalitlar bo'limida kalitni \"Chatbot uchun\" deb belgilang",
+        "Для аудио нужен AI-ключ: в разделе «Настройки → API-ключи» отметьте ключ «Для чат-бота»",
+        "Audio needs an AI key: in Settings → API keys, mark a key \"For chatbot\"",
+    ),
+    (
+        "Bugungi audio yaratish limiti tugadi, ertaga qayta urinib ko'ring",
+        "Дневной лимит создания аудио исчерпан, попробуйте завтра",
+        "Today's audio creation limit is reached, try again tomorrow",
+    ),
+    ("Audio hali tayyor emas", "Аудио ещё не готово", "The audio is not ready yet"),
     // xodimlarni boshqarish
     (
         "Telefon raqamni +998 XX XXX XX XX ko'rinishida kiriting",
@@ -118,6 +140,81 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "This record already exists (e.g. phone number)",
     ),
     ("{} topilmadi", "{} не найден(а)", "{} not found"),
+    // dars rejasi
+    ("Rejada 200 tadan ortiq dars bo'lmaydi", "В плане не может быть больше 200 уроков", "A plan can't have more than 200 lessons"),
+    ("Dars nomini kiriting (120 belgigacha)", "Введите название урока (до 120 символов)", "Enter a lesson title (up to 120 characters)"),
+    ("Dars matni juda uzun (50 000 belgigacha)", "Текст урока слишком длинный (до 50 000 символов)", "Lesson text is too long (up to 50,000 characters)"),
+    ("Faylni qabul qilib bo'lmadi", "Не удалось принять файл", "The file could not be received"),
+    ("Fayl juda katta (10 MB gacha)", "Файл слишком большой (до 10 МБ)", "The file is too large (up to 10 MB)"),
+    ("Fayl tanlanmagan", "Файл не выбран", "No file selected"),
+    (
+        "Bu format qo'llab-quvvatlanmaydi. PDF, Word (.docx) yoki matn (.txt) yuklang",
+        "Этот формат не поддерживается. Загрузите PDF, Word (.docx) или текст (.txt)",
+        "This format isn't supported. Upload a PDF, Word (.docx) or text (.txt) file",
+    ),
+    (
+        "Faylni o'qib bo'lmadi (buzilgan yoki parol bilan himoyalangan)",
+        "Не удалось прочитать файл (повреждён или защищён паролем)",
+        "The file could not be read (corrupted or password-protected)",
+    ),
+    (
+        "Faylda matn topilmadi (skaner qilingan PDF bo'lishi mumkin) — matnni qo'lda kiriting",
+        "В файле не найден текст (возможно, это скан PDF) — введите текст вручную",
+        "No text found in the file (it may be a scanned PDF) — enter the text manually",
+    ),
+    // API kalitlar
+    ("Noma'lum kalit turi", "Неизвестный тип ключа", "Unknown key type"),
+    ("API kalitni kiriting", "Введите API-ключ", "Enter the API key"),
+    (
+        "API kalit noto'g'ri: 8–512 belgi, bo'shliqsiz bo'lishi kerak",
+        "Некорректный API-ключ: 8–512 символов, без пробелов",
+        "Invalid API key: 8–512 characters, no spaces",
+    ),
+    (
+        "Kalit nomini kiriting (40 belgigacha)",
+        "Введите название ключа (до 40 символов)",
+        "Enter a key name (up to 40 characters)",
+    ),
+    (
+        "Bu nomli kalit allaqachon bor",
+        "Ключ с таким названием уже есть",
+        "A key with this name already exists",
+    ),
+    (
+        "Kalitlar soni chegaraga yetdi (20 ta)",
+        "Достигнут лимит ключей (20)",
+        "Key limit reached (20)",
+    ),
+    (
+        "Kalit boshqa provayderga tegishli ko'rinadi (gsk_ — Groq, sk-ant- — Anthropic, AIza — Gemini). Provayderni tekshiring",
+        "Похоже, ключ принадлежит другому провайдеру (gsk_ — Groq, sk-ant- — Anthropic, AIza — Gemini). Проверьте провайдера",
+        "The key looks like it belongs to another provider (gsk_ — Groq, sk-ant- — Anthropic, AIza — Gemini). Check the provider",
+    ),
+    (
+        "Murojaat manzili noto'g'ri: https:// bilan boshlanadigan ochiq domen manzili bo'lishi kerak",
+        "Неверный адрес запроса: нужен публичный адрес с доменом, начинающийся с https://",
+        "Invalid request URL: it must be a public domain address starting with https://",
+    ),
+    (
+        "Chatbot boshqa egasining kaliti bilan sozlangan: uni faqat o'sha egasi yoki owner almashtira oladi",
+        "Чат-бот настроен на ключ другого владельца: заменить его может только он сам или owner",
+        "The chatbot is set to another owner's key: only that owner or the owner role can replace it",
+    ),
+    (
+        "Model nomi noto'g'ri",
+        "Неверное название модели",
+        "Invalid model name",
+    ),
+    (
+        "Xabar noto'g'ri: 1–30 ta, har biri 4000 belgigacha, oxirgisi sizdan",
+        "Неверное сообщение: от 1 до 30, каждое до 4000 символов, последнее — ваше",
+        "Invalid message: 1–30 messages, up to 4000 characters each, the last one from you",
+    ),
+    (
+        "Kalitni ochib bo'lmadi: uni qayta qo'shing",
+        "Не удалось расшифровать ключ: добавьте его заново",
+        "Could not decrypt the key: add it again",
+    ),
     (
         "Bog'langan yozuv topilmadi — sahifani yangilang",
         "Связанная запись не найдена — обновите страницу",
@@ -158,9 +255,9 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Choose a login other than the default (\"{}\")",
     ),
     (
-        "Login 3–32 belgi: kichik lotin harflar, raqamlar, _ yoki .",
-        "Логин 3–32 символа: строчные латинские буквы, цифры, _ или .",
-        "Login must be 3–32 characters: lowercase latin letters, digits, _ or .",
+        "Faqat kichik lotin harf, raqam va _ . - @ belgilari (3–64)",
+        "Только строчные латинские буквы, цифры и символы _ . - @ (3–64)",
+        "Lowercase letters, digits and _ . - @ only (3–64)",
     ),
     (
         "Login faqat raqamlardan iborat bo'lmasin (telefon bilan adashadi)",
@@ -289,10 +386,11 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "The student is not in this group",
     ),
     (
-        "Yo'qlama faqat dars kuni qilinadi. Tuzatish uchun managerga murojaat qiling",
-        "Отметка посещаемости доступна только в день занятия. Для исправления обратитесь к менеджеру",
-        "Attendance can only be taken on the lesson day. Ask a manager to correct it",
+        "Yo'qlama faqat dars vaqtida qilinadi: {}",
+        "Отметка посещаемости доступна только во время занятия: {}",
+        "Attendance can only be taken during the lesson: {}",
     ),
+    ("Dars bekor qilingan", "Занятие отменено", "The lesson is cancelled"),
     // lid / xabarnoma
     (
         "Lid allaqachon o'quvchiga aylantirilgan",
@@ -364,10 +462,13 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("O'quvchi", "Ученик", "Student"),
     ("Odam", "Человек", "Person"),
     ("Kurs", "Курс", "Course"),
+    ("Kalit", "Ключ", "Key"),
     ("Guruh", "Группа", "Group"),
     ("Dars", "Занятие", "Lesson"),
     ("Lid", "Заявка", "Lead"),
     ("Suhbat", "Диалог", "Conversation"),
+    ("Audio fayl", "Аудиофайл", "Audio file"),
+    ("Audio", "Аудио", "Audio"),
 ];
 
 fn pick<'a>(lang: Lang, row: &(&'a str, &'a str, &'a str)) -> &'a str {
@@ -459,6 +560,7 @@ mod tests {
     fn all_messages_translated() {
         let src = [
             include_str!("error.rs"),
+            include_str!("modules/api_keys.rs"),
             include_str!("modules/auth.rs"),
             include_str!("modules/captcha.rs"),
             include_str!("modules/chat.rs"),
@@ -466,6 +568,8 @@ mod tests {
             include_str!("modules/courses.rs"),
             include_str!("modules/groups.rs"),
             include_str!("modules/leads.rs"),
+            include_str!("modules/lesson_audio.rs"),
+            include_str!("modules/lesson_plan.rs"),
             include_str!("modules/lessons.rs"),
             include_str!("modules/notifications.rs"),
             include_str!("modules/persons.rs"),

@@ -140,8 +140,7 @@ function AdminView({ d }: { d: AdminDashboard }) {
             help={t.help.kpiAdmins}
             icon={ShieldCheckIcon}
             footer={x.adminsFooter(k.admins.total - k.admins.active)}
-            to="/staff"
-            search={{ role: "admin" }}
+            to="/admins"
           />
         )}
         <Kpi label={x.managers} value={k.managers} help={t.help.kpiStaff} icon={UserCogIcon} to="/staff" search={{ role: "manager" }} />

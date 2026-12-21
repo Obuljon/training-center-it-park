@@ -29,7 +29,8 @@ use uuid::Uuid;
 use crate::{
     auth::{AuthUser, STAFF},
     domain::{
-        chatbot::{self, BotReply, ContactInfo, CourseInfo, FaqEntry, GroupInfo, Intent, PublicContext},
+        chatbot::{self, BotReply, ContactInfo, CourseInfo, FaqEntry, GroupInfo, Intent, ModuleInfo, PublicContext},
+        llm::{self, Msg},
         redact::redact_phones,
     },
     error::{AppError, AppResult},
@@ -40,6 +41,21 @@ use crate::{
 
 pub const MAX_MESSAGE_CHARS: usize = 1000;
 pub const MAX_HISTORY: usize = 20;
+
+/// id, name, slug, level, price, total_lessons, short_desc, description
+type CourseRow = (Uuid, String, String, String, i64, i32, String, String);
+/// provider, secret, endpoint, model, label
+type ChatKeyRow = (String, Vec<u8>, Option<String>, Option<String>, String);
+/// LLM kontekstiga kiradigan kurs ma'lumoti chegaralari (juda uzun tavsif so'rovni shishirmasin)
+const MAX_COURSE_DESC: usize = 1500;
+const MAX_MODULES: usize = 15;
+const MAX_TOPICS: usize = 12;
+
+/// Matnni `max` belgigacha qisqartiradi (oxiriga "…")
+fn clip(s: &str, max: usize) -> String {
+    let s = s.trim();
+    if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max).collect::<String>().trim_end()) }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ChatMsgIn {
@@ -145,11 +161,28 @@ impl ChatProvider for FaqProvider {
     }
 }
 
+/// Chatbot javob beradigan AI: saqlangan kalit (panelda "Chatbot uchun" tanlangan) yoki `.env` dagi Anthropic kaliti.
+pub struct ChatLlm {
+    /// `secrets::PROVIDERS` dagi nom
+    pub provider: &'static str,
+    pub key: String,
+    pub endpoint: Option<String>,
+    pub model: String,
+    /// Panelda ko'rinadigan kalit nomi (`.env` kaliti uchun — `.env`)
+    pub label: String,
+}
+
 pub struct LlmProvider<'a> {
     pub http: &'a reqwest::Client,
-    pub api_key: &'a str,
-    pub model: &'a str,
+    pub llm: &'a ChatLlm,
 }
+
+/// Anthropic bo'lmagan provayderlarda tool call yo'q: ariza formasi belgisi matn oxirida keladi
+const LEAD_MARKER: &str = "[[LEAD_FORM]]";
+
+const MARKER_RULE: &str = "\n- Tool calling is unavailable here: wherever the rules say to call the offer_lead_form tool, \
+instead end your reply with the exact token [[LEAD_FORM]] (after one short sentence inviting the visitor to fill in the form). \
+Never write that token in any other case.";
 
 const LEAD_TOOL: &str = "offer_lead_form";
 
@@ -160,6 +193,9 @@ You talk to prospective students and their parents.
 Rules:
 - Answer only questions about this training centre: its courses, groups, schedule, prices, enrolment, teachers, \
 parent notifications, contacts and IT Park in general. Politely decline anything else and steer back to the centre.
+- When asked which courses exist, list them briefly (name, level, lessons, monthly price and a one-line `summary`) and offer \
+to tell more about any of them. When asked what a course teaches or covers, answer from its `details` and `modules` \
+(module titles and topics) — name the real modules and topics, do not generalise.
 - Use only the facts inside <center_data>. If a fact is not there (discounts, certificates, trial lessons, age limits, \
 exact payment terms, anything else), say you don't know it and suggest leaving a request so an administrator can answer, \
 or calling the centre's phone if one is listed. Never invent numbers, dates, prices or promises.
@@ -184,7 +220,8 @@ fn context_json(ctx: &PublicContext) -> Value {
         },
         "courses": ctx.courses.iter().map(|c| json!({
             "name": c.name, "level": c.level, "price_per_month_uzs": c.price,
-            "total_lessons": c.total_lessons, "description": c.short_desc,
+            "total_lessons": c.total_lessons, "summary": c.short_desc, "details": c.description,
+            "modules": c.modules.iter().map(|m| json!({ "title": m.title, "topics": m.topics })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "open_groups": ctx.groups.iter().map(|g| json!({
             "course": g.course_name, "start_date": g.start_date,
@@ -198,8 +235,8 @@ a lesson, parents automatically get a Telegram text and voice message in their l
     })
 }
 
-/// Anthropic Messages API: rollar navbatma-navbat, birinchisi `user` bo'lishi kerak
-fn to_api_messages(history: &[Turn]) -> Vec<Value> {
+/// Rollar navbatma-navbat, birinchisi `user` bo'lishi kerak (barcha provayderlar shuni talab qiladi)
+fn merged_turns(history: &[Turn]) -> Vec<(Speaker, String)> {
     let mut out: Vec<(Speaker, String)> = vec![];
     for t in history.iter().skip_while(|t| t.speaker == Speaker::Assistant) {
         match out.last_mut() {
@@ -210,7 +247,13 @@ fn to_api_messages(history: &[Turn]) -> Vec<Value> {
             _ => out.push((t.speaker, t.content.clone())),
         }
     }
-    out.into_iter()
+    out
+}
+
+/// Anthropic Messages API xabarlari
+fn to_api_messages(history: &[Turn]) -> Vec<Value> {
+    merged_turns(history)
+        .into_iter()
         .map(|(s, c)| json!({ "role": if s == Speaker::User { "user" } else { "assistant" }, "content": c }))
         .collect()
 }
@@ -224,10 +267,13 @@ fn supports_server_fallback(model: &str) -> bool {
 
 impl ChatProvider for LlmProvider<'_> {
     fn name(&self) -> &'static str {
-        "anthropic"
+        self.llm.provider
     }
 
     async fn reply(&self, ctx: &PublicContext, history: &[Turn]) -> anyhow::Result<BotReply> {
+        if self.llm.provider != crate::secrets::ANTHROPIC {
+            return self.reply_generic(ctx, history).await;
+        }
         let lang = match ctx.lang {
             Lang::Uz => "uz",
             Lang::Ru => "ru",
@@ -238,7 +284,7 @@ impl ChatProvider for LlmProvider<'_> {
             context_json(ctx)
         );
         let mut body = json!({
-            "model": self.model,
+            "model": self.llm.model,
             "max_tokens": 2048,
             "system": [
                 { "type": "text", "text": SYSTEM_RULES },
@@ -254,12 +300,13 @@ Call it when the visitor wants to enrol, apply, sign up, book a place or be call
             "tool_choice": { "type": "auto" },
             "output_config": { "effort": "low" },
         });
+        let url = llm::endpoint_url(self.llm.provider, self.llm.endpoint.as_deref(), &self.llm.model);
         let mut req = self
             .http
-            .post("https://api.anthropic.com/v1/messages")
-            .header("x-api-key", self.api_key)
+            .post(url)
+            .header("x-api-key", &self.llm.key)
             .header("anthropic-version", "2026-10-21");
-        if supports_server_fallback(self.model) {
+        if supports_server_fallback(&self.llm.model) {
             body["fallbacks"] = json!("default");
             req = req.header("anthropic-beta", "server-side-fallback-2026-07-01");
         }
@@ -273,6 +320,45 @@ Call it when the visitor wants to enrol, apply, sign up, book a place or be call
             );
         }
         parse_llm_response(&v, ctx.lang)
+    }
+}
+
+impl LlmProvider<'_> {
+    /// Anthropic bo'lmagan provayderlar (Gemini, Groq, OpenAI, Mistral, DeepSeek): tizim ko'rsatmasi + bir xil kontekst.
+    async fn reply_generic(&self, ctx: &PublicContext, history: &[Turn]) -> anyhow::Result<BotReply> {
+        let l = self.llm;
+        let lang = match ctx.lang {
+            Lang::Uz => "uz",
+            Lang::Ru => "ru",
+            Lang::En => "en",
+        };
+        let system = format!(
+            "{SYSTEM_RULES}{MARKER_RULE}\n\n<center_data>\n{}\n</center_data>\n<page_lang>{lang}</page_lang>",
+            context_json(ctx)
+        );
+        let msgs: Vec<Msg> = merged_turns(history)
+            .into_iter()
+            .map(|(s, c)| Msg { role: if s == Speaker::User { "user" } else { "assistant" }.into(), content: c })
+            .collect();
+        let url = llm::endpoint_url(l.provider, l.endpoint.as_deref(), &l.model);
+        let http = llm::guarded_client(&url)
+            .await
+            .map_err(|e| anyhow::anyhow!("{} {}", e.kind.code(), e.detail))?;
+        let text = llm::complete_with(&http, &url, l.provider, &l.key, &l.model, Some(&system), &msgs)
+            .await
+            .map_err(|e| anyhow::anyhow!("{} {:?}", e.kind.code(), e.status))?;
+        Ok(parse_marker_reply(&text, ctx.lang))
+    }
+}
+
+/// `[[LEAD_FORM]]` belgisini olib tashlaydi; bo'lsa — ariza formasi ko'rsatiladi
+pub fn parse_marker_reply(text: &str, lang: Lang) -> BotReply {
+    let lead = text.contains(LEAD_MARKER);
+    let clean = text.replace(LEAD_MARKER, "").trim().to_string();
+    match (clean.is_empty(), lead) {
+        (false, _) => BotReply { text: clean, intent: lead.then_some(Intent::Lead) },
+        (true, true) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: Some(Intent::Lead) },
+        (true, false) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: None },
     }
 }
 
@@ -303,9 +389,16 @@ pub fn parse_llm_response(v: &Value, lang: Lang) -> anyhow::Result<BotReply> {
 // ---------- kontekst ----------
 
 pub async fn load_context(st: &AppState, lang: Lang) -> AppResult<PublicContext> {
-    let courses: Vec<(String, String, String, i64, i32, String)> = sqlx::query_as(
-        "SELECT name, slug, level, price, total_lessons, short_desc FROM courses WHERE is_published ORDER BY name",
+    let courses: Vec<CourseRow> = sqlx::query_as(
+        "SELECT id, name, slug, level, price, total_lessons, short_desc, description FROM courses WHERE is_published ORDER BY name",
     )
+    .fetch_all(&st.db)
+    .await?;
+    let ids: Vec<Uuid> = courses.iter().map(|c| c.0).collect();
+    let module_rows: Vec<(Uuid, String, Vec<String>)> = sqlx::query_as(
+        "SELECT course_id, title, topics FROM course_modules WHERE course_id = ANY($1) ORDER BY course_id, position",
+    )
+    .bind(&ids)
     .fetch_all(&st.db)
     .await?;
     let groups: Vec<GroupInfoRow> = sqlx::query_as(UPCOMING_GROUPS_SQL).bind(20_i64).fetch_all(&st.db).await?;
@@ -315,13 +408,23 @@ pub async fn load_context(st: &AppState, lang: Lang) -> AppResult<PublicContext>
         lang,
         courses: courses
             .into_iter()
-            .map(|(name, slug, level, price, total_lessons, short_desc)| CourseInfo {
+            .map(|(id, name, slug, level, price, total_lessons, short_desc, description)| CourseInfo {
                 name,
                 slug,
                 level,
                 price,
                 total_lessons,
                 short_desc,
+                description: clip(&description, MAX_COURSE_DESC),
+                modules: module_rows
+                    .iter()
+                    .filter(|m| m.0 == id)
+                    .take(MAX_MODULES)
+                    .map(|m| ModuleInfo {
+                        title: clip(&m.1, 120),
+                        topics: m.2.iter().take(MAX_TOPICS).map(|t| clip(t, 100)).collect(),
+                    })
+                    .collect(),
             })
             .collect(),
         groups: groups
@@ -432,6 +535,55 @@ async fn stored_history(st: &AppState, session: Uuid) -> AppResult<Vec<Turn>> {
         .collect())
 }
 
+/// Chatbot qaysi AI bilan javob beradi: 1) panelda "Chatbot uchun" tanlangan kalit (owner yoki admin tanlaydi, tizimda bitta),
+/// 2) owner'ning umumiy Anthropic kaliti, 3) `.env` dagi `ANTHROPIC_API_KEY` (`CHAT_PROVIDER=anthropic`).
+/// Landing chati ommaviy va tenant'ga bog'lanmagan, shuning uchun tanlanmagan admin kalitlari bu yerda ishlatilmaydi.
+pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
+    let row: Option<ChatKeyRow> = sqlx::query_as(
+        "SELECT provider, secret, endpoint, model, label FROM api_keys WHERE use_for_chat",
+    )
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten();
+    if let Some((provider, secret, endpoint, model, label)) = row {
+        let provider = crate::secrets::PROVIDERS.iter().copied().find(|p| *p == provider)?;
+        match crate::secrets::decrypt(&st.cfg.secrets_key, provider, &secret) {
+            Ok(key) => {
+                let model = model.unwrap_or_else(|| {
+                    if provider == crate::secrets::ANTHROPIC {
+                        st.cfg.chat.model.clone()
+                    } else {
+                        llm::default_model(provider).to_string()
+                    }
+                });
+                return Some(ChatLlm { provider, key, endpoint, model, label });
+            }
+            // Tanlangan kalit ochilmasa — FAQ'ga o'tamiz (jimgina boshqa kalitga emas: egasi bilmay qolmasin)
+            Err(e) => {
+                tracing::warn!(error = %e, "chatbot kaliti ochilmadi");
+                return None;
+            }
+        }
+    }
+    if let Some(r) = crate::secrets::resolve(st, None, crate::secrets::ANTHROPIC).await {
+        return Some(ChatLlm {
+            provider: crate::secrets::ANTHROPIC,
+            key: r.key,
+            endpoint: None,
+            model: st.cfg.chat.model.clone(),
+            label: "Anthropic".into(),
+        });
+    }
+    st.cfg.chat.llm_enabled().then(|| st.cfg.chat.anthropic_api_key.clone()).flatten().map(|key| ChatLlm {
+        provider: crate::secrets::ANTHROPIC,
+        key,
+        endpoint: None,
+        model: st.cfg.chat.model.clone(),
+        label: ".env".into(),
+    })
+}
+
 pub async fn chat(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -455,12 +607,11 @@ pub async fn chat(
 
     let mut provider = FaqProvider.name();
     let mut reply = None;
-    if st.cfg.chat.llm_enabled() && reserve_llm_quota(&st).await? {
-        let llm = LlmProvider {
-            http: &st.http,
-            api_key: st.cfg.chat.anthropic_api_key.as_deref().unwrap_or_default(),
-            model: &st.cfg.chat.model,
-        };
+    let chat_ai = chat_llm(&st).await;
+    if let Some(ai) = chat_ai.as_ref()
+        && reserve_llm_quota(&st).await?
+    {
+        let llm = LlmProvider { http: &st.http, llm: ai };
         match llm.reply(&ctx, &history).await {
             Ok(r) => {
                 provider = llm.name();
@@ -539,11 +690,13 @@ pub async fn overview(user: AuthUser, State(st): State<AppState>) -> AppResult<J
     .fetch_one(&st.db)
     .await?;
     let c = &st.cfg.chat;
+    let ai = chat_llm(&st).await;
     Ok(Json(json!({
-        "provider": if c.llm_enabled() { "anthropic" } else { "faq" },
+        "provider": ai.as_ref().map_or("faq", |a| a.provider),
         "provider_configured": match c.provider { crate::config::ChatProviderKind::Faq => "faq", _ => "anthropic" },
-        "api_key_set": c.anthropic_api_key.is_some(),
-        "model": c.model,
+        "api_key_set": ai.is_some() || c.anthropic_api_key.is_some(),
+        "model": ai.as_ref().map_or(c.model.as_str(), |a| a.model.as_str()),
+        "chat_key": ai.as_ref().map(|a| json!({ "label": a.label, "provider": a.provider })),
         "daily_limit": c.daily_limit,
         "rate_limit_per_minute": c.rate_limit_per_minute,
         "limits_backend": if st.limits.redis_connected() { "redis" } else { "memory" },
@@ -670,6 +823,105 @@ mod tests {
         assert_eq!(parse_llm_response(&only_tool, Lang::En).unwrap().intent, Some(Intent::Lead));
         assert!(parse_llm_response(&json!({ "stop_reason": "refusal", "content": [] }), Lang::Uz).is_err());
         assert!(parse_llm_response(&json!({ "stop_reason": "end_turn", "content": [] }), Lang::Uz).is_err());
+    }
+
+    #[test]
+    fn marker_reply_strips_token_and_sets_intent() {
+        let r = parse_marker_reply("Formani to'ldiring. [[LEAD_FORM]]", Lang::Uz);
+        assert_eq!((r.text.as_str(), r.intent), ("Formani to'ldiring.", Some(Intent::Lead)));
+        let only = parse_marker_reply(" [[LEAD_FORM]] ", Lang::En);
+        assert_eq!(only.intent, Some(Intent::Lead));
+        assert!(!only.text.is_empty() && !only.text.contains("[[") );
+        let plain = parse_marker_reply("Kurslar 3 ta.", Lang::Uz);
+        assert_eq!((plain.text.as_str(), plain.intent), ("Kurslar 3 ta.", None));
+        assert!(parse_marker_reply("   ", Lang::Ru).intent.is_none());
+    }
+
+    #[test]
+    fn merged_turns_for_generic_providers() {
+        let h = vec![
+            Turn { speaker: Speaker::Assistant, content: "salom".into() },
+            Turn { speaker: Speaker::User, content: "a".into() },
+            Turn { speaker: Speaker::User, content: "b".into() },
+            Turn { speaker: Speaker::Assistant, content: "c".into() },
+            Turn { speaker: Speaker::User, content: "d".into() },
+        ];
+        let m = merged_turns(&h);
+        assert_eq!(m.len(), 3);
+        assert_eq!((m[0].0, m[0].1.as_str()), (Speaker::User, "a\n\nb"));
+    }
+
+    #[test]
+    fn clip_limits_by_chars() {
+        assert_eq!(clip("  qisqa  ", 10), "qisqa");
+        assert_eq!(clip(&"я".repeat(30), 10).chars().count(), 11, "10 belgi + …");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn context_has_full_course_details_and_modules(db: sqlx::PgPool) {
+        let st = AppState::for_test(db.clone());
+        let c: Uuid = sqlx::query_scalar(
+            "INSERT INTO courses (slug, name, short_desc, description, level, price, total_lessons, is_published)
+             VALUES ('py', 'Python', 'Qisqa', $1, 'beginner', 900000, 40, TRUE) RETURNING id",
+        )
+        .bind("U".repeat(3000))
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO course_modules (course_id, position, title, topics) VALUES ($1, 2, 'OOP', '{Klass,Meros}'), ($1, 1, 'Asoslar', '{O''zgaruvchi,Sikl}')")
+            .bind(c)
+            .execute(&db)
+            .await
+            .unwrap();
+        // nashr qilinmagan kurs kontekstga kirmaydi
+        sqlx::query("INSERT INTO courses (slug, name, total_lessons, description) VALUES ('hidden', 'Yashirin', 10, 'maxfiy')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let ctx = load_context(&st, Lang::Uz).await.unwrap();
+        assert_eq!(ctx.courses.len(), 1);
+        let course = &ctx.courses[0];
+        assert!(course.description.chars().count() <= MAX_COURSE_DESC + 1 && course.description.ends_with('…'));
+        assert_eq!(course.modules.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(), ["Asoslar", "OOP"], "tartib position bo'yicha");
+        assert_eq!(course.modules[0].topics, ["O'zgaruvchi", "Sikl"]);
+        let json = context_json(&ctx).to_string();
+        assert!(json.contains("Asoslar") && json.contains("Sikl") && json.contains("details") && !json.contains("maxfiy"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn chat_uses_selected_key_and_provider_default_model(db: sqlx::PgPool) {
+        use crate::modules::api_keys::{KeyCreate, KeyPatch, create, update};
+        use crate::test_support::{person, person_in};
+        let st = AppState::for_test(db.clone());
+        let owner = person(&db, crate::auth::Role::Owner, "own").await;
+        let adm = person_in(&db, crate::auth::Role::Admin, "adm", None).await;
+        assert!(chat_llm(&st).await.is_none(), "kalit yo'q — FAQ");
+        let mk = |p: &str, l: &str, k: &str, model: Option<&str>| Json(KeyCreate {
+            provider: p.into(), label: l.into(), key: k.into(), is_free: false, endpoint: None, model: model.map(Into::into),
+        });
+        let g = create(owner.clone(), State(st.clone()), mk("gemini", "G", "AIza-owner-key-1", None)).await.unwrap().0;
+        let q = create(owner.clone(), State(st.clone()), mk("groq", "Q", "gsk_owner-key-2", Some("openai/gpt-oss-20b"))).await.unwrap().0;
+        let a = create(adm.clone(), State(st.clone()), mk("groq", "A", "gsk_admin-key-3", None)).await.unwrap().0;
+        assert!(chat_llm(&st).await.is_none(), "tanlanmagan — FAQ");
+        let pick = |_id: Uuid, v: bool| Json(KeyPatch { use_for_chat: Some(v), ..Default::default() });
+        // admin o'z kalitini tanlay oladi; boshqa admin uni tortib ola olmaydi, owner oladi
+        let adm2 = person_in(&db, crate::auth::Role::Admin, "adm2", None).await;
+        let a2 = create(adm2.clone(), State(st.clone()), mk("groq", "A2", "gsk_admin2-key-4", None)).await.unwrap().0;
+        let _ = update(adm.clone(), State(st.clone()), Path(a.id), pick(a.id, true)).await.unwrap();
+        let ai = chat_llm(&st).await.unwrap();
+        assert_eq!((ai.provider, ai.key.as_str(), ai.label.as_str()), ("groq", "gsk_admin-key-3", "A"));
+        assert!(update(adm2.clone(), State(st.clone()), Path(a2.id), pick(a2.id, true)).await.is_err(), "begona kalitni tortib olmaydi");
+        let _ = update(owner.clone(), State(st.clone()), Path(g.id), pick(g.id, true)).await.unwrap();
+        let ai = chat_llm(&st).await.unwrap();
+        assert_eq!((ai.provider, ai.key.as_str(), ai.model.as_str()), ("gemini", "AIza-owner-key-1", "gemini-3.5-flash-lite"));
+        let _ = update(owner.clone(), State(st.clone()), Path(q.id), pick(q.id, true)).await.unwrap();
+        let ai = chat_llm(&st).await.unwrap();
+        assert_eq!((ai.provider, ai.label.as_str(), ai.model.as_str()), ("groq", "Q", "openai/gpt-oss-20b"));
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM api_keys WHERE use_for_chat").fetch_one(&db).await.unwrap();
+        assert_eq!(n, 1);
+        // belgini olib tashlasa — yana FAQ
+        let _ = update(owner.clone(), State(st.clone()), Path(q.id), pick(q.id, false)).await.unwrap();
+        assert!(chat_llm(&st).await.is_none());
     }
 
     #[test]

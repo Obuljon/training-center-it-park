@@ -5,6 +5,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { InfoHint } from "@/components/info-hint"
+import { LessonPlan } from "@/components/lesson-plan"
 import { ManagerSelect } from "@/components/manager-select"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import {
@@ -171,6 +172,7 @@ function GroupPage() {
         <TabsList>
           <TabsTrigger value="students">{t.groups.tabStudents}</TabsTrigger>
           <TabsTrigger value="lessons">{t.groups.tabLessons(lessons.data?.length ?? 0)}</TabsTrigger>
+          <TabsTrigger value="plan">{t.groups.tabPlan}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="students">
@@ -305,6 +307,10 @@ function GroupPage() {
               </Table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="plan">
+          <LessonPlan groupId={g.id} totalLessons={g.total_lessons} canEdit={g.status !== "cancelled"} />
         </TabsContent>
       </Tabs>
     </>

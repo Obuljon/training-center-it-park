@@ -10,7 +10,9 @@ mod i18n;
 mod jobs;
 mod limits;
 mod modules;
+mod secrets;
 mod state;
+mod tenant;
 #[cfg(test)]
 mod test_support;
 
@@ -42,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState::new(db, cfg).await?;
     bootstrap_owner(&state).await?;
     jobs::spawn(state.clone());
+    modules::lesson_audio::resume(&state).await;
 
     let cors = CorsLayer::new()
         .allow_origin(

@@ -9,22 +9,25 @@
  *   oq matn  ← brand-700 / 800 / 900 fon (tugmalar, hero)
  *   brand-700/800 matn ← oq va brand-50 fon
  *   brand-200/300 matn ← brand-950 fon (dark)
- * brand-500 (asosiy yashil) — faqat ikon, chegara va katta yuzalar uchun, mayda matn foni emas.
+ * brand-500 = logo yashili #7eba27: tugma foni (matn — ink #323232, 5.5:1), ikon, chegara. Mayda matn rangi sifatida emas;
+ * eski izoh: brand-500 — faqat ikon, chegara va katta yuzalar uchun, mayda matn foni emas.
  */
 @theme {
-  --color-brand-50: oklch(0.982 0.018 155.826);
-  --color-brand-100: oklch(0.962 0.044 156.743);
-  --color-brand-200: oklch(0.925 0.084 155.995);
-  --color-brand-300: oklch(0.871 0.15 154.449);
-  --color-brand-400: oklch(0.792 0.209 151.711);
-  --color-brand-500: oklch(0.627 0.194 149.214);
-  --color-brand: oklch(0.627 0.194 149.214);
-  --color-brand-600: oklch(0.57 0.17 149.6);
-  --color-brand-700: oklch(0.527 0.154 150.069);
-  --color-brand-800: oklch(0.448 0.119 151.328);
-  --color-brand-900: oklch(0.393 0.095 152.535);
-  --color-brand-950: oklch(0.266 0.065 152.934);
-  --color-ink: oklch(0.22 0.03 155);
+  /* Logotip ranglari: yashil #7eba27 (brand-500), matn #323232 (ink), chiziq #d9d9d9 (line). */
+  --color-brand-50: oklch(0.982 0.03 130);
+  --color-brand-100: oklch(0.962 0.06 130);
+  --color-brand-200: oklch(0.93 0.11 130);
+  --color-brand-300: oklch(0.88 0.16 130);
+  --color-brand-400: oklch(0.8 0.19 130);
+  --color-brand-500: #7eba27;
+  --color-brand: #7eba27;
+  --color-brand-600: oklch(0.62 0.15 130);
+  --color-brand-700: oklch(0.52 0.125 130);
+  --color-brand-800: oklch(0.44 0.1 130);
+  --color-brand-900: oklch(0.37 0.08 130);
+  --color-brand-950: oklch(0.27 0.055 130);
+  --color-ink: #323232;
+  --color-line: #d9d9d9;
   --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -61,16 +64,16 @@ body {
     @apply bg-white dark:bg-brand-950;
   }
   main > section.band:nth-of-type(odd) {
-    @apply bg-brand-50 dark:bg-[oklch(0.3_0.06_153)];
+    @apply bg-brand-50 dark:bg-[oklch(0.3_0.055_130)];
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-3 font-semibold text-ink transition-colors hover:bg-brand-400 disabled:opacity-60;
   }
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-brand-700 bg-white px-5 py-3 font-semibold text-brand-800 transition-colors hover:bg-brand-50 dark:border-brand-300 dark:bg-transparent dark:text-brand-200 dark:hover:bg-white/5;
   }
   .field {
-    @apply w-full rounded-xl border border-ink/20 bg-white px-4 py-3 text-ink placeholder:text-ink/55 focus:border-brand-700 dark:border-white/20 dark:bg-brand-950 dark:text-white dark:placeholder:text-white/55;
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-ink placeholder:text-ink/55 focus:border-brand-700 dark:border-white/20 dark:bg-brand-950 dark:text-white dark:placeholder:text-white/55;
   }
   .muted {
     @apply text-ink/75 dark:text-brand-100/80;

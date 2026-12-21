@@ -51,10 +51,11 @@ pub async fn list(
          FROM notification_jobs n
          JOIN persons s ON s.id = n.student_id
          JOIN parent_contacts pc ON pc.id = n.parent_contact_id
-         WHERE ($1::text IS NULL OR n.status = $1)
+         WHERE ($1::text IS NULL OR n.status = $1) AND ($2::uuid IS NULL OR s.tenant_id = $2)
          ORDER BY n.created_at DESC LIMIT 300",
     )
     .bind(q.status)
+    .bind(user.scope())
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
@@ -74,9 +75,11 @@ pub async fn retry(
     user.require(STAFF)?;
     let r = sqlx::query(
         "UPDATE notification_jobs SET status = 'pending', attempts = 0, last_error = NULL, send_after = now()
-         WHERE id = $1 AND status IN ('failed','cancelled','expired')",
+         WHERE id = $1 AND status IN ('failed','cancelled','expired')
+           AND ($2::uuid IS NULL OR student_id IN (SELECT id FROM persons WHERE tenant_id = $2))",
     )
     .bind(id)
+    .bind(user.scope())
     .execute(&st.db)
     .await?;
     if r.rows_affected() == 0 {

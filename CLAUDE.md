@@ -9,6 +9,7 @@ Foydalanuvchi bilan **o'zbek tilida** muloqot qiling; UI matnlari, xato xabarlar
 |---|---|---|
 | `backend/crates/api` | Rust, Axum 0.8, sqlx 0.8, PostgreSQL | 8080 |
 | `backend/crates/notifier` | Rust, TDLib (`tdlib-rs`), TTS (Azure yoki lokal), ffmpeg | — |
+| `tts/` | Python 3.10, FastAPI, edge-tts, ffmpeg — dars audiosi (ko'p tilli ovoz + so'z vaqtlari) | 8090 |
 | `backend/migrations` | SQL migratsiyalar (API start'da avtomatik) | — |
 | lokal PostgreSQL / Redis | ma'lumotlar / faqat limitlar (chat, login, LLM kunlik hisob) | 5432 / 6379 |
 | `admin/` | React 19, Vite, TanStack Router (fayl asosida) + Query, **shadcn/ui**, Tailwind v4 | 5173 |
@@ -26,7 +27,9 @@ Foydalanuvchi bilan **o'zbek tilida** muloqot qiling; UI matnlari, xato xabarlar
 ## Buyruqlar
 
 ```bash
-./start.sh                                 # HAMMASI: baza + API + panel + landing (+ notifier); Ctrl+C — to'xtatish
+./start.sh                                 # HAMMASI: baza + API + TTS + panel + landing (+ notifier); Ctrl+C — to'xtatish
+./start.sh --no-tts                        # dars audiosi servisisiz (python/ffmpeg kerak emas)
+cd tts && .venv/bin/python -m pytest       # TTS testlari
 bash backend/scripts/setup-db.sh           # lokal PostgreSQL: alohida user + baza, DATABASE_URL ni yozadi
 sudo systemctl start postgresql redis-server  # lokal PostgreSQL (majburiy) + Redis (ixtiyoriy). Docker YO'Q
 cd backend && cp .env.example .env         # birinchi marta

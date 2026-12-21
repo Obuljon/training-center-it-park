@@ -38,37 +38,28 @@ impl Role {
 
     /// Owner tizimda yagona: uni hech kim (o'zi ham) qo'sha olmaydi — faqat API start'da bootstrap qilinadi.
     /// Kim kimni qo'sha oladi:
-    /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → teacher/student
+    /// owner → faqat admin (har admin — alohida biznes egasi), admin → manager/teacher/student,
+    /// manager → faqat student (o'qituvchini faqat admin qo'shadi).
     pub fn can_create(&self, target: Role) -> bool {
         match self {
-            Role::Owner => target != Role::Owner,
+            Role::Owner => target == Role::Admin,
             Role::Admin => matches!(target, Role::Manager | Role::Teacher | Role::Student),
-            Role::Manager => matches!(target, Role::Teacher | Role::Student),
+            Role::Manager => target == Role::Student,
             _ => false,
         }
     }
 
-    /// Kim kimni **boshqara** oladi (tahrirlash, nofaol qilish, parolni tiklash, o'chirish) — pastga tranzitiv:
-    /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → teacher/student.
-    /// Owner'ni hech kim boshqara olmaydi (o'zi faqat `/auth/credentials` orqali).
+    /// Kim kimni **boshqara** oladi (tahrirlash, nofaol qilish, parolni tiklash, o'chirish).
+    /// owner → admin/manager/teacher/student, admin → manager/teacher/student, manager → faqat student.
+    /// Bu faqat rol bo'yicha; shuningdek `AuthUser::tenant` — odam faqat o'z tenant'i ichida boshqariladi
+    /// (admin faqat o'zi yaratgan menejer va o'qituvchilarni ko'radi). Owner'ni hech kim boshqara olmaydi.
     pub fn can_manage(&self, target: Role) -> bool {
-        self.rank() > target.rank() && target != Role::Owner && self.rank() >= Role::Manager.rank()
-    }
-
-    /// Ierarxiyadagi o'rni (katta — yuqori). O'qituvchi va o'quvchi hech kimni boshqarmaydi.
-    fn rank(&self) -> u8 {
         match self {
-            Role::Owner => 4,
-            Role::Admin => 3,
-            Role::Manager => 2,
-            Role::Teacher => 1,
-            Role::Student => 0,
+            Role::Owner => target != Role::Owner,
+            Role::Admin => matches!(target, Role::Manager | Role::Teacher | Role::Student),
+            Role::Manager => target == Role::Student,
+            _ => false,
         }
-    }
-
-    /// Boshqaruv xodimlari (kurs/guruh yaratish, yo'qlamani tuzatish va h.k.)
-    pub fn is_staff(&self) -> bool {
-        matches!(self, Role::Owner | Role::Admin | Role::Manager)
     }
 }
 
@@ -94,9 +85,16 @@ const ALLOWED_BEFORE_PASSWORD_CHANGE: &[&str] = &["/api/auth/me", "/api/auth/cre
 pub struct AuthUser {
     pub id: Uuid,
     pub role: Role,
+    /// Qaysi admin (biznes egasi) tenant'iga tegishli. `None` — owner: hamma tenant'ni ko'radi.
+    pub tenant: Option<Uuid>,
 }
 
 impl AuthUser {
+    /// SQL uchun: `($N::uuid IS NULL OR x.tenant_id = $N)` — owner uchun NULL (cheklovsiz)
+    pub fn scope(&self) -> Option<Uuid> {
+        self.tenant
+    }
+
     pub fn require(&self, allowed: &[Role]) -> Result<(), AppError> {
         if allowed.contains(&self.role) {
             Ok(())
@@ -129,14 +127,14 @@ impl FromRequestParts<AppState> for AuthUser {
             .map(|u| u.0.path().to_owned())
             .unwrap_or_else(|| parts.uri.path().to_owned());
         // Har so'rovda bitta PK so'rovi: o'chirilgan, nofaol yoki tokeni bekor qilingan foydalanuvchi kira olmaydi
-        let row: Option<(Role, String, i32)> = sqlx::query_as(
-            "SELECT role, status, token_version FROM persons WHERE id = $1 AND deleted_at IS NULL",
+        let row: Option<(Role, String, i32, Option<Uuid>)> = sqlx::query_as(
+            "SELECT role, status, token_version, tenant_id FROM persons WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(data.claims.sub)
         .fetch_optional(&state.db)
         .await
         .map_err(|e| AppError::Other(e.into()))?;
-        let Some((role, status, ver)) = row else {
+        let Some((role, status, ver, tenant)) = row else {
             return Err(AppError::Unauthorized);
         };
         if status != "active" || ver != data.claims.ver || role != data.claims.role {
@@ -148,6 +146,7 @@ impl FromRequestParts<AppState> for AuthUser {
         Ok(AuthUser {
             id: data.claims.sub,
             role,
+            tenant: if role == Role::Owner { None } else { tenant },
         })
     }
 }
@@ -190,23 +189,25 @@ mod tests {
     fn role_hierarchy() {
         assert!(Role::Owner.can_create(Role::Admin));
         assert!(!Role::Owner.can_create(Role::Owner));
+        assert!(!Role::Owner.can_create(Role::Manager), "menejerni faqat admin yaratadi");
         assert!(Role::Admin.can_create(Role::Manager));
+        assert!(Role::Admin.can_create(Role::Teacher));
         assert!(!Role::Admin.can_create(Role::Admin));
         assert!(Role::Manager.can_create(Role::Student));
-        assert!(Role::Manager.can_create(Role::Teacher));
+        assert!(!Role::Manager.can_create(Role::Teacher), "o'qituvchini faqat admin qo'shadi");
         assert!(!Role::Manager.can_create(Role::Manager));
         assert!(!Role::Teacher.can_create(Role::Student));
     }
 
     #[test]
-    fn manage_is_transitive_downwards() {
+    fn manage_matrix() {
         use Role::*;
         let all = [Owner, Admin, Manager, Teacher, Student];
         let expect = |actor: Role| -> Vec<Role> {
             match actor {
                 Owner => vec![Admin, Manager, Teacher, Student],
                 Admin => vec![Manager, Teacher, Student],
-                Manager => vec![Teacher, Student],
+                Manager => vec![Student],
                 Teacher | Student => vec![],
             }
         };
@@ -219,7 +220,7 @@ mod tests {
                 );
             }
         }
-        // Hech kim owner'ni boshqara olmaydi, hech kim o'z darajasidagini boshqara olmaydi
+        // Hech kim owner'ni boshqara olmaydi, hech kim o'z darajasidagini boshqara olmaydi (owner'dan tashqari: u yagona)
         assert!(all.iter().all(|a| !a.can_manage(Owner)));
         assert!(all.iter().all(|a| !a.can_manage(*a)));
     }

@@ -5,6 +5,7 @@
 #    ./start.sh                  # baza + API + panel + landing (+ notifier, agar sozlangan bo'lsa)
 #    ./start.sh --no-landing     # landing'siz
 #    ./start.sh --no-notifier    # Telegram xabarnomalarsiz
+#    ./start.sh --no-tts         # dars audiosi (ovoz servisi)siz
 #    ./start.sh --release        # Rust'ni release rejimida yig'ish (tezroq ishlaydi, sekinroq yig'iladi)
 #    ./start.sh --help
 #
@@ -18,19 +19,22 @@ ROOT=$(pwd)
 API_PORT=8080
 ADMIN_PORT=5173
 LANDING_PORT=3000
+TTS_PORT=8090
 DB_PORT=5432
 
 WITH_LANDING=1
 WITH_NOTIFIER=auto
+WITH_TTS=1
 CARGO_PROFILE=()
 for arg in "$@"; do
   case "$arg" in
     --no-landing) WITH_LANDING=0 ;;
     --no-notifier) WITH_NOTIFIER=0 ;;
     --notifier) WITH_NOTIFIER=1 ;;
+    --no-tts) WITH_TTS=0 ;;
     --release) CARGO_PROFILE=(--release) ;;
     -h | --help)
-      sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -154,6 +158,28 @@ install_npm() {
 install_npm admin
 [ "$WITH_LANDING" = 1 ] && install_npm landing
 
+# Ovoz servisi (tts/, Python + ffmpeg): dars matnini audioga aylantiradi. Ixtiyoriy — bo'lmasa audio yaratish o'chiq.
+if [ "$WITH_TTS" = 1 ]; then
+  if ! command -v python3 >/dev/null || ! command -v ffmpeg >/dev/null; then
+    warn "Dars audiosi o'chiq: python3 yoki ffmpeg topilmadi (sudo apt install -y python3-venv ffmpeg)"
+    WITH_TTS=0
+  elif port_busy $TTS_PORT; then
+    warn "Port $TTS_PORT band — dars audiosi uchun ovoz servisi ishga tushirilmaydi"
+    WITH_TTS=0
+  else
+    if [ ! -x tts/.venv/bin/uvicorn ] || [ tts/requirements.txt -nt tts/.venv/.installed ]; then
+      echo "  tts: Python bog'liqliklari o'rnatilmoqda..."
+      if python3 -m venv tts/.venv >/dev/null 2>&1 && tts/.venv/bin/pip install -q -r tts/requirements.txt >/dev/null 2>&1; then
+        touch tts/.venv/.installed
+      else
+        warn "Ovoz servisi bog'liqliklarini o'rnatib bo'lmadi (sudo apt install -y python3-venv) — dars audiosi o'chiq"
+        WITH_TTS=0
+      fi
+    fi
+    [ "$WITH_TTS" = 1 ] && ok "tts (Python, edge-tts)"
+  fi
+fi
+
 # Notifier faqat TELEGRAM_ENABLED=true, Telegram sozlangan va login qilingan bo'lsa.
 # O'chiq bo'lsa — build ham, ishga tushirish ham yo'q, hech narsa so'ralmaydi.
 case "$(env_get TELEGRAM_ENABLED)" in 1 | true | yes) TG_ENABLED=1 ;; *) TG_ENABLED=0 ;; esac
@@ -239,9 +265,20 @@ if [ "$WITH_NOTIFIER" = 1 ]; then
   run notifier "$Y" backend "$ROOT/$TARGET_DIR/notifier" run
 fi
 
+if [ "$WITH_TTS" = 1 ]; then
+  # Tayyor audio fayllar papkasi API va ovoz servisi uchun bir xil bo'lishi shart
+  AUDIO_DIR_ENV=$(env_get AUDIO_DIR)
+  AUDIO_DIR_ENV=${AUDIO_DIR_ENV:-./data/audio}
+  case "$AUDIO_DIR_ENV" in /*) AUDIO_ABS=$AUDIO_DIR_ENV ;; *) AUDIO_ABS="$ROOT/backend/${AUDIO_DIR_ENV#./}" ;; esac
+  run tts "$B" tts env TTS_AUDIO_DIR="$AUDIO_ABS" TTS_TOKEN="$(env_get TTS_TOKEN)" ./.venv/bin/uvicorn main:app --host 127.0.0.1 --port $TTS_PORT --log-level warning
+fi
+
 wait_http "http://localhost:$ADMIN_PORT" 60 && ok "Panel        http://localhost:$ADMIN_PORT" || warn "Panel sekin ishga tushyapti — logs/admin.log"
 if [ "$WITH_LANDING" = 1 ]; then
   wait_http "http://localhost:$LANDING_PORT" 90 && ok "Landing      http://localhost:$LANDING_PORT" || warn "Landing sekin ishga tushyapti — logs/landing.log"
+fi
+if [ "$WITH_TTS" = 1 ]; then
+  wait_http "http://127.0.0.1:$TTS_PORT/health" 30 && ok "Ovoz        http://127.0.0.1:$TTS_PORT (dars audiosi)" || warn "Ovoz servisi javob bermadi — logs/tts.log"
 fi
 if [ "$TG_ENABLED" = 0 ]; then
   warn "Telegram xabarnomalari o'chiq (TELEGRAM_ENABLED=false)"

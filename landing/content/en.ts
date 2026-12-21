@@ -154,6 +154,8 @@ export const en: Content = {
     typing: "Typing…",
     error: "No reply received. Check your connection and try again.",
     retry: "Try again",
+    expand: "Open full page",
+    collapse: "Shrink",
     restart: "New chat",
     quick: ["What courses are there?", "How much does it cost?", "When does it start?"],
     quickLabel: "Quick questions",

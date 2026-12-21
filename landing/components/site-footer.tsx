@@ -14,10 +14,10 @@ export function SiteFooter({ lang, t, info }: { lang: Lang; t: Content; info: Ce
   const ig = socialUrl("instagram", info.instagram)
   const hasContacts = info.address || info.phone || info.email || info.map_url
   return (
-    <footer className="bg-brand-950 text-brand-50 dark:bg-[oklch(0.2_0.045_153)]">
+    <footer className="bg-brand-950 text-brand-50 dark:bg-[oklch(0.2_0.04_130)]">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.3fr_1fr_1fr]">
         <div>
-          <BrandMark sub={t.brandSub} inverted />
+          <BrandMark sub={t.brandSub} showSub />
           <p className="mt-4 max-w-sm text-sm text-brand-100/85">{info.name}</p>
         </div>
         <div>

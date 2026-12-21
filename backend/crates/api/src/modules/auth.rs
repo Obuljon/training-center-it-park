@@ -136,13 +136,13 @@ pub struct CredentialsReq {
 }
 
 pub fn validate_login(login: &str) -> Result<(), AppError> {
-    let ok = (3..=32).contains(&login.len())
+    let ok = (3..=64).contains(&login.len())
         && login
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.');
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '-' | '@'));
     if !ok {
         return Err(AppError::bad(
-            "Login 3–32 belgi: kichik lotin harflar, raqamlar, _ yoki .",
+            "Faqat kichik lotin harf, raqam va _ . - @ belgilari (3–64)",
         ));
     }
     if login.chars().all(|c| c.is_ascii_digit()) {
@@ -294,6 +294,9 @@ mod tests {
     fn logins() {
         assert!(validate_login("obiljon").is_ok());
         assert!(validate_login("it.park_01").is_ok());
+        assert!(validate_login("obiljon_rakhimov_1_owner_2_admin_3@gmail.com").is_ok());
+        assert!(validate_login(&"a".repeat(65)).is_err());
+        assert!(validate_login("a b@c.com").is_err());
         assert!(validate_login("ab").is_err());
         assert!(validate_login("Obiljon").is_err());
         assert!(validate_login("123456").is_err());

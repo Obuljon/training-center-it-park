@@ -12,10 +12,10 @@ export const SECTIONS = ["about", "courses", "groups", "process", "faq"] as cons
 export function SiteHeader({ lang, t }: { lang: Lang; t: Content }) {
   const links = SECTIONS.map((s) => ({ href: `/${lang}#${s}`, label: t.nav[s] }))
   return (
-    <header className="sticky top-0 z-30 border-b border-ink/10 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-brand-950/90">
+    <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur dark:border-white/10 dark:bg-brand-950/90">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link href={`/${lang}`} className="shrink-0 rounded-lg" aria-label={`IT Park ${t.brandSub} — ${t.nav.home}`}>
-          <BrandMark sub={t.brandSub} />
+          <BrandMark sub={t.brandSub} showSub subClassName="max-xl:hidden" />
         </Link>
         <nav aria-label={t.nav.label} className="hidden lg:block">
           <ul className="flex items-center gap-6 text-sm font-medium">
