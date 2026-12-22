@@ -8,7 +8,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicI32, Ordering},
+    },
     time::Duration,
 };
 
@@ -24,10 +27,26 @@ use crate::config::Config;
 type SendResults = Arc<Mutex<HashMap<i64, Result<(), String>>>>;
 
 pub struct Telegram {
-    client_id: i32,
+    /// Joriy TDLib klienti. Uzilgandan keyin yangisi yaratiladi (`reset`), eskisining update'lari e'tiborsiz
+    client_id: Arc<AtomicI32>,
+    cfg: Config,
+    auth_tx: watch::Sender<Option<AuthorizationState>>,
     auth_rx: watch::Receiver<Option<AuthorizationState>>,
     /// sendMessage vaqtinchalik id → yakuniy natija (MessageSendSucceeded/Failed)
     results: SendResults,
+}
+
+pub struct AccountInfo {
+    pub name: String,
+    pub username: Option<String>,
+    pub phone: String,
+}
+
+/// "998901234567" → "+••••••••4567": faqat oxirgi 4 raqam ko'rinadi
+pub fn mask_phone(digits: &str) -> String {
+    let d: Vec<char> = digits.trim_start_matches('+').chars().collect();
+    let keep = d.len().min(4);
+    format!("+{}{}", "•".repeat(d.len() - keep), d[d.len() - keep..].iter().collect::<String>())
 }
 
 pub struct Recipient {
@@ -38,34 +57,41 @@ pub struct Recipient {
 impl Telegram {
     /// Klientni yaratadi va update'larni qabul qiluvchi fon vazifasini ishga tushiradi.
     pub async fn start(cfg: &Config) -> anyhow::Result<Self> {
-        let client_id = tdlib_rs::create_client();
+        let client_id = Arc::new(AtomicI32::new(tdlib_rs::create_client()));
         let (auth_tx, auth_rx) = watch::channel(None);
         let results: SendResults = Arc::default();
 
-        let res = results.clone();
+        let (res, cur, tx) = (results.clone(), client_id.clone(), auth_tx.clone());
         tokio::spawn(async move {
             loop {
                 let got = tokio::task::spawn_blocking(tdlib_rs::receive).await.ok().flatten();
                 match got {
-                    Some((update, _)) => handle_update(update, &auth_tx, &res),
+                    // Avtorizatsiya holati faqat joriy klientdan olinadi (eski, yopilgan klient aralashmasin)
+                    Some((update, id)) => handle_update(update, id == cur.load(Ordering::SeqCst), &tx, &res),
                     None => tokio::time::sleep(Duration::from_millis(20)).await,
                 }
             }
         });
 
-        // TDLib update yubora boshlashi uchun birinchi so'rov
-        let _ = functions::set_log_verbosity_level(1, client_id).await;
-
         let tg = Self {
             client_id,
+            cfg: cfg.clone(),
+            auth_tx,
             auth_rx,
             results,
         };
-        tg.set_parameters(cfg).await?;
+        // TDLib update yubora boshlashi uchun birinchi so'rov
+        let _ = functions::set_log_verbosity_level(1, tg.cid()).await;
+        tg.set_parameters().await?;
         Ok(tg)
     }
 
-    async fn set_parameters(&self, cfg: &Config) -> anyhow::Result<()> {
+    fn cid(&self) -> i32 {
+        self.client_id.load(Ordering::SeqCst)
+    }
+
+    async fn set_parameters(&self) -> anyhow::Result<()> {
+        let cfg = &self.cfg;
         std::fs::create_dir_all(&cfg.tdlib_dir)?;
         let mut rx = self.auth_rx.clone();
         // Birinchi auth holatini kutamiz
@@ -88,7 +114,7 @@ impl Telegram {
             "Training Center Notifier".into(),
             String::new(),
             env!("CARGO_PKG_VERSION").into(),
-            self.client_id,
+            self.cid(),
         )
         .await
         .map_err(|e| anyhow!("setTdlibParameters: {}", e.message))?;
@@ -114,25 +140,25 @@ impl Telegram {
                 }
                 Some(AuthorizationState::WaitPhoneNumber) => {
                     let phone = ask("Markaz Telegram raqami (+998...): ");
-                    if let Err(e) = functions::set_authentication_phone_number(phone, None, self.client_id).await {
+                    if let Err(e) = functions::set_authentication_phone_number(phone, None, self.cid()).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitCode(_)) => {
                     let code = ask("Telegram'ga kelgan kod: ");
-                    if let Err(e) = functions::check_authentication_code(code, self.client_id).await {
+                    if let Err(e) = functions::check_authentication_code(code, self.cid()).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitPassword(_)) => {
                     let pass = ask("Ikki bosqichli parol (2FA): ");
-                    if let Err(e) = functions::check_authentication_password(pass, self.client_id).await {
+                    if let Err(e) = functions::check_authentication_password(pass, self.cid()).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
                 Some(AuthorizationState::WaitEmailAddress(_)) => {
                     let email = ask("Email: ");
-                    if let Err(e) = functions::set_authentication_email_address(email, self.client_id).await {
+                    if let Err(e) = functions::set_authentication_email_address(email, self.cid()).await {
                         eprintln!("Xato: {}", e.message);
                     }
                 }
@@ -140,7 +166,7 @@ impl Telegram {
                     let code = ask("Emailga kelgan kod: ");
                     let r = functions::check_authentication_email_code(
                         enums::EmailAddressAuthentication::Code(types::EmailAddressAuthenticationCode { code }),
-                        self.client_id,
+                        self.cid(),
                     )
                     .await;
                     if let Err(e) = r {
@@ -159,8 +185,80 @@ impl Telegram {
         }
     }
 
+    /// Joriy avtorizatsiya holati (`None` — TDLib hali birinchi holatni yubormagan)
+    pub fn auth_state(&self) -> Option<AuthorizationState> {
+        self.auth_rx.borrow().clone()
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(*self.auth_rx.borrow(), Some(AuthorizationState::Ready))
+    }
+
+    /// Holat o'zgarishini kutadi (`timeout` ichida o'zgarmasa ham qaytadi)
+    pub async fn state_changed(&self, timeout: Duration) {
+        let mut rx = self.auth_rx.clone();
+        let _ = tokio::time::timeout(timeout, rx.changed()).await;
+    }
+
+    pub async fn send_phone(&self, phone: String) -> Result<(), types::Error> {
+        functions::set_authentication_phone_number(phone, None, self.cid()).await
+    }
+
+    pub async fn send_code(&self, code: String) -> Result<(), types::Error> {
+        functions::check_authentication_code(code, self.cid()).await
+    }
+
+    pub async fn send_password(&self, password: String) -> Result<(), types::Error> {
+        functions::check_authentication_password(password, self.cid()).await
+    }
+
+    /// Akkauntdan chiqadi (ulangan bo'lsa `logOut`, aks holda jarayonni to'xtatadi), sessiya fayllarini
+    /// o'chiradi va yangi klient bilan telefon so'rash bosqichiga qaytadi.
+    pub async fn reset(&self) -> anyhow::Result<()> {
+        let old = self.cid();
+        let closing = if self.is_ready() {
+            functions::log_out(old).await
+        } else {
+            functions::close(old).await
+        };
+        if let Err(e) = closing {
+            tracing::warn!(error = %e.message, "TDLib yopish so'rovi xato qaytardi");
+        }
+        let mut rx = self.auth_rx.clone();
+        let closed = tokio::time::timeout(Duration::from_secs(30), async {
+            rx.wait_for(|s| matches!(s, Some(AuthorizationState::Closed))).await.map(|_| ())
+        })
+        .await;
+        if !matches!(closed, Ok(Ok(()))) {
+            bail!("TDLib 30 soniyada yopilmadi");
+        }
+        for dir in ["db", "files"] {
+            let _ = std::fs::remove_dir_all(self.cfg.tdlib_dir.join(dir));
+        }
+        let new = tdlib_rs::create_client();
+        self.client_id.store(new, Ordering::SeqCst);
+        let _ = self.auth_tx.send(None);
+        let _ = functions::set_log_verbosity_level(1, new).await;
+        // Yangi klientning birinchi holati `client_id` saqlanmasdan oldin kelib, tashlab yuborilgan bo'lishi mumkin
+        // (poyga) — shuning uchun joriy holatni to'g'ridan-to'g'ri so'raymiz, aks holda telefon bosqichi chiqmay qoladi.
+        if let Ok(st) = functions::get_authorization_state(new).await {
+            let _ = self.auth_tx.send(Some(st));
+        }
+        self.set_parameters().await
+    }
+
+    /// Ulangan akkaunt: ism, username va telefon (oxirgi 4 raqamdan boshqasi yashirin)
+    pub async fn account(&self) -> anyhow::Result<AccountInfo> {
+        let enums::User::User(u) = functions::get_me(self.cid()).await.map_err(|e| anyhow!(e.message))?;
+        Ok(AccountInfo {
+            name: format!("{} {}", u.first_name, u.last_name).trim().to_string(),
+            username: u.usernames.as_ref().and_then(|n| n.active_usernames.first().cloned()),
+            phone: mask_phone(&u.phone_number),
+        })
+    }
+
     pub async fn me(&self) -> anyhow::Result<String> {
-        let enums::User::User(u) = functions::get_me(self.client_id)
+        let enums::User::User(u) = functions::get_me(self.cid())
             .await
             .map_err(|e| anyhow!(e.message))?;
         let username = u
@@ -181,7 +279,7 @@ impl Telegram {
         display_name: &str,
     ) -> anyhow::Result<Recipient> {
         if let Some(uid) = cached_user_id
-            && let Ok(enums::Chat::Chat(chat)) = functions::create_private_chat(uid, false, self.client_id).await
+            && let Ok(enums::Chat::Chat(chat)) = functions::create_private_chat(uid, false, self.cid()).await
         {
             return Ok(Recipient {
                 chat_id: chat.id,
@@ -190,7 +288,7 @@ impl Telegram {
         }
         let mut errors = Vec::new();
         if let Some(u) = username {
-            match functions::search_public_chat(u.to_string(), self.client_id).await {
+            match functions::search_public_chat(u.to_string(), self.cid()).await {
                 Ok(enums::Chat::Chat(chat)) => {
                     if let ChatType::Private(p) = chat.r#type {
                         return Ok(Recipient {
@@ -209,10 +307,10 @@ impl Telegram {
             first_name: display_name.to_string(),
             ..Default::default()
         };
-        match functions::import_contacts(vec![contact], self.client_id).await {
+        match functions::import_contacts(vec![contact], self.cid()).await {
             Ok(enums::ImportedContacts::ImportedContacts(r)) => match r.user_ids.first() {
                 Some(&uid) if uid != 0 => {
-                    let enums::Chat::Chat(chat) = functions::create_private_chat(uid, false, self.client_id)
+                    let enums::Chat::Chat(chat) = functions::create_private_chat(uid, false, self.cid())
                         .await
                         .map_err(|e| anyhow!(e.message))?;
                     return Ok(Recipient {
@@ -258,7 +356,7 @@ impl Telegram {
 
     /// Xabar yuboradi va Telegram serveri qabul qilganini (MessageSendSucceeded) kutadi.
     async fn send(&self, chat_id: i64, content: InputMessageContent, timeout: Duration) -> anyhow::Result<()> {
-        let enums::Message::Message(msg) = functions::send_message(chat_id, None, None, None, content, self.client_id)
+        let enums::Message::Message(msg) = functions::send_message(chat_id, None, None, None, content, self.cid())
             .await
             .map_err(|e| anyhow!("sendMessage: {}", e.message))?;
         let temp_id = msg.id;
@@ -275,10 +373,12 @@ impl Telegram {
     }
 }
 
-fn handle_update(update: Update, auth_tx: &watch::Sender<Option<AuthorizationState>>, results: &SendResults) {
+fn handle_update(update: Update, current: bool, auth_tx: &watch::Sender<Option<AuthorizationState>>, results: &SendResults) {
     match update {
         Update::AuthorizationState(u) => {
-            let _ = auth_tx.send(Some(u.authorization_state));
+            if current {
+                let _ = auth_tx.send(Some(u.authorization_state));
+            }
         }
         Update::MessageSendSucceeded(u) => {
             results.lock().unwrap().insert(u.old_message_id, Ok(()));
@@ -300,4 +400,17 @@ fn ask(prompt: &str) -> String {
     let mut s = String::new();
     std::io::stdin().read_line(&mut s).ok();
     s.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mask_phone;
+
+    #[test]
+    fn phone_is_masked_except_last_four() {
+        assert_eq!(mask_phone("998901234567"), "+••••••••4567");
+        assert_eq!(mask_phone("+998901234567"), "+••••••••4567");
+        assert_eq!(mask_phone("12"), "+12");
+        assert_eq!(mask_phone(""), "+");
+    }
 }

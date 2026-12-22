@@ -15,6 +15,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppChatbotRouteImport } from './routes/_app/chatbot'
 import { Route as AppCoursesRouteImport } from './routes/_app/courses'
+import { Route as AppDebtorsRouteImport } from './routes/_app/debtors'
 import { Route as AppLeadsRouteImport } from './routes/_app/leads'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -28,6 +29,7 @@ import { Route as AppStaffIdRouteImport } from './routes/_app/staff/$id'
 import { Route as AppStudentsIndexRouteImport } from './routes/_app/students/index'
 import { Route as AppStudentsIdRouteImport } from './routes/_app/students/$id'
 import { Route as AppStudentsNewRouteImport } from './routes/_app/students/new'
+import { Route as AppTeachersIndexRouteImport } from './routes/_app/teachers/index'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -56,6 +58,11 @@ const AppChatbotRoute = AppChatbotRouteImport.update({
 const AppCoursesRoute = AppCoursesRouteImport.update({
   id: '/courses',
   path: '/courses',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDebtorsRoute = AppDebtorsRouteImport.update({
+  id: '/debtors',
+  path: '/debtors',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLeadsRoute = AppLeadsRouteImport.update({
@@ -123,6 +130,11 @@ const AppStudentsNewRoute = AppStudentsNewRouteImport.update({
   path: '/students/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTeachersIndexRoute = AppTeachersIndexRouteImport.update({
+  id: '/teachers/',
+  path: '/teachers/',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -130,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AppAccountRoute
   '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
+  '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
@@ -143,12 +156,14 @@ export interface FileRoutesByFullPath {
   '/groups/': typeof AppGroupsIndexRoute
   '/staff/': typeof AppStaffIndexRoute
   '/students/': typeof AppStudentsIndexRoute
+  '/teachers/': typeof AppTeachersIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/account': typeof AppAccountRoute
   '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
+  '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
@@ -163,6 +178,7 @@ export interface FileRoutesByTo {
   '/groups': typeof AppGroupsIndexRoute
   '/staff': typeof AppStaffIndexRoute
   '/students': typeof AppStudentsIndexRoute
+  '/teachers': typeof AppTeachersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -171,6 +187,7 @@ export interface FileRoutesById {
   '/_app/account': typeof AppAccountRoute
   '/_app/chatbot': typeof AppChatbotRoute
   '/_app/courses': typeof AppCoursesRoute
+  '/_app/debtors': typeof AppDebtorsRoute
   '/_app/leads': typeof AppLeadsRoute
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -185,6 +202,7 @@ export interface FileRoutesById {
   '/_app/groups/': typeof AppGroupsIndexRoute
   '/_app/staff/': typeof AppStaffIndexRoute
   '/_app/students/': typeof AppStudentsIndexRoute
+  '/_app/teachers/': typeof AppTeachersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -194,6 +212,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/chatbot'
     | '/courses'
+    | '/debtors'
     | '/leads'
     | '/notifications'
     | '/settings'
@@ -207,12 +226,14 @@ export interface FileRouteTypes {
     | '/groups/'
     | '/staff/'
     | '/students/'
+    | '/teachers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/account'
     | '/chatbot'
     | '/courses'
+    | '/debtors'
     | '/leads'
     | '/notifications'
     | '/settings'
@@ -227,6 +248,7 @@ export interface FileRouteTypes {
     | '/groups'
     | '/staff'
     | '/students'
+    | '/teachers'
   id:
     | '__root__'
     | '/_app'
@@ -234,6 +256,7 @@ export interface FileRouteTypes {
     | '/_app/account'
     | '/_app/chatbot'
     | '/_app/courses'
+    | '/_app/debtors'
     | '/_app/leads'
     | '/_app/notifications'
     | '/_app/settings'
@@ -248,6 +271,7 @@ export interface FileRouteTypes {
     | '/_app/groups/'
     | '/_app/staff/'
     | '/_app/students/'
+    | '/_app/teachers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -297,6 +321,13 @@ declare module '@tanstack/react-router' {
       path: '/courses'
       fullPath: '/courses'
       preLoaderRoute: typeof AppCoursesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/debtors': {
+      id: '/_app/debtors'
+      path: '/debtors'
+      fullPath: '/debtors'
+      preLoaderRoute: typeof AppDebtorsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/leads': {
@@ -390,6 +421,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStudentsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/teachers/': {
+      id: '/_app/teachers/'
+      path: '/teachers'
+      fullPath: '/teachers/'
+      preLoaderRoute: typeof AppTeachersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -397,6 +435,7 @@ interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
   AppChatbotRoute: typeof AppChatbotRoute
   AppCoursesRoute: typeof AppCoursesRoute
+  AppDebtorsRoute: typeof AppDebtorsRoute
   AppLeadsRoute: typeof AppLeadsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -411,12 +450,14 @@ interface AppRouteChildren {
   AppGroupsIndexRoute: typeof AppGroupsIndexRoute
   AppStaffIndexRoute: typeof AppStaffIndexRoute
   AppStudentsIndexRoute: typeof AppStudentsIndexRoute
+  AppTeachersIndexRoute: typeof AppTeachersIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
   AppChatbotRoute: AppChatbotRoute,
   AppCoursesRoute: AppCoursesRoute,
+  AppDebtorsRoute: AppDebtorsRoute,
   AppLeadsRoute: AppLeadsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppSettingsRoute: AppSettingsRoute,
@@ -431,6 +472,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppGroupsIndexRoute: AppGroupsIndexRoute,
   AppStaffIndexRoute: AppStaffIndexRoute,
   AppStudentsIndexRoute: AppStudentsIndexRoute,
+  AppTeachersIndexRoute: AppTeachersIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

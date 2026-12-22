@@ -21,10 +21,11 @@ use crate::{
     auth::{AuthUser, Role},
     domain::{
         audio::{self, ANALYST_SYSTEM, Analysis},
+        voices::Voices,
         llm::{self, Failure, Msg},
     },
     error::{AppError, AppResult},
-    modules::{audit, chat, lesson_plan},
+    modules::{audit, chat, lesson_plan, voices},
     state::AppState,
 };
 
@@ -77,12 +78,12 @@ pub struct Overview {
 type AudioRow = (Uuid, String, String, Option<i32>, Option<String>); // id, hash, status, duration_ms, error
 type PlanRow = (i32, String, String); // position, title, content
 
-fn item_states(plan: &[PlanRow], rows: &[AudioRow], max_chars: usize) -> Vec<ItemState> {
+fn item_states(plan: &[PlanRow], rows: &[AudioRow], max_chars: usize, sig: Option<&str>) -> Vec<ItemState> {
     let by_hash: HashMap<&str, &AudioRow> = rows.iter().map(|r| (r.1.as_str(), r)).collect();
     plan.iter()
         .map(|(position, title, content)| {
             let chars = audio::prepare_text(title, content).chars().count();
-            let row = by_hash.get(audio::content_hash(title, content).as_str());
+            let row = by_hash.get(audio::content_hash_with(title, content, sig).as_str());
             ItemState {
                 position: *position,
                 status: row.map(|r| r.2.clone()).unwrap_or_else(|| "none".into()),
@@ -137,7 +138,12 @@ async fn build_overview(st: &AppState, group_id: Uuid) -> AppResult<Overview> {
         used_today: used_today(st, group_id).await?,
         ai_ready: chat::chat_llm(st).await.is_some(),
         tts_ready: tts_ready(st).await,
-        items: item_states(&plan_rows(st, group_id).await?, &rows, st.cfg.audio.max_chars),
+        items: item_states(
+            &plan_rows(st, group_id).await?,
+            &rows,
+            st.cfg.audio.max_chars,
+            voices::for_group(st, group_id).await?.signature().as_deref(),
+        ),
     })
 }
 
@@ -176,7 +182,7 @@ pub async fn queue_item(
     if chars > st.cfg.audio.max_chars {
         return Err(AppError::bad(format!("Matn juda uzun (audio uchun {} belgigacha)", st.cfg.audio.max_chars)));
     }
-    let hash = audio::content_hash(title, content);
+    let hash = audio::content_hash_with(title, content, voices::for_group(st, group_id).await?.signature().as_deref());
 
     let mut tx = st.db.begin().await?;
     let existing: Option<(Uuid, String)> =
@@ -272,7 +278,8 @@ pub async fn generate(
             .bind(id)
             .fetch_all(&st.db)
             .await?;
-    Ok(Json(item_states(std::slice::from_ref(item), &rows, st.cfg.audio.max_chars).remove(0)))
+    let sig = voices::for_group(&st, id).await?.signature();
+    Ok(Json(item_states(std::slice::from_ref(item), &rows, st.cfg.audio.max_chars, sig.as_deref()).remove(0)))
 }
 
 /// Audiosi yo'q (yoki xato bilan tugagan) hamma darslarni navbatga qo'yadi; limit/kalit tugasa to'xtaydi
@@ -285,7 +292,8 @@ pub async fn generate_all(user: AuthUser, State(st): State<AppState>, Path(id): 
             .fetch_all(&st.db)
             .await?;
     let plan = plan_rows(&st, id).await?;
-    let current = item_states(&plan, &existing, st.cfg.audio.max_chars);
+    let sig = voices::for_group(&st, id).await?.signature();
+    let current = item_states(&plan, &existing, st.cfg.audio.max_chars, sig.as_deref());
     for (item, now) in plan.iter().zip(&current) {
         if now.empty || now.too_long || matches!(now.status.as_str(), "ready" | "queued" | "processing") {
             continue;
@@ -357,7 +365,7 @@ pub async fn analyse_text<A: Analyst>(a: &A, text: &str) -> Result<Analysis, &'s
     Ok(audio::merge(&parts, text))
 }
 
-async fn synthesize(st: &AppState, hash: &str, text: &str, an: &Analysis) -> Result<(i32, Value), &'static str> {
+async fn synthesize(st: &AppState, hash: &str, text: &str, an: &Analysis, voices: &Voices) -> Result<(i32, Value), &'static str> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(1200))
         .build()
@@ -365,7 +373,10 @@ async fn synthesize(st: &AppState, hash: &str, text: &str, an: &Analysis) -> Res
     let others: Vec<Value> = an.others.iter().map(|o| json!({ "text": o.text, "lang": o.lang })).collect();
     let mut rq = client
         .post(format!("{}/synthesize", st.cfg.audio.tts_url))
-        .json(&json!({ "job": hash, "text": text, "main": an.main, "others": others }));
+        .json(&json!({
+            "job": hash, "text": text, "main": an.main, "others": others,
+            "voices": { "uz": voices.uz, "en": voices.en, "ru": voices.ru },
+        }));
     if let Some(t) = &st.cfg.audio.tts_token {
         rq = rq.header("X-TTS-Token", t);
     }
@@ -393,20 +404,21 @@ async fn fail(st: &AppState, id: Uuid, code: &str) {
 
 /// Bitta vazifani bajaradi (navbatdagi `queued` qator). Natija bazaga yoziladi, xato — `failed` + kod.
 pub async fn run_job<A: Analyst>(st: &AppState, id: Uuid, analyst: &A) {
-    let row: Option<(String, Option<String>)> = sqlx::query_as(
+    let row: Option<(String, Option<String>, Uuid)> = sqlx::query_as(
         "UPDATE lesson_audio SET status = 'processing', error = NULL, updated_at = now()
-         WHERE id = $1 AND status = 'queued' RETURNING text_hash, input",
+         WHERE id = $1 AND status = 'queued' RETURNING text_hash, input, group_id",
     )
     .bind(id)
     .fetch_optional(&st.db)
     .await
     .ok()
     .flatten();
-    let Some((hash, input)) = row else { return };
+    let Some((hash, input, group_id)) = row else { return };
     let Some(text) = input else { return fail(st, id, "internal").await };
     let result = async {
+        let chosen = voices::for_group(st, group_id).await.map_err(|_| "internal")?;
         let an = analyse_text(analyst, &text).await?;
-        synthesize(st, &hash, &text, &an).await
+        synthesize(st, &hash, &text, &an, &chosen).await
     }
     .await;
     match result {
@@ -550,6 +562,7 @@ mod tests {
     use crate::{
         config::Config,
         modules::lesson_plan::{PlanInput, PlanItemInput},
+        modules::voices::VoicesInput,
         test_support::{self as ts, person_in},
     };
 
@@ -558,6 +571,55 @@ mod tests {
         async fn analyse(&self, _chunk: &str) -> Result<String, &'static str> {
             self.0.clone()
         }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn chosen_voices_reach_the_tts_service_and_make_old_audio_stale(db: sqlx::PgPool) {
+        let (st, dir) = state(db.clone(), "");
+        let (url, seen) = fake_tts(dir.clone(), 200).await;
+        let mut cfg = (*st.cfg).clone();
+        cfg.audio.tts_url = url;
+        let st = AppState::for_test_with(db.clone(), cfg);
+        let w = world(&db).await;
+        let it = add_item(&db, w.group, 1, "1-dars", "JavaScript dasturlash tilida 2 ta modul bor.").await;
+
+        // tanlanmagan — standart ovozlar, hash eskicha
+        let Queued::Started(id) = queue_item(&st, &w.teacher, w.group, &it, false, true).await.unwrap() else { panic!() };
+        run_job(&st, id, &FakeAnalyst(Ok(GOOD.into()))).await;
+        assert_eq!(seen.lock().unwrap()[0]["voices"], json!({ "uz": "uz-UZ-MadinaNeural", "en": "en-US-AriaNeural", "ru": "ru-RU-SvetlanaNeural" }));
+        let (_, hash): (String, String) = sqlx::query_as("SELECT status, text_hash FROM lesson_audio WHERE id = $1").bind(id).fetch_one(&db).await.unwrap();
+        assert_eq!(hash, audio::content_hash("1-dars", "JavaScript dasturlash tilida 2 ta modul bor."));
+
+        // faqat owner/admin tanlaydi; noto'g'ri yoki tilga mos kelmaydigan ovoz rad etiladi
+        let pick = |en: &str| VoicesInput { uz: None, en: Some(en.into()), ru: None };
+        for u in [&w.teacher, &w.manager, &w.student] {
+            assert!(matches!(voices::put(u.clone(), State(st.clone()), Json(pick("en-US-EmmaNeural"))).await, Err(AppError::Forbidden)));
+            assert!(matches!(voices::get(u.clone(), State(st.clone())).await, Err(AppError::Forbidden)));
+        }
+        assert!(matches!(voices::put(w.admin.clone(), State(st.clone()), Json(pick("uz-UZ-SardorNeural"))).await, Err(AppError::BadRequest(_))));
+        assert!(matches!(voices::put(w.admin.clone(), State(st.clone()), Json(pick("en-US-X'; DROP--Neural"))).await, Err(AppError::BadRequest(_))));
+        let saved = voices::put(w.admin.clone(), State(st.clone()), Json(pick("en-US-EmmaNeural"))).await.unwrap().0;
+        assert_eq!((saved.selected.en.as_str(), saved.selected.uz.as_str()), ("en-US-EmmaNeural", "uz-UZ-MadinaNeural"));
+
+        // boshqa admin (boshqa biznes) ovozlari ta'sirlanmaydi
+        let other = ts::person(&db, Role::Admin, "adm2").await;
+        assert_eq!(voices::get(other, State(st.clone())).await.unwrap().0.selected, Voices::default());
+
+        // eski audio eskirdi: holat "none", qayta yaratsa — yangi hash va yangi ovoz uzatiladi
+        let ov = overview(w.teacher.clone(), State(st.clone()), Path(w.group)).await.unwrap().0;
+        assert_eq!(ov.items[0].status, "none", "ovoz almashdi — eski audio mos emas");
+        let Queued::Started(id2) = queue_item(&st, &w.teacher, w.group, &it, false, true).await.unwrap() else { panic!() };
+        run_job(&st, id2, &FakeAnalyst(Ok(GOOD.into()))).await;
+        let sent = seen.lock().unwrap().last().unwrap().clone();
+        assert_eq!(sent["voices"]["en"], "en-US-EmmaNeural");
+        assert_ne!(sent["job"], hash.as_str());
+        let ov = overview(w.teacher.clone(), State(st.clone()), Path(w.group)).await.unwrap().0;
+        assert_eq!(ov.items[0].status, "ready");
+
+        // standartga qaytsa — eski audio yana mos keladi (hash eskicha)
+        let _ = voices::put(w.admin.clone(), State(st.clone()), Json(pick("en-US-AriaNeural"))).await.unwrap();
+        let ov = overview(w.teacher.clone(), State(st.clone()), Path(w.group)).await.unwrap().0;
+        assert_eq!(ov.items[0].status, "ready");
     }
 
     const GOOD: &str = r#"{"main":"uz","others":[{"t":"JavaScript","l":"en"},{"t":"Python","l":"en"}]}"#;

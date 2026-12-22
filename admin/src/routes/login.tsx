@@ -37,11 +37,6 @@ function LoginPage() {
     setCaptchaError(undefined)
     try {
       const { data } = await api.post<{ token: string; user: Person }>("/auth/login", { login, password, ...captcha.payload })
-      if (data.user.role === "student") {
-        toast.error(t.login.studentsSoon)
-        void captcha.refresh()
-        return
-      }
       auth.login(data.token, data.user)
       // Til: shu brauzerda tanlangan bo'lsa — profilga saqlaymiz; yangi qurilma bo'lsa — profildan tiklaymiz
       if (localStorage.getItem("tc_lang")) {

@@ -319,7 +319,9 @@ pub struct PersonDetail {
 
 pub async fn get_one(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<PersonDetail>> {
     let person = load(&st, &user, id).await?;
-    if user.id != id && !user.role.can_manage(person.role) {
+    // Menejer o'qituvchini boshqarmaydi, lekin guruhga biriktirish uchun uni ko'ra oladi (faqat o'qish)
+    let may_view = user.role == Role::Manager && person.role == Role::Teacher;
+    if user.id != id && !may_view && !user.role.can_manage(person.role) {
         return Err(AppError::Forbidden);
     }
     let stats: PersonStats = sqlx::query_as(&format!(
@@ -397,6 +399,18 @@ async fn transfer_open_groups(
     from: Uuid,
     to: Option<Uuid>,
 ) -> AppResult<()> {
+    // O'qituvchi ketishidan oldin: dars berayotgan guruhlari bo'lsa — avval guruhlarga boshqa o'qituvchi biriktiriladi
+    let teaching: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM groups WHERE teacher_id = $1 AND {OPEN_GROUP}"
+    ))
+    .bind(from)
+    .fetch_one(&mut *tx)
+    .await?;
+    if teaching > 0 {
+        return Err(AppError::Conflict(
+            "O'qituvchi tugamagan guruhlarda dars beryapti — avval guruhlariga boshqa o'qituvchi biriktiring".into(),
+        ));
+    }
     let open: i64 = sqlx::query_scalar(&format!(
         "SELECT count(*) FROM groups WHERE manager_id = $1 AND {OPEN_GROUP}"
     ))
@@ -865,6 +879,30 @@ mod db_tests {
             .await
             .unwrap();
         assert!(!leaked);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn teacher_with_open_groups_cannot_leave_until_replaced(db: PgPool) {
+        let st = AppState::for_test(db.clone());
+        let admin = ts::person(&db, Role::Admin, "adm").await;
+        let m = ts::person_in(&db, Role::Manager, "men_a", Some(admin.id)).await;
+        let t1 = ts::person_in(&db, Role::Teacher, "teach_a", Some(admin.id)).await;
+        let t2 = ts::person_in(&db, Role::Teacher, "teach_b", Some(admin.id)).await;
+        let d = NaiveDate::from_ymd_opt(2027, 1, 11).unwrap();
+        let g = ts::group(&db, ts::course_in(&db, admin.id).await, t1.id, m.id, "draft", d, 10).await;
+        let done = ts::group(&db, ts::course_in(&db, admin.id).await, t1.id, m.id, "finished", d, 10).await;
+
+        let mut u = upd();
+        u.status = Some("inactive".into());
+        assert!(matches!(update(admin.clone(), State(st.clone()), Path(t1.id), Json(u)).await, Err(AppError::Conflict(_))));
+        let q = || Query(RemoveQuery { transfer_groups_to: None });
+        assert!(matches!(remove(admin.clone(), State(st.clone()), Path(t1.id), q()).await, Err(AppError::Conflict(_))));
+
+        // Guruhga boshqa o'qituvchi biriktirilgach (tugagan guruh to'siq emas) — o'chiriladi
+        sqlx::query("UPDATE groups SET teacher_id = $2 WHERE id = $1").bind(g).bind(t2.id).execute(&db).await.unwrap();
+        let _ = remove(admin.clone(), State(st.clone()), Path(t1.id), q()).await.unwrap();
+        let kept: Uuid = sqlx::query_scalar("SELECT teacher_id FROM groups WHERE id = $1").bind(done).fetch_one(&db).await.unwrap();
+        assert_eq!(kept, t1.id);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

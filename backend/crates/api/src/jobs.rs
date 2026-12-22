@@ -48,6 +48,11 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
             .execute(&st.db)
             .await?;
     }
+    // Davri boshlangan o'quvchilarga oylik hisob yoziladi (takror yozilmaydi)
+    let accrued = crate::modules::payments::accrue(&st.db, today, None).await?;
+    if accrued > 0 {
+        tracing::info!(charges_created = accrued, "to'lov hisoblari yozildi");
+    }
     sqlx::query("DELETE FROM captchas WHERE expires_at < now() - interval '1 hour'")
         .execute(&st.db)
         .await?;

@@ -19,10 +19,13 @@ pub mod lesson_audio;
 pub mod lesson_plan;
 pub mod lessons;
 pub mod notifications;
+pub mod payments;
 pub mod persons;
 pub mod public;
 pub mod rooms;
 pub mod students;
+pub mod telegram;
+pub mod voices;
 
 pub fn router() -> Router<AppState> {
     let api = Router::new()
@@ -45,6 +48,11 @@ pub fn router() -> Router<AppState> {
         .route("/students/{id}", get(students::get_one))
         .route("/students/{id}/parents", put(students::replace_parents))
         .route("/students/{id}/attendance", get(students::attendance_history))
+        .route("/students/{id}/billing", get(payments::billing))
+        .route("/students/{id}/payments", post(payments::pay))
+        .route("/payments/{id}/void", post(payments::void))
+        .route("/payments/debtors", get(payments::debtors))
+        .route("/payments/remind", post(payments::remind))
         // kurslar
         .route("/courses", get(courses::list).post(courses::create))
         .route(
@@ -61,6 +69,7 @@ pub fn router() -> Router<AppState> {
         .route("/groups/{id}", get(groups::get_one).patch(groups::update))
         .route("/groups/{id}/students", get(groups::students).post(groups::enroll))
         .route("/groups/{id}/students/{student_id}", delete(groups::unenroll))
+        .route("/groups/{id}/students/{student_id}/fee", put(payments::set_fee))
         .route("/groups/{id}/start", post(groups::start))
         .route("/groups/{id}/lessons", get(groups::lessons))
         // dars rejasi (o'qituvchi: o'z guruhi). Fayl — 10 MB gacha, multipart
@@ -74,6 +83,15 @@ pub fn router() -> Router<AppState> {
         .route("/groups/{id}/plan/{position}/audio", post(lesson_audio::generate))
         .route("/lesson-audio/{id}", get(lesson_audio::detail))
         .route("/lesson-audio/{id}/file", get(lesson_audio::file))
+        // Telegram yuboruvchi akkaunt (owner/admin): ulash bosqichlari va uzish
+        .route("/telegram/account", get(telegram::get))
+        .route("/telegram/phone", post(telegram::phone))
+        .route("/telegram/code", post(telegram::code))
+        .route("/telegram/password", post(telegram::password))
+        .route("/telegram/logout", post(telegram::logout))
+        // dars audiosi ovozlari (owner/admin): tanlash va tinglab ko'rish
+        .route("/tts/voices", get(voices::get).put(voices::put))
+        .route("/tts/voices/sample", post(voices::sample))
         // darslar va yo'qlama
         .route("/lessons/today", get(lessons::today))
         .route("/lessons/{id}", patch(lessons::update))

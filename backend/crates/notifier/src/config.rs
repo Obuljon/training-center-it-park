@@ -31,6 +31,8 @@ pub enum TtsConfig {
     /// Istalgan lokal TTS dasturi: matnni stdin'dan oladi, `{out}` ga WAV yozadi, `{lang}` — uz | ru | en.
     /// Masalan: `python3 scripts/mms_tts.py {out}` (facebook/mms-tts-uzb-script_latin)
     Command { cmd: String },
+    /// Loyihadagi lokal ovoz servisi (`tts/`, edge-tts — bepul): `POST {url}/say` mp3 qaytaradi
+    Service { url: String, token: Option<String> },
     /// Ovozli xabar yuborilmaydi, faqat matn
     None,
 }
@@ -52,8 +54,12 @@ impl Config {
             "command" => TtsConfig::Command {
                 cmd: req("TTS_COMMAND")?,
             },
+            "service" => TtsConfig::Service {
+                url: get("TTS_URL").unwrap_or_else(|| "http://127.0.0.1:8090".into()),
+                token: get("TTS_TOKEN"),
+            },
             "none" => TtsConfig::None,
-            other => anyhow::bail!("TTS_PROVIDER noma'lum: {other} (azure | command | none)"),
+            other => anyhow::bail!("TTS_PROVIDER noma'lum: {other} (service | azure | command | none)"),
         };
         Ok(Self {
             database_url: req("DATABASE_URL")?,

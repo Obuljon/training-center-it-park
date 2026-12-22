@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { ExternalLinkIcon, KeyRoundIcon, PlusIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ExternalLinkIcon, KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { KeyChat, PROVIDER_NAMES } from "@/components/key-chat"
 import { PageHeader } from "@/components/page"
+import { TelegramAccount } from "@/components/telegram-account"
+import { TtsVoices } from "@/components/tts-voices"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,8 +23,8 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field, FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -46,6 +48,7 @@ function Settings() {
         <Rooms />
         <Holidays />
         {canManageTelegram && <TelegramAccount />}
+        {canManageTelegram && <TtsVoices />}
         {canManageTelegram && (
           <ApiKeys
             isOwner={role === "owner"}
@@ -213,43 +216,6 @@ function Holidays() {
  * Yuboruvchi Telegram akkaunt — hozircha faqat joy (TELEGRAM_ENABLED o'chiq).
  * Reja: docs/telegram-account.md (telefon → kod → 2FA, uzish/almashtirish).
  */
-function TelegramAccount() {
-  const t = useT()
-  return (
-    <Card aria-disabled="true">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1">
-          {t.settings.tgTitle}
-          <InfoHint help={t.help.tgAccount} />
-        </CardTitle>
-        <CardDescription>{t.settings.tgDesc}</CardDescription>
-        <CardAction>
-          <Badge variant="secondary">{t.settings.tgSoon}</Badge>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup className="opacity-60">
-          <Field orientation="horizontal">
-            <FieldLabel>{t.settings.tgStatus}</FieldLabel>
-            <FieldDescription>{t.settings.tgNotConnected}</FieldDescription>
-          </Field>
-          <div className="flex items-end gap-2">
-            <Field className="flex-1">
-              <FieldLabel htmlFor="tg-phone">{t.settings.tgPhone}</FieldLabel>
-              <Input id="tg-phone" type="tel" placeholder="+998 90 123 45 67" disabled />
-            </Field>
-            <Button type="button" disabled>
-              <SendIcon data-icon="inline-start" />
-              {t.settings.tgConnect}
-            </Button>
-          </div>
-        </FieldGroup>
-      </CardContent>
-    </Card>
-  )
-}
-
-
 function ApiKeys({ isOwner, onTest }: { isOwner: boolean; onTest: (id: string) => void }) {
   const t = useT()
   const { date } = useFmt()

@@ -40,7 +40,11 @@ cargo run --release -p notifier -- run
   To'g'ridan-to'g'ri `ogg-48khz-16bit-mono-opus` qaytaradi. Kerak: `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`.
 - `command` — lokal/bepul: `TTS_COMMAND` matnni stdin'dan oladi va `{out}` ga WAV yozadi; notifier ffmpeg bilan OGG/Opus ga o'giradi.
   Tayyor misol: `scripts/mms_tts.py` (Meta MMS, `facebook/mms-tts-uzb-script_latin`, internetsiz ishlaydi).
+- `service` — loyihadagi lokal `tts/` servisi (edge-tts, bepul): `POST {TTS_URL}/say` mp3 qaytaradi, notifier OGG/Opus ga o'giradi.
+  Servis matnni ovozga berishdan oldin tozalaydi (`tts/speech.py`): `12:30` → "12 30", telefondagi chiziqchalar, qavs, tirnoq va boshqa belgilar aytilmaydi.
 - `none` — faqat matn.
+
+Ovoz xabardan OLDIN tayyorlanadi (`worker::process`): TTS yiqilsa matn yuborilmaydi va qayta urinishda takrorlanmaydi.
 
 Telegram voice note talabi: OGG konteyner + Opus kodek + mono. Boshqa formatda yuborilsa "audio fayl" bo'lib ketadi.
 

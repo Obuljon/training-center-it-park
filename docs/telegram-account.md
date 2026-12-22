@@ -1,7 +1,14 @@
 # Telegram yuboruvchi akkauntni admin paneldan ulash — reja
 
-> Holat: **amalga oshirilmagan.** Hozir xabarnomalar `TELEGRAM_ENABLED=false` bilan o'chiq.
-> Yo'qlama xabarlarni `notification_jobs` ga yozaveradi; notifier ishga tushmaydi.
+> Holat: **amalga oshirilgan** (A variant). Panel: Sozlamalar → Telegram akkaunt. API: `modules/telegram.rs`,
+> notifier: `crates/notifier/src/account.rs`, jadval: `telegram_auth` (migratsiya `20261222000001`).
+> `TELEGRAM_ENABLED=false` bo'lsa notifier ishga tushmaydi va panel "xizmat ishlamayapti" deb ko'rsatadi;
+> yo'qlama xabarlarni `notification_jobs` ga yozaveradi.
+>
+> Reja bilan farqlar: `LISTEN/NOTIFY` o'rniga notifier jadvalni har soniyada so'raydi (+ `heartbeat_at`:
+> panel notifier tirikligini shundan biladi); `logout` endpoint ulanish bosqichida "Bekor qilish" vazifasini ham
+> bajaradi (jarayonni yopib, sessiyani o'chiradi va TDLib klientini qaytadan yaratadi, notifier qayta ishga tushmaydi).
+> Akkaunt butun tizim uchun bitta — uni har qanday owner/admin uzishi mumkin.
 
 ## Maqsad
 
@@ -60,6 +67,13 @@ CREATE TABLE telegram_auth (
 - Papka huquqi `0700`, faqat notifier foydalanuvchisi o'qiydi. Zaxira nusxasiga kiritilmaydi
   (sessiya o'g'irlansa akkaunt o'g'irlanadi) — yo'qolsa qayta ulanadi.
 - `TG_API_ID` / `TG_API_HASH` — faqat `backend/.env` da (git'ga tushmaydi).
+
+## TDLib eski tizimda (glibc < 2.38)
+
+Tayyor `libtdjson` glibc 2.38+ va `libc++` talab qiladi. Ubuntu 22.04 kabi tizimda notifier
+"GLIBC_2.38 not found" bilan ishga tushmaydi. `bash backend/scripts/build-tdlib.sh` TDLib 1.8.61 ni shu yerda
+yig'adi (`backend/data/tdlib-build/`, sudo kerak emas, 20–40 daqiqa), `./start.sh` esa uni `local-tdlib` rejimida
+ishlatadi. Kutubxona mos kelmasa notifier ishga tushirilmaydi (ogohlantirish chiqadi), qolgan tizim ishlayveradi.
 
 ## Yoqish tartibi
 

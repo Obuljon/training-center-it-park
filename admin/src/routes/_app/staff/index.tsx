@@ -44,8 +44,9 @@ function Staff() {
   const search = Route.useSearch()
   const me = auth.getUser()
   const tabs = manageableStaffRoles(me?.role)
-  const creatable = creatableRoles(me?.role)
-  // Default tab — shu rol boshqaradigan eng yuqori rol: owner → adminlar, admin → menejerlar, menejer → o'qituvchilar
+  // Faqat shu sahifada boshqariladigan rollar (o'qituvchilar — alohida "O'qituvchilar" sahifasida)
+  const creatable = creatableRoles(me?.role).filter((r) => tabs.includes(r))
+  // Default tab — shu rol boshqaradigan eng yuqori rol: owner → adminlar, admin → menejerlar, menejer → hech kim (sahifa yopiq)
   const role = staffTab(me?.role, search.role) as Role
   const status = search.status ?? "all"
   const page = search.page ?? 1
@@ -81,8 +82,7 @@ function Staff() {
   const data = list.data
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
   const filtered = !!search.q || status !== "all"
-  const setSearch = (patch: Partial<StaffSearch>) =>
-    navigate({ search: (s) => ({ ...s, ...patch, page: patch.page }) })
+  const setSearch = (patch: Partial<StaffSearch>) => navigate({ search: (s) => ({ ...s, ...patch, page: patch.page }) })
 
   return (
     <>
@@ -107,15 +107,19 @@ function Staff() {
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Tabs value={role} onValueChange={(v) => setSearch({ role: v as Role, page: undefined })}>
-          <TabsList>
-            {tabs.map((r) => (
-              <TabsTrigger key={r} value={r}>
-                {t.rolesPlural[r as keyof typeof t.rolesPlural]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {tabs.length > 1 ? (
+          <Tabs value={role} onValueChange={(v) => setSearch({ role: v as Role, page: undefined })}>
+            <TabsList>
+              {tabs.map((r) => (
+                <TabsTrigger key={r} value={r}>
+                  {t.rolesPlural[r as keyof typeof t.rolesPlural]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : (
+          <span />
+        )}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="flex items-center gap-1">
             <InputGroup className="sm:w-72">
@@ -190,16 +194,10 @@ function Staff() {
                   {data.items.map((p) => (
                     <TableRow key={p.id}>
                       <TableCell className="pl-4">
-                        <Link
-                          to="/staff/$id"
-                          params={{ id: p.id }}
-                          className="font-medium underline-offset-4 hover:underline"
-                        >
+                        <Link to="/staff/$id" params={{ id: p.id }} className="font-medium underline-offset-4 hover:underline">
                           {p.full_name}
                         </Link>
-                        {p.must_change_password && (
-                          <div className="text-xs text-muted-foreground">{t.staff.mustChange}</div>
-                        )}
+                        {p.must_change_password && <div className="text-xs text-muted-foreground">{t.staff.mustChange}</div>}
                       </TableCell>
                       <TableCell className="hidden font-mono text-sm md:table-cell">{p.username ?? "—"}</TableCell>
                       <TableCell className="hidden tabular-nums sm:table-cell">{p.phone ?? "—"}</TableCell>
@@ -213,9 +211,7 @@ function Staff() {
                         </TableCell>
                       )}
                       <TableCell className="pr-4">
-                        <StatusBadge status={p.status}>
-                          {p.status === "active" ? t.common.active : t.common.inactive}
-                        </StatusBadge>
+                        <StatusBadge status={p.status}>{p.status === "active" ? t.common.active : t.common.inactive}</StatusBadge>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -238,12 +234,7 @@ function Staff() {
                   <ChevronLeftIcon data-icon="inline-start" />
                   {t.staff.prev}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= pages}
-                  onClick={() => setSearch({ page: page + 1 })}
-                >
+                <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setSearch({ page: page + 1 })}>
                   {t.staff.next}
                   <ChevronRightIcon data-icon="inline-end" />
                 </Button>

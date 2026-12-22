@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -61,9 +61,19 @@ const GROUP_SELECT: &str = "
     JOIN persons m ON m.id = g.manager_id
     LEFT JOIN rooms r ON r.id = g.room_id";
 
-pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Vec<GroupRow>>> {
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    /// Faqat shu o'qituvchining guruhlari (o'qituvchi sahifasi uchun). O'qituvchi rolida har doim o'zi.
+    pub teacher_id: Option<Uuid>,
+}
+
+pub async fn list(
+    user: AuthUser,
+    State(st): State<AppState>,
+    Query(q): Query<ListQuery>,
+) -> AppResult<Json<Vec<GroupRow>>> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
-    let teacher = (user.role == Role::Teacher).then_some(user.id);
+    let teacher = if user.role == Role::Teacher { Some(user.id) } else { q.teacher_id };
     let rows = sqlx::query_as(&format!(
         "{GROUP_SELECT} WHERE ($1::uuid IS NULL OR g.teacher_id = $1)
            AND ($2::uuid IS NULL OR g.tenant_id = $2) ORDER BY g.created_at DESC"
@@ -412,6 +422,8 @@ pub async fn unenroll(
 ) -> AppResult<Json<serde_json::Value>> {
     user.require(STAFF)?;
     crate::tenant::ensure_group(&st, &user, id).await?;
+    // Chiqishdan oldin boshlangan davr hisobi yozib qo'yiladi (fon vazifasi kechiksa ham yo'qolmasin)
+    crate::modules::payments::accrue(&st.db, st.today(), Some(student_id)).await?;
     sqlx::query("UPDATE enrollments SET status = 'left' WHERE group_id = $1 AND student_id = $2")
         .bind(id)
         .bind(student_id)
@@ -560,4 +572,63 @@ pub async fn lessons(
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{Json, extract::{Path, Query, State}};
+    use chrono::NaiveDate;
+    use serde_json::json;
+
+    use super::*;
+    use crate::{
+        modules::students,
+        state::AppState,
+        test_support::{self as ts, person_in},
+    };
+
+    /// O'qituvchi va o'quvchi guruhsiz, alohida yaratiladi; biriktirish keyin, alohida — bittasi bir nechta guruhga
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn teachers_and_students_exist_alone_and_attach_to_many_groups(db: sqlx::PgPool) {
+        let st = AppState::for_test(db.clone());
+        let admin = ts::person(&db, Role::Admin, "adm1").await;
+        let manager = person_in(&db, Role::Manager, "men1", Some(admin.id)).await;
+        let teacher = person_in(&db, Role::Teacher, "teach1", Some(admin.id)).await;
+        let other_teacher = person_in(&db, Role::Teacher, "teach2", Some(admin.id)).await;
+
+        // O'quvchi yaratiladi: hech qanday guruhsiz (group_id yuborilsa ham e'tiborga olinmaydi)
+        let mk = |name: &str, phone: &str| -> students::CreateStudent {
+            serde_json::from_value(json!({ "full_name": name, "phone": phone, "group_id": Uuid::new_v4() })).unwrap()
+        };
+        let s1 = students::create(manager.clone(), State(st.clone()), Json(mk("Aziz", "+998901110001"))).await.unwrap().0;
+        let s2 = students::create(manager.clone(), State(st.clone()), Json(mk("Bobur", "+998901110002"))).await.unwrap().0;
+        assert!(s1.groups.is_empty() && s2.groups.is_empty(), "yaratish guruhga bog'lanmaydi");
+
+        // Bitta o'qituvchi 3 ta turli kursda (guruhda) dars beradi
+        let mut groups = vec![];
+        for day in [11, 12, 13] {
+            let course = ts::course_in(&db, admin.id).await;
+            groups.push(ts::group(&db, course, teacher.id, manager.id, "draft", NaiveDate::from_ymd_opt(2027, 1, day).unwrap(), 10).await);
+        }
+        // Bitta o'quvchi hammasiga, ikkinchisi faqat bittasiga biriktiriladi
+        for g in &groups {
+            let _ = enroll(manager.clone(), State(st.clone()), Path(*g), Json(EnrollReq { student_ids: vec![s1.person.id] })).await.unwrap();
+        }
+        let _ = enroll(manager.clone(), State(st.clone()), Path(groups[0]), Json(EnrollReq { student_ids: vec![s2.person.id] })).await.unwrap();
+
+        let of = |t: Uuid| Query(ListQuery { teacher_id: Some(t) });
+        let mine = list(admin.clone(), State(st.clone()), of(teacher.id)).await.unwrap().0;
+        assert_eq!(mine.len(), 3, "bir o'qituvchi — 3 ta guruh");
+        assert!(mine.iter().all(|g| g.teacher_id == teacher.id));
+        assert!(list(admin.clone(), State(st.clone()), of(other_teacher.id)).await.unwrap().0.is_empty());
+        assert_eq!(list(admin.clone(), State(st.clone()), Query(ListQuery { teacher_id: None })).await.unwrap().0.len(), 3);
+
+        let d1 = students::get_one(manager.clone(), State(st.clone()), Path(s1.person.id)).await.unwrap().0;
+        let d2 = students::get_one(manager.clone(), State(st.clone()), Path(s2.person.id)).await.unwrap().0;
+        assert_eq!((d1.groups.len(), d2.groups.len()), (3, 1));
+
+        // O'qituvchi o'z guruhlarinigina ko'radi (filtr bilan chetlab o'tib bo'lmaydi)
+        let own = list(teacher.clone(), State(st.clone()), of(other_teacher.id)).await.unwrap().0;
+        assert_eq!(own.len(), 3);
+    }
 }

@@ -77,6 +77,48 @@ Please find out the reason and contact us. Best regards, {n}."
     }
 }
 
+pub struct PaymentMessage<'a> {
+    pub lang: Lang,
+    pub parent_name: &'a str,
+    pub student_name: &'a str,
+    /// Muddati o'tgan summa (butun so'm)
+    pub amount: i64,
+    pub center_name: &'a str,
+}
+
+/// 300000 → "300 000"
+pub fn group_digits(n: i64) -> String {
+    let s = n.abs().to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// To'lov muddati o'tgani haqida ota-onaga eslatma (matn ham, ovoz ham shundan)
+pub fn payment_text(m: &PaymentMessage) -> String {
+    let amount = group_digits(m.amount);
+    let (p, s, n) = (m.parent_name, m.student_name, m.center_name);
+    match m.lang {
+        Lang::Uz => format!(
+            "Assalomu alaykum, {p}. Farzandingiz {s} uchun oylik to'lov muddati o'tgan. Qarz summasi {amount} so'm. \
+Iltimos, to'lovni amalga oshirib qo'ying. Hurmat bilan, {n}."
+        ),
+        Lang::Ru => format!(
+            "Здравствуйте, {p}. По оплате обучения вашего ребёнка {s} есть просрочка. Сумма задолженности {amount} сум. \
+Пожалуйста, внесите оплату. С уважением, {n}."
+        ),
+        Lang::En => format!(
+            "Hello, {p}. The monthly tuition for your child {s} is overdue. The outstanding amount is {amount} UZS. \
+Please make the payment. Best regards, {n}."
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,5 +143,24 @@ mod tests {
         );
         assert!(msg(Lang::Ru).contains("6 января") && msg(Lang::Ru).contains("Здравствуйте"));
         assert!(msg(Lang::En).contains("January 6") && msg(Lang::En).starts_with("Hello"));
+    }
+
+    #[test]
+    fn payment_reminder_has_amount_in_three_languages() {
+        assert_eq!(group_digits(300000), "300 000");
+        assert_eq!(group_digits(950), "950");
+        assert_eq!(group_digits(1250000), "1 250 000");
+        let m = |lang| {
+            payment_text(&PaymentMessage {
+                lang,
+                parent_name: "Karimova Dilnoza",
+                student_name: "Karimov Aziz",
+                amount: 450000,
+                center_name: "IT Park",
+            })
+        };
+        assert!(m(Lang::Uz).contains("450 000 so'm") && m(Lang::Uz).contains("Karimov Aziz"));
+        assert!(m(Lang::Ru).contains("450 000 сум") && m(Lang::Ru).starts_with("Здравствуйте"));
+        assert!(m(Lang::En).contains("450 000 UZS") && m(Lang::En).starts_with("Hello"));
     }
 }

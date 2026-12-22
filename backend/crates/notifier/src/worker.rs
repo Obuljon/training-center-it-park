@@ -2,7 +2,7 @@
 //!
 //! Bir nechta notifier nusxasi ishlasa ham xavfsiz: `FOR UPDATE SKIP LOCKED`.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -27,7 +27,7 @@ struct Job {
 /// Shundan eski kutib qolgan xabarlar yuborilmaydi (send_after bo'yicha). `claim` dagi interval bilan bir xil.
 const EXPIRE_AFTER_HOURS: i32 = 24;
 
-pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Result<()> {
+pub async fn run(cfg: Config, db: PgPool, tg: Arc<Telegram>, tts: Tts) -> anyhow::Result<()> {
     // Avvalgi ishga tushirishda "processing"da qolib ketganlarni qaytaramiz
     sqlx::query("UPDATE notification_jobs SET status='pending' WHERE status='processing'")
         .execute(&db)
@@ -49,6 +49,11 @@ pub async fn run(cfg: Config, db: PgPool, tg: Telegram, tts: Tts) -> anyhow::Res
     tracing::info!(tts = tts.enabled(), "worker ishga tushdi, navbat kuzatilmoqda");
 
     loop {
+        // Akkaunt ulanmagan (yoki uzilgan) bo'lsa navbatga tegmaymiz: xabarlar 'pending' holatida kutadi
+        if !tg.is_ready() {
+            tokio::time::sleep(Duration::from_secs(cfg.poll_interval_secs)).await;
+            continue;
+        }
         match claim(&db).await {
             Ok(Some(job)) => {
                 let id = job.id;
@@ -128,11 +133,17 @@ async fn process(tg: &Telegram, tts: &Tts, db: &PgPool, job: Job) -> anyhow::Res
             .execute(db)
             .await?;
     }
+    // Ovoz AVVAL tayyorlanadi: TTS yiqilsa hali hech narsa yuborilmagan bo'ladi va qayta urinishda
+    // ota-onaga bir xil matn ikki marta bormaydi.
+    let voice = if job.send_voice && tts.enabled() {
+        Some(tts.synthesize(&job.text, &job.language, &job.id.to_string()).await?)
+    } else {
+        None
+    };
     if job.send_text {
         tg.send_text(to.chat_id, &job.text).await?;
     }
-    if job.send_voice && tts.enabled() {
-        let voice = tts.synthesize(&job.text, &job.language, &job.id.to_string()).await?;
+    if let Some(voice) = voice {
         tg.send_voice(to.chat_id, &voice.path, voice.duration_secs).await?;
     }
     Ok(())

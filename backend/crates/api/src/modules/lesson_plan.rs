@@ -129,7 +129,9 @@ pub async fn put(
         .await?;
     }
     // Matni o'zgargan yoki o'chirilgan darslarning audiosi eskirgan: qatori o'chadi (fayl keyin tozalanadi)
-    let hashes: Vec<String> = rows.iter().map(|(title, content, ..)| crate::domain::audio::content_hash(title, content)).collect();
+    let sig = crate::modules::voices::for_group(&st, id).await?.signature();
+    let hashes: Vec<String> =
+        rows.iter().map(|(title, content, ..)| crate::domain::audio::content_hash_with(title, content, sig.as_deref())).collect();
     sqlx::query("DELETE FROM lesson_audio WHERE group_id = $1 AND NOT (text_hash = ANY($2))")
         .bind(id)
         .bind(&hashes)

@@ -6,7 +6,10 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { AssignStudentToGroups } from "@/components/assign-groups"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
+import { StudentAccess } from "@/components/student-access"
+import { StudentBilling } from "@/components/student-billing"
 import { ParentsFields, makeParentSchema } from "@/components/parents-fields"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -106,7 +109,21 @@ function StudentPage() {
           <TabsTrigger value="parents">{t.students.tabParents}</TabsTrigger>
           <TabsTrigger value="groups">{t.students.tabGroups}</TabsTrigger>
           <TabsTrigger value="attendance">{t.students.tabAttendance}</TabsTrigger>
+          {staff && <TabsTrigger value="billing">{t.pay.tab}</TabsTrigger>}
+          {staff && <TabsTrigger value="access">{t.access.tab}</TabsTrigger>}
         </TabsList>
+
+        {staff && (
+          <TabsContent value="billing">
+            <StudentBilling studentId={s.id} />
+          </TabsContent>
+        )}
+
+        {staff && (
+          <TabsContent value="access" className="max-w-3xl">
+            <StudentAccess student={s} />
+          </TabsContent>
+        )}
 
         <TabsContent value="parents">
           {staff ? (
@@ -147,6 +164,14 @@ function StudentPage() {
         </TabsContent>
 
         <TabsContent value="groups">
+          {staff && (
+            <div className="mb-3 flex justify-end">
+              <AssignStudentToGroups
+                studentId={id}
+                enrolled={s.groups.filter((g) => g.enrollment_status === "active").map((g) => g.group_id)}
+              />
+            </div>
+          )}
           <Card className="py-0">
             <CardContent className="px-0">
               <Table>

@@ -10,6 +10,7 @@
 //! `TELEGRAM_ENABLED` true bo'lmasa (default) Telegram bilan bog'liq buyruqlar darhol chiqib ketadi:
 //! login so'ralmaydi, TDLib ishga tushmaydi. Yo'qlama xabarlarni navbatga yozaveradi.
 
+mod account;
 mod config;
 mod telegram;
 mod tts;
@@ -80,12 +81,15 @@ async fn main() -> anyhow::Result<()> {
             println!("Yuborildi ✓");
         }
         "run" => {
-            tg.authorize(false).await?;
-            tracing::info!("Telegram akkaunt: {}", tg.me().await?);
+            // Akkaunt ulanmagan bo'lsa ham ishga tushadi: ulash paneldan (docs/telegram-account.md),
+            // xabar yuborish akkaunt `Ready` bo'lgach boshlanadi
             let db = sqlx::postgres::PgPoolOptions::new()
                 .max_connections(3)
                 .connect(&cfg.database_url)
                 .await?;
+            account::clear_stale(&db).await.context("telegram_auth jadvali topilmadi — API migratsiyalarini bajaring")?;
+            let tg = std::sync::Arc::new(tg);
+            tokio::spawn(account::serve(db.clone(), tg.clone()));
             let tts = Tts::new(cfg.tts.clone(), cfg.voice_dir.clone())?;
             worker::run(cfg, db, tg, tts).await?;
         }

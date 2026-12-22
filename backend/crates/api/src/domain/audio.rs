@@ -63,10 +63,21 @@ pub fn prepare_text(title: &str, content: &str) -> String {
 }
 
 /// Audio mazmuni: shu hash bir xil bo'lsa audio ham bir xil (fayl nomi ham shu)
+#[cfg(test)]
 pub fn content_hash(title: &str, content: &str) -> String {
+    content_hash_with(title, content, None)
+}
+
+/// Xuddi shunday, lekin tanlangan ovozlar imzosi bilan (`Voices::signature`): ovoz almashsa — hash ham almashadi
+pub fn content_hash_with(title: &str, content: &str, voices_sig: Option<&str>) -> String {
     let mut h = Sha256::new();
     h.update(PIPELINE.as_bytes());
     h.update(b"\n");
+    if let Some(sig) = voices_sig {
+        h.update(b"voices:");
+        h.update(sig.as_bytes());
+        h.update(b"\n");
+    }
     h.update(prepare_text(title, content).as_bytes());
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -225,6 +236,10 @@ mod tests {
         assert_eq!(h, content_hash(" A ", "matn  \r\n"), "bo'sh joy farqi hash'ni o'zgartirmaydi");
         assert_ne!(h, content_hash("B", "matn"));
         assert_ne!(h, content_hash("A", "matn2"));
+        assert_eq!(h, content_hash_with("A", "matn", None), "ovoz tanlanmagan bo'lsa hash eskicha");
+        let e = content_hash_with("A", "matn", Some("en=x"));
+        assert_ne!(h, e, "ovoz almashsa audio qayta yaratiladi");
+        assert_ne!(e, content_hash_with("A", "matn", Some("en=y")));
     }
 
     #[test]

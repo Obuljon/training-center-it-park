@@ -186,13 +186,13 @@ pub struct CreateStudent {
     pub full_name: String,
     pub phone: Option<String>,
     pub birth_date: Option<NaiveDate>,
-    /// Ixtiyoriy: o'quvchi o'z kabinetiga kirishi uchun
+    /// Ixtiyoriy: o'quvchi paneldagi o'z kabinetiga kirishi uchun login (yoki telefon) va vaqtinchalik parol.
+    /// Parol berilsa — birinchi kirishda o'quvchi uni almashtiradi.
+    pub username: Option<String>,
     pub password: Option<String>,
     /// Ota-ona nazorati bo'limi
     #[serde(default)]
     pub parents: Vec<ParentInput>,
-    /// Ixtiyoriy: darhol guruhga qo'shish
-    pub group_id: Option<Uuid>,
 }
 
 pub async fn create(
@@ -204,22 +204,36 @@ pub async fn create(
     for p in &req.parents {
         validate_parent(p)?;
     }
+    // Kirish ma'lumoti: parol berilsa login yoki telefon ham bo'lishi shart; loginsiz parolning foydasi yo'q
+    let login = req.username.as_deref().map(|u| u.trim().to_lowercase()).filter(|u| !u.is_empty());
+    let pass = req.password.as_deref().filter(|p| !p.is_empty());
+    let has_phone = req.phone.as_deref().is_some_and(|p| p.chars().filter(char::is_ascii_digit).count() >= 9);
+    match (&login, pass) {
+        (Some(l), Some(p)) => {
+            crate::modules::auth::validate_login(l)?;
+            crate::modules::auth::validate_password(p, Some(l))?;
+        }
+        (Some(_), None) => return Err(AppError::bad("Vaqtinchalik parol kiriting")),
+        (None, Some(p)) => {
+            if !has_phone {
+                return Err(AppError::bad("Parol berish uchun login yoki telefon raqam kiriting"));
+            }
+            crate::modules::auth::validate_password(p, None)?;
+        }
+        (None, None) => {}
+    }
     let person_req = CreatePerson {
-        password: req.password,
+        username: login,
+        password: req.password.filter(|p| !p.is_empty()),
         birth_date: req.birth_date,
         ..CreatePerson::basic(req.full_name, req.phone, Role::Student)
     };
     person_req.validate()?;
 
-    if let Some(gid) = req.group_id {
-        crate::tenant::ensure_group(&st, &user, gid).await?;
-    }
+    // O'quvchi guruhsiz, alohida yaratiladi; guruhga biriktirish — alohida qadam (POST /groups/{id}/students)
     let mut tx = st.db.begin().await?;
     let person = insert_person(&mut tx, &user, &person_req).await?;
     let parents = insert_parents(&mut tx, person.id, &req.parents).await?;
-    if let Some(gid) = req.group_id {
-        crate::modules::groups::enroll_in_tx(&mut tx, gid, person.id).await?;
-    }
     tx.commit().await?;
     let groups = load_groups(&st, person.id).await?;
     Ok(Json(StudentDetail {
@@ -360,3 +374,51 @@ mod tests {
         assert_eq!(normalize_username("  "), None);
     }
 }
+
+/// O'quvchiga kirish ma'lumoti berish: login + vaqtinchalik parol (birinchi kirishda almashtiriladi)
+#[cfg(test)]
+mod db_tests {
+    use axum::extract::{Json, State};
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::{auth::Role, test_support as ts};
+
+    fn req(name: &str, phone: Option<&str>, username: Option<&str>, password: Option<&str>) -> CreateStudent {
+        CreateStudent {
+            full_name: name.into(),
+            phone: phone.map(Into::into),
+            birth_date: None,
+            username: username.map(Into::into),
+            password: password.map(Into::into),
+            parents: vec![],
+        }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn student_gets_login_and_must_change_password(db: PgPool) {
+        let st = AppState::for_test(db.clone());
+        let admin = ts::person(&db, Role::Admin, "adm").await;
+
+        // Kirish ma'lumotisiz ham yaratiladi
+        let plain = create(admin.clone(), State(st.clone()), Json(req("Oddiy Oquvchi", None, None, None))).await.unwrap();
+        assert!(!plain.0.person.must_change_password);
+
+        // Login + parol: birinchi kirishda almashtirish shart
+        let d = create(admin.clone(), State(st.clone()), Json(req("Login Oquvchi", None, Some("Oquvchi.Bir"), Some("Vaqtinchalik1"))))
+            .await
+            .unwrap();
+        assert_eq!(d.0.person.username.as_deref(), Some("oquvchi.bir"));
+        assert!(d.0.person.must_change_password);
+
+        // Loginsiz parol — telefon bo'lsa bo'ladi, bo'lmasa xato
+        assert!(create(admin.clone(), State(st.clone()), Json(req("A Oquvchi", None, None, Some("Vaqtinchalik1")))).await.is_err());
+        assert!(create(admin.clone(), State(st.clone()), Json(req("B Oquvchi", Some("+998909991234"), None, Some("Vaqtinchalik1")))).await.is_ok());
+        // Parolsiz login va zaif parol — xato
+        assert!(create(admin.clone(), State(st.clone()), Json(req("C Oquvchi", None, Some("c.oquvchi"), None))).await.is_err());
+        assert!(create(admin.clone(), State(st.clone()), Json(req("D Oquvchi", None, Some("d.oquvchi"), Some("123")))).await.is_err());
+        // Login band bo'lsa — xato
+        assert!(create(admin.clone(), State(st.clone()), Json(req("E Oquvchi", None, Some("oquvchi.bir"), Some("Vaqtinchalik1")))).await.is_err());
+    }
+}
+

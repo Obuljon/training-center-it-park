@@ -13,6 +13,7 @@ import {
   UsersRoundIcon,
 } from "lucide-react"
 
+import { StudentAudios } from "@/components/student-audios"
 import {
   AtRisk,
   AttendanceChart,
@@ -344,6 +345,7 @@ function StudentView({ d }: { d: StudentDashboard }) {
           )}
         </ListCard>
       </div>
+      <StudentAudios groups={d.groups} />
     </div>
   )
 }

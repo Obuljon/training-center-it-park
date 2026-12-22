@@ -17,6 +17,7 @@ import { toast } from "sonner"
 
 import { InfoHint, LabelInfo, TitleInfo } from "@/components/info-hint"
 import { EmptyState, StatusBadge, TableSkeleton } from "@/components/page"
+import { TeacherGroups } from "@/components/assign-groups"
 import { StaffSheet } from "@/components/staff-sheet"
 import {
   AlertDialog,
@@ -41,7 +42,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useT } from "@/i18n"
 import { api, errorMessage, type AuditRow, type Page, type Person, type PersonDetail } from "@/lib/api"
-import { auth, canManage } from "@/lib/auth"
+import { auth, canManage, isStaff } from "@/lib/auth"
 import { useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/staff/$id")({ component: StaffDetailPage })
@@ -65,7 +66,8 @@ function StaffDetailPage() {
   const audit = useQuery({
     queryKey: ["person", id, "audit"],
     queryFn: () => api.get<AuditRow[]>(`/persons/${id}/audit`).then((r) => r.data),
-    enabled: detail.isSuccess,
+    // Tarix faqat shu odamni boshqara oladiganlarga (menejer o'qituvchini faqat ko'radi)
+    enabled: detail.isSuccess && !!detail.data && (detail.data.id === me?.id || canManage(me?.role, detail.data.role)),
   })
   const p = detail.data
   const manageable = !!p && p.id !== me?.id && canManage(me?.role, p.role)
@@ -127,12 +129,12 @@ function StaffDetailPage() {
           {p.role === "admin" ? (
             <Link to="/admins">
               <ArrowLeftIcon data-icon="inline-start" />
-              {t.staffDetail.back}
+              {t.nav.admins}
             </Link>
           ) : (
-            <Link to="/staff" search={{ role: p.role }}>
+            <Link {...(p.role === "teacher" ? { to: "/teachers" } : { to: "/staff", search: { role: p.role } })}>
               <ArrowLeftIcon data-icon="inline-start" />
-              {t.staffDetail.back}
+              {p.role === "teacher" ? t.nav.teachers : t.staffDetail.back}
             </Link>
           )}
         </Button>
@@ -215,6 +217,9 @@ function StaffDetailPage() {
         </Card>
       </div>
 
+      {p.role === "teacher" && <TeacherGroups teacherId={p.id} canAssign={isStaff(me?.role)} />}
+
+      {(manageable || p.id === me?.id) && (
       <Card>
         <CardHeader>
           <CardTitle>
@@ -253,6 +258,7 @@ function StaffDetailPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       <StaffSheet open={dialog === "edit"} onOpenChange={(v) => setDialog(v ? "edit" : null)} mode="edit" person={p} />
 
@@ -466,6 +472,7 @@ function DeleteDialog({
       qc.invalidateQueries({ queryKey: ["persons"] })
       onOpenChange(false)
       if (person.role === "admin") navigate({ to: "/admins" })
+      else if (person.role === "teacher") navigate({ to: "/teachers" })
       else navigate({ to: "/staff", search: { role: person.role } })
     },
     onError: (e) => toast.error(errorMessage(e)),

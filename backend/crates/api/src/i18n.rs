@@ -21,6 +21,14 @@ pub enum Lang {
 }
 
 impl Lang {
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Uz => "uz",
+            Lang::Ru => "ru",
+            Lang::En => "en",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Lang> {
         match s.trim().get(..2)?.to_ascii_lowercase().as_str() {
             "uz" => Some(Lang::Uz),
@@ -65,6 +73,88 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    ("Oylik summa noto'g'ri", "Неверная ежемесячная сумма", "The monthly amount is invalid"),
+    (
+        "To'lov boshlanadigan sana juda uzoq kelajakda",
+        "Дата начала оплаты слишком далеко в будущем",
+        "The billing start date is too far in the future",
+    ),
+    ("To'lov summasi noto'g'ri", "Неверная сумма платежа", "The payment amount is invalid"),
+    ("To'lov usuli noto'g'ri", "Неверный способ оплаты", "The payment method is invalid"),
+    (
+        "To'lov sanasi kelajakda bo'lishi mumkin emas",
+        "Дата платежа не может быть в будущем",
+        "The payment date cannot be in the future",
+    ),
+    ("Izoh juda uzun", "Комментарий слишком длинный", "The note is too long"),
+    (
+        "Bekor qilish sababini yozing (200 belgigacha)",
+        "Укажите причину отмены (до 200 символов)",
+        "Enter the reason for voiding (up to 200 characters)",
+    ),
+    ("To'lov allaqachon bekor qilingan", "Платёж уже отменён", "The payment has already been voided"),
+    (
+        "Parol berish uchun login yoki telefon raqam kiriting",
+        "Чтобы задать пароль, укажите логин или номер телефона",
+        "To set a password, enter a login or a phone number",
+    ),
+    (
+        "O'qituvchi tugamagan guruhlarda dars beryapti — avval guruhlariga boshqa o'qituvchi biriktiring",
+        "Преподаватель ведёт незавершённые группы — сначала назначьте в эти группы другого преподавателя",
+        "The teacher teaches unfinished groups — first assign another teacher to those groups",
+    ),
+    // Telegram akkaunt
+    (
+        "Telefon raqam noto'g'ri — +998901234567 ko'rinishida kiriting",
+        "Неверный номер телефона — введите в формате +998901234567",
+        "Invalid phone number — enter it like +998901234567",
+    ),
+    (
+        "Kod faqat raqamlardan iborat (4–8 ta) bo'lishi kerak",
+        "Код должен состоять только из цифр (4–8)",
+        "The code must be digits only (4–8)",
+    ),
+    (
+        "Ikki bosqichli parolni kiriting",
+        "Введите пароль двухэтапной проверки",
+        "Enter the two-step verification password",
+    ),
+    (
+        "Juda ko'p urinish — 10 daqiqadan keyin qayta urinib ko'ring",
+        "Слишком много попыток — повторите через 10 минут",
+        "Too many attempts — try again in 10 minutes",
+    ),
+    (
+        "Xabar yuboruvchi xizmat (notifier) ishlamayapti — TELEGRAM_ENABLED=true qilib ishga tushiring",
+        "Служба отправки (notifier) не запущена — включите TELEGRAM_ENABLED=true и запустите её",
+        "The sending service (notifier) is not running — set TELEGRAM_ENABLED=true and start it",
+    ),
+    (
+        "Oldingi so'rov hali bajarilmoqda — bir oz kuting",
+        "Предыдущий запрос ещё выполняется — подождите",
+        "The previous request is still running — please wait",
+    ),
+    (
+        "Bu bosqich hozir mumkin emas — sahifani yangilang",
+        "Этот шаг сейчас недоступен — обновите страницу",
+        "This step is not available now — refresh the page",
+    ),
+    // dars audiosi ovozlari
+    (
+        "Bu ovoz ro'yxatda yo'q yoki tilga mos kelmaydi",
+        "Этого голоса нет в списке или он не подходит к языку",
+        "This voice is not in the list or does not match the language",
+    ),
+    (
+        "Ovoz servisi javob bermayapti — keyinroq urinib ko'ring",
+        "Сервис озвучки не отвечает — попробуйте позже",
+        "The voice service is not responding — try again later",
+    ),
+    (
+        "Ovoz namunasini yaratib bo'lmadi — keyinroq urinib ko'ring",
+        "Не удалось создать образец голоса — попробуйте позже",
+        "Could not create the voice sample — try again later",
+    ),
     // dars audiosi
     (
         "Dars matni bo'sh — avval matn kiriting",
@@ -465,6 +555,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("Kalit", "Ключ", "Key"),
     ("Guruh", "Группа", "Group"),
     ("Dars", "Занятие", "Lesson"),
+    ("To'lov", "Платёж", "Payment"),
     ("Lid", "Заявка", "Lead"),
     ("Suhbat", "Диалог", "Conversation"),
     ("Audio fayl", "Аудиофайл", "Audio file"),
@@ -572,6 +663,7 @@ mod tests {
             include_str!("modules/lesson_plan.rs"),
             include_str!("modules/lessons.rs"),
             include_str!("modules/notifications.rs"),
+            include_str!("modules/payments.rs"),
             include_str!("modules/persons.rs"),
             include_str!("modules/public.rs"),
             include_str!("modules/students.rs"),

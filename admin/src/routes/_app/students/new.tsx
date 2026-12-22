@@ -1,22 +1,25 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useMemo } from "react"
-import { Controller, useForm } from "react-hook-form"
+import { RefreshCwIcon } from "lucide-react"
+import { useMemo, useState } from "react"
+import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
 import { LabelInfo } from "@/components/info-hint"
+import { CredentialsDialog } from "@/components/credentials-dialog"
 import { PageHeader } from "@/components/page"
 import { ParentsFields, emptyParent, makeParentSchema } from "@/components/parents-fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldGroup } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { generatePassword } from "@/components/staff-sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { useI18n } from "@/i18n"
-import { api, errorMessage, type Group, type StudentDetail } from "@/lib/api"
+import { api, errorMessage, type StudentDetail } from "@/lib/api"
 
 export const Route = createFileRoute("/_app/students/new")({ component: NewStudent })
 
@@ -29,19 +32,20 @@ function NewStudent() {
         full_name: z.string().trim().min(2, t.students.v.name),
         phone: z.string().trim(),
         birth_date: z.string(),
-        group_id: z.string(),
+        username: z.string().trim().toLowerCase(),
+        password: z.string(),
         parents: z.array(makeParentSchema(t.parents.v)),
       }),
     [t],
   )
   type FormValues = z.infer<typeof schema>
 
-  const groups = useQuery({ queryKey: ["groups"], queryFn: () => api.get<Group[]>("/groups").then((r) => r.data) })
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { full_name: "", phone: "+998", birth_date: "", group_id: "", parents: [emptyParent(lang)] },
+    defaultValues: { full_name: "", phone: "+998", birth_date: "", username: "", password: "", parents: [emptyParent(lang)] },
   })
   const { errors } = form.formState
+  const [created, setCreated] = useState<{ id: string; login: string; password: string } | null>(null)
 
   const create = useMutation({
     mutationFn: (v: FormValues) =>
@@ -50,21 +54,30 @@ function NewStudent() {
           full_name: v.full_name,
           phone: v.phone.replace(/\D/g, "").length >= 9 ? v.phone : null,
           birth_date: v.birth_date || null,
-          group_id: v.group_id || null,
+          username: v.username || null,
+          password: v.password || null,
           parents: v.parents.map((p) => ({ ...p, telegram_username: p.telegram_username || null })),
         })
         .then((r) => r.data),
-    onSuccess: (s) => {
+    onSuccess: (s, v) => {
       toast.success(t.students.created(s.full_name))
-      navigate({ to: "/students/$id", params: { id: s.id } })
+      // Kirish ma'lumoti berilgan bo'lsa — nusxalash oynasi, yopilgach o'quvchi sahifasiga o'tadi
+      if (v.password) setCreated({ id: s.id, login: v.username || s.phone || "", password: v.password })
+      else navigate({ to: "/students/$id", params: { id: s.id } })
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const openGroups = groups.data?.filter((g) => g.status === "draft" || g.status === "active") ?? []
-
   return (
-    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="flex max-w-3xl flex-col gap-6">
+    <form
+      onSubmit={form.handleSubmit((v) => {
+        const phoneOk = v.phone.replace(/\D/g, "").length >= 9
+        if (v.username && !v.password) return form.setError("password", { message: t.access.v.passwordNeeded })
+        if (v.password && !v.username && !phoneOk) return form.setError("username", { message: t.access.v.loginOrPhone })
+        create.mutate(v)
+      })}
+      className="flex max-w-3xl flex-col gap-6"
+    >
       <PageHeader title={t.students.newTitle} description={t.students.newDesc} />
 
       <Card>
@@ -100,30 +113,41 @@ function NewStudent() {
                 <Input id="birth_date" type="date" {...form.register("birth_date")} />
               </Field>
             </div>
-            <Field>
-              <LabelInfo help={t.help.studentGroup}>{t.students.addToGroup}</LabelInfo>
-              <Controller
-                control={form.control}
-                name="group_id"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={t.students.laterGroup} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {openGroups.map((g) => (
-                          <SelectItem key={g.id} value={g.id}>
-                            {g.name} — {g.course_name} ({g.students_count}/{g.capacity})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              <FieldDescription>{t.students.groupHint}</FieldDescription>
-            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.access.title}</CardTitle>
+          <CardDescription>{t.access.newDesc}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <div className="grid gap-6 md:grid-cols-2">
+              <Field data-invalid={!!errors.username}>
+                <LabelInfo htmlFor="username" help={t.help.accessLogin}>
+                  {t.access.login} ({t.common.optional})
+                </LabelInfo>
+                <Input id="username" autoComplete="off" placeholder="aziz.karimov" aria-invalid={!!errors.username} {...form.register("username")} />
+                <FieldError>{errors.username?.message}</FieldError>
+              </Field>
+              <Field data-invalid={!!errors.password}>
+                <LabelInfo htmlFor="password" help={t.help.accessPassword}>
+                  {t.access.password} ({t.common.optional})
+                </LabelInfo>
+                <InputGroup>
+                  <InputGroupInput id="password" autoComplete="off" className="font-mono" aria-invalid={!!errors.password} {...form.register("password")} />
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton size="xs" onClick={() => form.setValue("password", generatePassword(), { shouldValidate: true })}>
+                      <RefreshCwIcon data-icon="inline-start" />
+                      {t.staff.generate}
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+                <FieldError>{errors.password?.message}</FieldError>
+              </Field>
+            </div>
           </FieldGroup>
         </CardContent>
       </Card>
@@ -146,6 +170,14 @@ function NewStudent() {
           </Button>
         </CardFooter>
       </Card>
+      <CredentialsDialog
+        creds={created}
+        onClose={() => {
+          const id = created?.id
+          setCreated(null)
+          if (id) navigate({ to: "/students/$id", params: { id } })
+        }}
+      />
     </form>
   )
 }

@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { InfoHint } from "@/components/info-hint"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -108,6 +109,7 @@ function Notifications() {
                             {n.send_text && <MessageSquareTextIcon className="size-4" />}
                             {n.send_voice && <MicIcon className="size-4" />}
                             <span className="text-xs">{n.language.toUpperCase()}</span>
+                            {n.kind === "payment_due" && <Badge variant="outline">{t.pay.kindDue}</Badge>}
                           </div>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-sm">{n.text}</TooltipContent>

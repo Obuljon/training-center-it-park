@@ -605,3 +605,104 @@ export type FaqInput = Omit<FaqItem, "id" | "updated_at">
 export interface NotificationsStatus {
   enabled: boolean
 }
+
+/** Dars audiosi ovozlari (backend `domain::voices`) */
+export type VoiceLang = "uz" | "en" | "ru"
+export interface TtsVoice {
+  id: string
+  lang: VoiceLang
+  gender: "female" | "male"
+  tags: string[]
+}
+export interface VoiceSettings {
+  catalog: TtsVoice[]
+  selected: Record<VoiceLang, string>
+  defaults: Record<VoiceLang, string>
+}
+
+/** Telegram yuboruvchi akkaunt (backend `modules/telegram.rs`) */
+export type TelegramState = "disconnected" | "wait_phone" | "wait_code" | "wait_password" | "ready" | "error"
+export interface TelegramStatus {
+  online: boolean
+  state: TelegramState
+  pending: boolean
+  account: { name: string; username: string | null; phone: string } | null
+  password_hint: string | null
+  error: "phone_invalid" | "phone_banned" | "code_invalid" | "code_expired" | "password_invalid" | "flood" | "unsupported" | "other" | null
+  retry_after_secs: number | null
+}
+
+// ── To'lovlar (backend `modules/payments.rs` DTO'lari bilan bir xil) ──
+export type PayMethod = "cash" | "card" | "transfer"
+
+export interface BillingBalance {
+  charged: number
+  paid: number
+  debt: number
+  overdue: number
+  advance: number
+  days_overdue: number
+}
+
+export interface BillingPeriod {
+  enrollment_id: string
+  group_id: string
+  group_name: string
+  period_no: number
+  period_start: string
+  amount: number
+  paid: number
+  due: number
+  overdue: boolean
+}
+
+export interface BillingFee {
+  group_id: string
+  group_name: string
+  course_name: string
+  status: string
+  monthly_fee: number | null
+  billing_start: string | null
+}
+
+export interface BillingPayment {
+  id: string
+  amount: number
+  paid_at: string
+  method: PayMethod
+  note: string | null
+  created_by_name: string
+  created_at: string
+  voided_at: string | null
+  void_reason: string | null
+}
+
+export interface Billing {
+  balance: BillingBalance
+  grace_days: number
+  period_days: number
+  fees: BillingFee[]
+  periods: BillingPeriod[]
+  payments: BillingPayment[]
+}
+
+export interface RemindResult {
+  confirmed: boolean
+  students: number
+  messages: number
+  skipped_no_parent: number
+  skipped_recent: number
+  cooldown_days: number
+  telegram_enabled: boolean
+  sample: { lang: Lang; student_name: string; text: string }[]
+}
+
+export interface Debtor {
+  student_id: string
+  full_name: string
+  phone: string | null
+  debt: number
+  overdue: number
+  days_overdue: number
+  groups: string[]
+}

@@ -54,9 +54,9 @@ export function canManage(actor: Role | undefined, target: Role): boolean {
   }
 }
 
-/** Xodimlar sahifasidagi tablar (adminlar — alohida "Adminlar" sahifasida): menejer va o'qituvchi */
+/** Xodimlar sahifasidagi tablar: faqat menejer (adminlar va o'qituvchilar — alohida sahifalarda) */
 export function manageableStaffRoles(r?: Role): Role[] {
-  return (["manager", "teacher"] as Role[]).filter((x) => canManage(r, x))
+  return (["manager"] as Role[]).filter((x) => canManage(r, x))
 }
 
 /** Xodimlar ro'yxati sahifasida ochiq turgan tab (URL'da rol bo'lmasa — default) */

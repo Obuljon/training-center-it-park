@@ -80,6 +80,25 @@ impl Tts {
                 }
                 tokio::fs::write(&ogg, resp.bytes().await?).await?;
             }
+            TtsConfig::Service { url, token } => {
+                let mut req = self
+                    .http
+                    .post(format!("{}/say", url.trim_end_matches('/')))
+                    .timeout(std::time::Duration::from_secs(90))
+                    .json(&serde_json::json!({ "lang": lang, "text": text }));
+                if let Some(t) = token {
+                    req = req.header("X-TTS-Token", t);
+                }
+                let resp = req.send().await.context("TTS servisiga ulanib bo'lmadi (tts/ ishlayaptimi?)")?;
+                if !resp.status().is_success() {
+                    bail!("TTS servis xatosi: {}", resp.status());
+                }
+                let mp3 = self.dir.join(format!("{name}.mp3"));
+                tokio::fs::write(&mp3, resp.bytes().await?).await?;
+                let r = to_ogg_opus(&mp3, &ogg).await;
+                let _ = tokio::fs::remove_file(&mp3).await;
+                r?;
+            }
             TtsConfig::Command { cmd } => {
                 let wav = self.dir.join(format!("{name}.wav"));
                 let cmdline = cmd.replace("{out}", &wav.to_string_lossy()).replace("{lang}", lang);

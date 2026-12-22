@@ -61,7 +61,8 @@ die() {
 port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 # .env qiymatini o'qish (eksport qilmasdan)
-env_get() { grep -E "^$1=" backend/.env 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
+# Kalit .env da yo'q bo'lsa ham xato bermaydi (bo'sh qiymat): `set -e` + pipefail skriptni jimgina to'xtatmasin
+env_get() { { grep -E "^$1=" backend/.env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 
 # ---------- 1. Talablar ----------
 step "Talablarni tekshirish"
@@ -180,14 +181,13 @@ if [ "$WITH_TTS" = 1 ]; then
   fi
 fi
 
-# Notifier faqat TELEGRAM_ENABLED=true, Telegram sozlangan va login qilingan bo'lsa.
+# Notifier faqat TELEGRAM_ENABLED=true va TG_API_ID/TG_API_HASH berilgan bo'lsa ishga tushadi.
+# Akkaunt ulanmagan bo'lsa ham ishlaydi: ulash paneldan (Sozlamalar → Telegram akkaunt).
 # O'chiq bo'lsa — build ham, ishga tushirish ham yo'q, hech narsa so'ralmaydi.
 case "$(env_get TELEGRAM_ENABLED)" in 1 | true | yes) TG_ENABLED=1 ;; *) TG_ENABLED=0 ;; esac
 [ "$TG_ENABLED" = 0 ] && WITH_NOTIFIER=0
 if [ "$WITH_NOTIFIER" = auto ]; then
-  TDLIB_DIR=$(env_get TDLIB_DIR)
-  TDLIB_DIR=${TDLIB_DIR:-./data/tdlib}
-  if [ -n "$(env_get TG_API_ID)" ] && [ -d "backend/${TDLIB_DIR#./}/db" ]; then
+  if [ -n "$(env_get TG_API_ID)" ] && [ -n "$(env_get TG_API_HASH)" ]; then
     WITH_NOTIFIER=1
   else
     WITH_NOTIFIER=0
@@ -195,12 +195,35 @@ if [ "$WITH_NOTIFIER" = auto ]; then
 fi
 
 echo "  Rust yig'ilmoqda (birinchi marta bir necha daqiqa)..."
-CARGO_PKGS=(-p api)
-[ "$WITH_NOTIFIER" = 1 ] && CARGO_PKGS+=(-p notifier)
-(cd backend && cargo build "${CARGO_PROFILE[@]}" "${CARGO_PKGS[@]}" 2>&1 | grep -E "^(error|warning: unused)|Finished" || true)
+(cd backend && cargo build "${CARGO_PROFILE[@]}" -p api 2>&1 | grep -E "^(error|warning: unused)|Finished" || true)
 TARGET_DIR=backend/target/$([ ${#CARGO_PROFILE[@]} -gt 0 ] && echo release || echo debug)
 [ -x "$TARGET_DIR/api" ] || die "API yig'ilmadi — xatoni ko'rish: cd backend && cargo build -p api"
 ok "Rust ($([ ${#CARGO_PROFILE[@]} -gt 0 ] && echo release || echo debug))"
+
+# Notifier (TDLib). Tayyor kutubxona yangi glibc talab qiladi; eski tizimda shu kompyuterda yig'ilgani ishlatiladi
+# (bash backend/scripts/build-tdlib.sh). Mos kelmasa notifier ishga tushirilmaydi: yiqilsa butun tizim to'xtab qolardi.
+NOTIFIER_BLOCKED=""
+if [ "$WITH_NOTIFIER" = 1 ]; then
+  NOTIFIER_FLAGS=()
+  LOCAL_TDLIB="$ROOT/backend/data/tdlib-build/install"
+  if [ -f "$LOCAL_TDLIB/lib/libtdjson.so.1.8.61" ]; then
+    export LOCAL_TDLIB_PATH="$LOCAL_TDLIB"
+    NOTIFIER_FLAGS=(--no-default-features --features local-tdlib)
+    ok "TDLib (shu kompyuterda yig'ilgan)"
+  fi
+  echo "  Notifier yig'ilmoqda..."
+  (cd backend && cargo build "${CARGO_PROFILE[@]}" -p notifier "${NOTIFIER_FLAGS[@]}" 2>&1 | grep -E "^(error|warning: unused)|Finished" || true)
+  if [ ! -x "$TARGET_DIR/notifier" ]; then
+    NOTIFIER_BLOCKED="yig'ilmadi — xatoni ko'rish: cd backend && cargo build -p notifier"
+  elif ldd "$TARGET_DIR/notifier" 2>&1 | grep -q "not found"; then
+    NOTIFIER_BLOCKED="TDLib kutubxonasi bu tizimga mos emas (glibc/libc++). Yechim: bash backend/scripts/build-tdlib.sh, so'ng ./start.sh"
+  fi
+  if [ -n "$NOTIFIER_BLOCKED" ]; then
+    WITH_NOTIFIER=0
+  else
+    ok "Notifier"
+  fi
+fi
 
 # ---------- 5. Ishga tushirish ----------
 mkdir -p logs
@@ -283,11 +306,11 @@ fi
 if [ "$TG_ENABLED" = 0 ]; then
   warn "Telegram xabarnomalari o'chiq (TELEGRAM_ENABLED=false)"
 elif [ "$WITH_NOTIFIER" = 1 ]; then
-  ok "Notifier     Telegram xabarnomalari yoqilgan"
-elif [ -z "$(env_get TG_API_ID)" ] || [ -z "$(env_get TG_API_HASH)" ]; then
-  warn "Notifier o'chiq — backend/.env da TG_API_ID va TG_API_HASH yo'q (my.telegram.org), so'ng: cd backend && cargo run -p notifier -- login"
+  ok "Notifier     Telegram akkauntni panelda ulang: Sozlamalar → Telegram akkaunt"
+elif [ -n "$NOTIFIER_BLOCKED" ]; then
+  warn "Notifier ishga tushmadi — $NOTIFIER_BLOCKED"
 else
-  warn "Notifier o'chiq — markaz Telegram akkauntiga hali ulanmagan"
+  warn "Notifier o'chiq — backend/.env da TG_API_ID va TG_API_HASH yo'q (my.telegram.org)"
 fi
 
 # Owner hali default parol bilanmi?

@@ -30,8 +30,12 @@ pub enum Policy {
     Chat,
     /// Panelga kirish: 5 daqiqada 10 ta urinish (IP + login birga)
     Login,
+    /// Telegram akkauntni ulash: 10 daqiqada 8 ta urinish (foydalanuvchi bo'yicha)
+    Telegram,
 }
 
+pub const TELEGRAM_LIMIT: u32 = 8;
+pub const TELEGRAM_WINDOW: Duration = Duration::from_secs(600);
 pub const LOGIN_LIMIT: u32 = 10;
 pub const LOGIN_WINDOW: Duration = Duration::from_secs(300);
 pub const CHAT_WINDOW: Duration = Duration::from_secs(60);
@@ -41,6 +45,7 @@ impl Policy {
         match self {
             Policy::Chat => "chat",
             Policy::Login => "login",
+            Policy::Telegram => "telegram",
         }
     }
 }
@@ -64,6 +69,7 @@ pub struct Limits {
     chat_limit: u32,
     chat_mem: RateLimiter,
     login_mem: RateLimiter,
+    telegram_mem: RateLimiter,
 }
 
 /// Login/telefon kabi qiymatlarni kalitda ochiq saqlamaslik uchun (barqaror, sozlamasiz xesh)
@@ -103,6 +109,7 @@ impl Limits {
             chat_limit,
             chat_mem: RateLimiter::new(chat_limit, CHAT_WINDOW),
             login_mem: RateLimiter::new(LOGIN_LIMIT, LOGIN_WINDOW),
+            telegram_mem: RateLimiter::new(TELEGRAM_LIMIT, TELEGRAM_WINDOW),
         }
     }
 
@@ -139,6 +146,7 @@ impl Limits {
         match p {
             Policy::Chat => (self.chat_limit, CHAT_WINDOW),
             Policy::Login => (LOGIN_LIMIT, LOGIN_WINDOW),
+            Policy::Telegram => (TELEGRAM_LIMIT, TELEGRAM_WINDOW),
         }
     }
 
@@ -164,6 +172,7 @@ impl Limits {
         match p {
             Policy::Chat => self.chat_mem.check(keys),
             Policy::Login => self.login_mem.check(keys),
+            Policy::Telegram => self.telegram_mem.check(keys),
         }
     }
 

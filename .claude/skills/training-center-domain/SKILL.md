@@ -30,6 +30,10 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - Menejer: kurs yaratadi, guruh ochib **bitta** o'qituvchini biriktiradi (`groups.teacher_id` — bitta), guruhga **ko'p** o'quvchi qo'shadi.
   O'qituvchilar ro'yxatini ko'ra oladi (`GET /persons?role=teacher`), lekin boshqarmaydi.
 - O'qituvchi faqat **o'z** guruhlari, darslari va o'quvchilarini ko'radi.
+- **O'quvchi kirishi:** o'quvchiga admin/menejer login (yoki telefon) + vaqtinchalik parol beradi (yaratishda `username`/`password` yoki o'quvchi sahifasidagi «Kirish» tabi; `POST /persons/{id}/reset-password`). Birinchi kirishda parolni almashtiradi. O'quvchi panelda faqat **o'z bosh sahifasini** (jadval, davomat, guruhlar — `Dashboard::Student`) va profilini ko'radi; yo'qlama/guruhlar/o'quvchilar bo'limlari yopiq (backend `require` 403). Shuningdek o'z guruhlarining **tayyor dars audiolarini tinglaydi** (`GET /groups/{id}/plan/audio`, `/lesson-audio/{id}[/file]` — faqat guruhning faol o'quvchisi; yaratish faqat xodimlarda).
+- **O'qituvchi va o'quvchi — guruhdan ALOHIDA tizim:** ular o'z bo'limida (`/teachers`, `/students`) yaratiladi, ko'riladi, yangilanadi, o'chiriladi; yaratishda guruh so'ralmaydi (`POST /students` `group_id` olmaydi). Biriktirish — alohida qadam:
+  o'quvchi → `POST /groups/{id}/students` (ko'p guruhga; o'quvchi sahifasi yoki guruh sahifasi); o'qituvchi → `PATCH /groups/{id} {teacher_id}` (faqat `draft` guruhda, bitta guruhda bitta o'qituvchi; menejer qiladi), o'qituvchi sahifasida uning guruhlari `GET /groups?teacher_id=`.
+  Bir o'qituvchi ko'p guruhda dars beradi, bir o'quvchi ko'p kursda o'qiydi. Tugamagan guruhi bor o'qituvchini nofaol/o'chirib bo'lmaydi — avval guruhlarga boshqa o'qituvchi biriktiriladi.
 
 ## Tenant (admin bo'yicha ajratish)
 
@@ -104,13 +108,23 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
   O'qilayotgan so'z panelda belgilanadi, so'zni bosib o'tish, pauza, tezlik; to'xtagan joy faqat brauzerda (localStorage).
 - Audio **bir marta** yaratiladi (`lesson_audio`, kalit — `(group_id, text_hash)`; matn o'zgarsa eskirgan, tartib o'zgarsa saqlanadi)
   va hamma tinglaydi: tinglashda LLM/TTS chaqirilmaydi. Boshqa guruhda bir xil matn bo'lsa nusxa olinadi (`reused`).
+- Ovoz: har admin (tenant) har til uchun ovozni Sozlamalar → "Dars ovozi" da tanlaydi (`tts_voices`, katalog — `domain/voices.rs`). Tanlov audio hash'iga qo'shiladi: ovoz almashsa eski audio eskiradi, standart ovozda hash o'zgarmaydi. Tinglab ko'rish — `POST /tts/voices/sample` (tts `/sample`).
 - Yaratish qo'lda ("Audio yaratish" / "Hammasi uchun"): chatbot kaliti matnni tahlil qiladi (qaysi ibora qaysi tilda), `tts/` servisi
   (edge-tts, `127.0.0.1:8090`) ovozlaydi. Limit: matn ≤ 20 000 belgi, kuniga 30 ta (markaz bo'yicha), bir vaqtda 1 ta.
 - Raqam/tinish: raqam o'zbekcha gap ichida o'zbekcha, ingliz atamadan keyin (Python 3) inglizcha, `15-martda` — tartib son; kod bloklari o'qilmaydi.
 - Ruxsat: yaratish — owner/admin/manager va guruh o'qituvchisi; tinglash — shular + faol o'quvchi (o'quvchi sahifasi hali yo'q).
 - Fayl `AUDIO_DIR` da (API va `tts/` uchun bir xil papka); panel faylni Authorization bilan blob qilib yuklaydi.
 
+## To'lovlar (`modules/payments.rs`)
+
+- Faqat owner/admin/manager (`STAFF`); o'qituvchi va o'quvchi ko'rmaydi. Alohida "kassir" roli yo'q.
+- Oylik summa **har o'quvchi × guruh** uchun (`enrollments.monthly_fee`, butun so'm); `billing_start` — birinchi davr sanasi (narx birinchi marta qo'yilganda, bo'sh bo'lsa bugun).
+- Davr — `billing_start` dan har **30 kun**. Davr boshlanganda summa `charges` ga yoziladi va **qotadi** (narx keyin o'zgarsa faqat keyingi davrlarga ta'sir qiladi). Yozish: `payments::accrue` (fon vazifasi `jobs.rs` + narx qo'yilganda + guruhdan chiqarishdan oldin + hisob ochilganda); `UNIQUE(enrollment_id, period_no)` takrorni to'sadi.
+- Qoldiq SAQLANMAYDI: to'lovlar o'quvchining hamma guruhlari bo'yicha eng eski davrdan boshlab yopiladi (`payments::allocate`), ortig'i avans. Davr boshidan `GRACE_DAYS` (3) kun o'tib to'lanmagan summa — muddati o'tgan qarz (Qarzdorlar ro'yxati).
+- To'lov yozuvi o'zgartirilmaydi va o'chirilmaydi: sabab bilan **bekor qilinadi** (`voided_*`), audit'ga yoziladi. Narxni olib tashlash (`null`/0) hisobni to'xtatadi va `billing_start` ni tozalaydi; guruhdan chiqqan o'quvchiga yangi davr yozilmaydi (boshlangan davr qarzi qoladi).
+- Hali yo'q: ota-onaga to'lov eslatmasi, to'lovni to'xtatib turish (zamorozka), onlayn to'lov, AI agent.
+
 ## Keyingi bosqichlar (hali yo'q)
 
-To'lovlar va qarzdorlar, o'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.
+O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.
 Ularni qo'shganda shu faylga bo'lim qo'shing.

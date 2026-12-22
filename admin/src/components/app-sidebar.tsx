@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import {
+  BanknoteIcon,
   BellRingIcon,
   BookOpenIcon,
   BotIcon,
@@ -52,22 +53,26 @@ type Item = {
 }
 
 const STAFF: Role[] = ["owner", "admin", "manager"]
+/** Ish bo'limlari (yo'qlama, guruhlar, o'quvchilar): o'quvchi faqat o'z bosh sahifasini ko'radi */
+const WORK: Role[] = ["owner", "admin", "manager", "teacher"]
 
 const MAIN: Item[] = [
   { to: "/", label: "dashboard", icon: LayoutDashboardIcon },
-  { to: "/attendance", label: "attendance", icon: ClipboardCheckIcon },
-  { to: "/groups", label: "groups", icon: UsersRoundIcon },
-  { to: "/students", label: "students", icon: UsersIcon },
+  { to: "/attendance", label: "attendance", icon: ClipboardCheckIcon, roles: WORK },
+  { to: "/groups", label: "groups", icon: UsersRoundIcon, roles: WORK },
+  { to: "/students", label: "students", icon: UsersIcon, roles: WORK },
+  { to: "/teachers", label: "teachers", icon: GraduationCapIcon, roles: STAFF },
   { to: "/courses", label: "courses", icon: BookOpenIcon, roles: STAFF },
 ]
 
 const MANAGE: Item[] = [
   { to: "/leads", label: "leads", icon: InboxIcon, roles: STAFF },
   { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
+  { to: "/debtors", label: "debtors", icon: BanknoteIcon, roles: STAFF },
   { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
   // Faqat owner: adminlar alohida band bo'lib ko'rinadi
   { to: "/admins", label: "admins", icon: ShieldCheckIcon, roles: ["owner"] },
-  // Menejer va o'qituvchilarni faqat owner (ko'rish) va admin boshqaradi
+  // Menejerlarni faqat owner (ko'rish) va admin boshqaradi; o'qituvchilar — alohida "O'qituvchilar" bandida
   { to: "/staff", label: "staff", icon: UserCogIcon, roles: ["owner", "admin"] },
   { to: "/settings", label: "settings", icon: SettingsIcon, roles: STAFF },
 ]
