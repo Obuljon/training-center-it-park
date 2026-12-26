@@ -57,6 +57,8 @@ export interface Person {
   created_by: string | null
   created_at: string
   last_login_at: string | null
+  /** Admin o'chirishga qo'yilgan bo'lsa — arxivlanadigan vaqt */
+  deletion_at: string | null
 }
 
 /** Sahifalangan ro'yxat (backend: `Page<T>`) */
@@ -472,6 +474,12 @@ export interface AuthSession {
   active: boolean
   ended_reason: "logout" | "revoked" | "replaced" | "password" | "expired" | null
   current: boolean
+}
+
+/** GET /api/auth/deletion */
+export interface DeletionStatus {
+  deletion_at: string | null
+  owner_phone: string | null
 }
 
 export interface NotificationJob {

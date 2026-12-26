@@ -69,6 +69,17 @@ export const en: Dict = {
     confirmDesc: "The panel on that device closes immediately; signing in again needs login, password and captcha.",
     ended: { logout: "Signed out", revoked: "Signed out remotely", replaced: "Replaced by another device", password: "Password changed", expired: "Expired" },
   },
+  deletion: {
+    badge: (h: number, m: number) => `Deleted in ${h}h ${m}m`,
+    cancel: "Cancel deletion",
+    cancelled: "Deletion cancelled",
+    scheduled: "Scheduled for deletion: you can cancel within 24 hours",
+    confirmDesc:
+      "The admin will be deleted in 24 hours. Until then they see a warning and can keep working, and you can cancel. After that the admin, their managers, teachers, students, groups and courses are archived.",
+    bannerTitle: (h: number, m: number) => `Your centre will be deleted in ${h}h ${m}m`,
+    bannerDesc: (at: string) => `Deletion time: ${at}. Put your data and timetable in order now, or contact the system owner to cancel the deletion.`,
+    contact: (phone: string) => `Phone: ${phone}`,
+  },
   notifStatus: { pending: "Queued", processing: "Sending", sent: "Sent", failed: "Failed", cancelled: "Cancelled", expired: "Expired" },
   caseStatus: {
     pending_approval: "Awaiting approval",
@@ -1568,6 +1579,10 @@ export const en: Dict = {
     devices: {
       title: "Signed-in devices",
       body: "Which device (system and browser) signed in to the account, when and from which IP.\n\nTwo devices can be open at once. Signing in from a third closes the least recently used one. \"Sign out\" disconnects a device immediately.\n\nIf you see an unfamiliar device, sign it out and change the password.",
+    },
+    adminDeletion: {
+      title: "Deleting an admin",
+      body: "An admin is not deleted at once: there is a 24-hour grace period. During it the admin and their staff see a warning on every page and keep working, and the owner can cancel the deletion.\n\nAfter that the admin and their whole centre are archived: accounts are closed, groups and lessons cancelled, courses removed from the landing page. Data is not erased from the database, but it cannot be restored from the panel.",
     },
     notifRetry: {
       title: "Retry sending",

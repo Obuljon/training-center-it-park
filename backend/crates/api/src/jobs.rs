@@ -15,6 +15,9 @@ pub fn spawn(st: AppState) {
         let mut tick = tokio::time::interval(Duration::from_secs(30));
         loop {
             tick.tick().await;
+            if let Err(e) = crate::modules::deletion::run_due(&replies).await {
+                tracing::warn!(error = ?e, "admin arxivlash xatosi");
+            }
             if let Err(e) = crate::modules::cases::analyse_pending(&replies).await {
                 tracing::warn!(error = ?e, "javob tahlili xatosi");
             }

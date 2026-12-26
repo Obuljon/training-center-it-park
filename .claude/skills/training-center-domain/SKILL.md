@@ -171,6 +171,12 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - `auth_sessions` (migratsiya `20261227000003`, `modules/sessions.rs`): har login — sessiya; JWT'dagi `sid` har so'rovda tekshiriladi. Bitta akkaunt bir vaqtda `MAX_ACTIVE` (2) qurilmada; uchinchisi kirsa eng uzoq ishlatilmagani yopiladi (`replaced`). Shu brauzerdan qayta kirish (`device_id`) o'z o'rnini oladi.
 - O'zi: "Profil" sahifasi. Rahbar: xodim sahifasida (`can_manage` + tenant). Parol tiklansa/o'zgarsa boshqa sessiyalar bekor (`token_version`). Saqlanadi: OS, brauzer, qurilma turi, IP (to'liq User-Agent emas).
 
+## Adminni o'chirish (24 soat muhlat)
+
+- Faqat owner. `DELETE /persons/{id}` admin uchun darhol o'chirmaydi: `persons.deletion_at = now()+24h` (`modules/deletion.rs`). Shu vaqtda admin va xodimlari ishlayveradi va ogohlantirish ko'radi (`GET /auth/deletion`); owner `DELETE /persons/{id}/deletion` bilan to'xtatadi.
+- Muhlat o'tgach (fon vazifasi, 30 s) tenant **arxivlanadi**: odamlar `deleted_at`, guruh/dars bekor, o'quvchilik `left`, kurslar landingdan olinadi, navbatdagi xabarlar bekor. Hech narsa bazadan o'chirilmaydi; oldingi holat `tenant_archives.snapshot` da. Paneldan tiklash hali yo'q.
+- Menejer/o'qituvchi/o'quvchini o'chirish o'zgarmagan (darhol soft delete).
+
 ## Keyingi bosqichlar (hali yo'q)
 
 O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.

@@ -30,7 +30,7 @@ use crate::{
 };
 
 pub const PERSON_COLS: &str = "id, full_name, phone, username, role, status, birth_date, photo_url, bio, \
-     show_on_landing, must_change_password, language, created_by, created_at, last_login_at";
+     show_on_landing, must_change_password, language, created_by, created_at, last_login_at, deletion_at";
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Person {
@@ -50,6 +50,8 @@ pub struct Person {
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub last_login_at: Option<DateTime<Utc>>,
+    /// Admin o'chirishga qo'yilgan bo'lsa — qachon arxivlanadi
+    pub deletion_at: Option<DateTime<Utc>>,
 }
 
 /// Faol (hali tugamagan) guruh holatlari — menejer ketishidan oldin shular boshqaga o'tkaziladi
@@ -606,6 +608,11 @@ pub async fn remove(
     if !user.role.can_manage(target.role) {
         return Err(AppError::Forbidden);
     }
+    // Admin darhol o'chmaydi: 24 soat muhlat, keyin butun markazi arxivlanadi (`modules/deletion.rs`)
+    if target.role == Role::Admin {
+        let at = crate::modules::deletion::schedule(&st, &user, id).await?;
+        return Ok(Json(json!({ "ok": true, "scheduled_at": at })));
+    }
     let mut tx = st.db.begin().await?;
     transfer_open_groups(&mut tx, &user, id, q.transfer_groups_to).await?;
     sqlx::query(
@@ -852,6 +859,9 @@ mod db_tests {
         let tok2 = ts::token(&st, &admin).await;
         let q = Query(RemoveQuery { transfer_groups_to: None });
         let _ = remove(owner.clone(), State(st.clone()), Path(admin.id), q).await.unwrap();
+        assert!(ts::authenticate(&st, &tok2).await.is_ok(), "24 soat ichida admin ishlay oladi");
+        sqlx::query("UPDATE persons SET deletion_at = now() - interval '1 second' WHERE id = $1").bind(admin.id).execute(&db).await.unwrap();
+        assert_eq!(crate::modules::deletion::run_due(&st).await.unwrap(), 1);
         assert!(ts::authenticate(&st, &tok2).await.is_err());
         assert!(ts::try_login(&st, "adm", ts::PASSWORD).await.is_err());
 

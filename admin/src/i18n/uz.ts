@@ -73,6 +73,17 @@ export const uz = {
     confirmDesc: "Bu qurilmadagi panel darhol yopiladi va qayta kirish uchun login, parol va captcha kerak bo'ladi.",
     ended: { logout: "Chiqilgan", revoked: "Chiqarib yuborilgan", replaced: "Boshqa qurilma o'rnini oldi", password: "Parol o'zgargan", expired: "Muddati tugagan" },
   },
+  deletion: {
+    badge: (h: number, m: number) => `${h} soat ${m} daqiqadan keyin o'chadi`,
+    cancel: "O'chirishni to'xtatish",
+    cancelled: "O'chirish to'xtatildi",
+    scheduled: "O'chirishga qo'yildi: 24 soat ichida to'xtatish mumkin",
+    confirmDesc:
+      "Admin 24 soatdan keyin o'chadi. Shu vaqt ichida u ogohlantirishni ko'radi va ishlay oladi, siz esa to'xtata olasiz. Muhlat o'tgach admin, uning menejerlari, o'qituvchilari, o'quvchilari, guruhlari va kurslari arxivlanadi.",
+    bannerTitle: (h: number, m: number) => `Markazingiz ${h} soat ${m} daqiqadan keyin o'chiriladi`,
+    bannerDesc: (at: string) => `O'chirish vaqti: ${at}. Ma'lumotlaringiz va dars jadvalini hozir tartibga keltiring yoki o'chirishni to'xtatish uchun tizim egasiga murojaat qiling.`,
+    contact: (phone: string) => `Telefon: ${phone}`,
+  },
   notifStatus: { pending: "Navbatda", processing: "Yuborilmoqda", sent: "Yuborildi", failed: "Xato", cancelled: "Bekor qilindi", expired: "Eskirgan" },
   caseStatus: {
     pending_approval: "Tasdiq kutmoqda",
@@ -1576,6 +1587,10 @@ export const uz = {
     devices: {
       title: "Kirgan qurilmalar",
       body: "Akkauntga qaysi qurilmadan (operatsion tizim va brauzer), qachon va qaysi IP'dan kirilgani.\n\nBir vaqtda 2 ta qurilma ochiq turadi. Uchinchisidan kirilsa, eng uzoq ishlatilmagani avtomatik yopiladi. \"Chiqarib yuborish\" qurilmani darhol uzadi.\n\nNotanish qurilmani ko'rsangiz, chiqarib yuboring va parolni almashtiring.",
+    },
+    adminDeletion: {
+      title: "Adminni o'chirish",
+      body: "Admin darhol o'chmaydi: 24 soat muhlat beriladi. Shu vaqt ichida admin va uning xodimlari har sahifada ogohlantirishni ko'radi va ishlashda davom etadi, owner esa \"O'chirishni to'xtatish\" bilan bekor qila oladi.\n\nMuhlat o'tgach admin va uning butun markazi arxivlanadi: hisoblar yopiladi, guruhlar va darslar bekor bo'ladi, kurslar landingdan olinadi. Ma'lumot bazadan o'chirilmaydi, lekin paneldan tiklab bo'lmaydi.",
     },
     notifRetry: {
       title: "Qayta yuborish",

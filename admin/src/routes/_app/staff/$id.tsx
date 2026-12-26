@@ -18,6 +18,7 @@ import { toast } from "sonner"
 import { InfoHint, LabelInfo, TitleInfo } from "@/components/info-hint"
 import { EmptyState, StatusBadge, TableSkeleton } from "@/components/page"
 import { TeacherGroups } from "@/components/assign-groups"
+import { DeletionBadge } from "@/components/deletion"
 import { DevicesCard } from "@/components/devices-card"
 import { StaffSheet } from "@/components/staff-sheet"
 import {
@@ -146,6 +147,7 @@ function StaffDetailPage() {
               <Badge variant="secondary">{t.roles[p.role]}</Badge>
               <StatusBadge status={p.status}>{p.status === "active" ? t.common.active : t.common.inactive}</StatusBadge>
               {p.must_change_password && <Badge variant="outline">{t.staff.mustChange}</Badge>}
+              {p.deletion_at && <DeletionBadge personId={p.id} at={p.deletion_at} canCancel={me?.role === "owner"} />}
             </div>
           </div>
           {manageable && (
@@ -471,7 +473,7 @@ function DeleteDialog({
     mutationFn: () =>
       api.delete(`/persons/${person.id}`, { params: { transfer_groups_to: needsTransfer ? to : undefined } }),
     onSuccess: () => {
-      toast.success(t.staffDetail.deleted)
+      toast.success(person.role === "admin" ? t.deletion.scheduled : t.staffDetail.deleted)
       qc.invalidateQueries({ queryKey: ["persons"] })
       onOpenChange(false)
       if (person.role === "admin") navigate({ to: "/admins" })
@@ -497,7 +499,7 @@ function DeleteDialog({
             {t.staffDetail.deleteTitle}
             <InfoHint help={t.help.staffDelete} />
           </AlertDialogTitle>
-          <AlertDialogDescription>{t.staffDetail.deleteDesc}</AlertDialogDescription>
+          <AlertDialogDescription>{person.role === "admin" ? t.deletion.confirmDesc : t.staffDetail.deleteDesc}</AlertDialogDescription>
         </AlertDialogHeader>
         <FieldGroup>
           {needsTransfer && (

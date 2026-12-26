@@ -1,6 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { DeletionBanner } from "@/components/deletion"
 import { AgentBell } from "@/components/agent-bell"
 import { AppearanceMenu } from "@/components/appearance-menu"
 import { Separator } from "@/components/ui/separator"
@@ -38,6 +39,7 @@ function AppLayout() {
           </div>
         </header>
         <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+          <DeletionBanner />
           <Outlet />
         </main>
       </SidebarInset>

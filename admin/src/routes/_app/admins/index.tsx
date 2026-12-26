@@ -18,6 +18,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { InfoHint } from "@/components/info-hint"
+import { DeletionBadge } from "@/components/deletion"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import { StaffSheet } from "@/components/staff-sheet"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -240,6 +241,7 @@ function Admins() {
                       <TableCell className="hidden text-muted-foreground xl:table-cell">{date(p.created_at)}</TableCell>
                       <TableCell>
                         <StatusBadge status={p.status}>{p.status === "active" ? t.common.active : t.common.inactive}</StatusBadge>
+                        {p.deletion_at && <DeletionBadge personId={p.id} at={p.deletion_at} canCancel />}
                       </TableCell>
                       <TableCell className="pr-4">
                         <DropdownMenu>
@@ -404,7 +406,7 @@ function DeleteAdminDialog({
   const m = useMutation({
     mutationFn: () => api.delete(`/persons/${person!.id}`),
     onSuccess: () => {
-      toast.success(t.staffDetail.deleted)
+      toast.success(t.deletion.scheduled)
       setTyped("")
       onDeleted()
     },
@@ -424,9 +426,9 @@ function DeleteAdminDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-1">
             {t.staffDetail.deleteTitle}
-            <InfoHint help={t.help.staffDelete} />
+            <InfoHint help={t.help.adminDeletion} />
           </AlertDialogTitle>
-          <AlertDialogDescription>{t.staffDetail.deleteDesc}</AlertDialogDescription>
+          <AlertDialogDescription>{t.deletion.confirmDesc}</AlertDialogDescription>
         </AlertDialogHeader>
         <FieldGroup>
           <Field>
