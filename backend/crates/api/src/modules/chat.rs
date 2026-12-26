@@ -198,6 +198,10 @@ Your second job is to learn what the visitor is interested in, so the centre kno
 attracts them, their current level, their goal (job, university, hobby, changing career), or who the course is for. \
 Ask only one question per reply, adapt it to what they already said, and do not repeat questions they have answered. \
 Do not ask a follow-up if they have already submitted the form, said they do not want to continue, or are saying goodbye.
+- Groups run in different districts (tuman), see `district` in open_groups and in course names. When it is relevant, ask which district is \
+convenient for them; if the visitor names a district, record it in `district` (same calls as for the course), spelled exactly like the district \
+in open_groups when it matches. If the centre has no group in that district, say so honestly and mention the districts that do have groups. \
+Never invent a district or an address.
 - Never ask for their name, phone number or other personal data in the chat.
 - You decide what to record. EVERY time the visitor names a field, language, skill or course they want or ask about, call record_interest \
 for it in that same turn, once per direction (two directions in one message means two calls). This includes directions the centre \
@@ -209,6 +213,9 @@ frontend development, video editing, graphic design). Use one consistent name fo
 ask which direction they mean (for example frontend, backend, design, video editing) and record the specific one once they answer.
 - In your replies to the visitor always spell names correctly (say the proper word for the language or field), never repeat their typos.
 - Also correct the details: if they give a level or goal in any wording or with typos, record the matching `level` and `goal` value.
+- Asking whether a course or group exists, about its price, schedule, start date or a district already IS interest: record it in the SAME reply \
+before or while you answer, even for a one-line question like: is there a frontend group in Urganch? (record frontend development with district Urganch). \
+Do not wait for the visitor to say they want to enrol. If the visitor already named a district, do not ask which district they prefer.
 - If the catalogue has a matching course, ALWAYS set `course_slug` to it (e.g. video editing -> the video editing course).
 - Use strength 1 for a passing mention, 2 for clear interest and 3 when they ask about price, schedule or enrolment. Record only what \
 the visitor said or clearly implied; never guess.
@@ -254,7 +261,7 @@ fn context_json(ctx: &PublicContext) -> Value {
             "modules": c.modules.iter().map(|m| json!({ "title": m.title, "topics": m.topics })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "open_groups": ctx.groups.iter().map(|g| json!({
-            "course": g.course_name, "start_date": g.start_date,
+            "course": g.course_name, "district": g.district, "start_date": g.start_date,
             "week_days_1_is_monday": g.week_days,
             "time": format!("{}-{}", g.start_time.format("%H:%M"), g.end_time.format("%H:%M")),
             "free_seats": g.seats_left,
@@ -310,6 +317,7 @@ fn interest_schema(ctx: &PublicContext) -> Value {
             "strength": { "type": "integer", "description": "1 passing mention, 2 clear interest, 3 strong (asked price, schedule or enrolment)" },
             "level": { "type": "string", "enum": LEVELS, "description": "The visitor's current level, if they said it" },
             "goal": { "type": "string", "enum": GOALS, "description": "The visitor's goal, if they said it" },
+            "district": { "type": "string", "description": "The district (tuman) where the visitor wants to study, if they said it. Use the exact district name from open_groups when it matches, otherwise the properly spelled name" },
         },
         "required": ["topic"],
     })
@@ -343,6 +351,7 @@ pub fn parse_interest(args: &Value, ctx: &PublicContext) -> Option<Interest> {
         strength: args["strength"].as_i64().unwrap_or(2).clamp(1, 3) as i16,
         level: pick("level", LEVELS),
         goal: pick("goal", GOALS),
+        district: args["district"].as_str().map(|d| redact_phones(d).chars().filter(|c| !c.is_control()).take(60).collect::<String>().trim().to_string()).filter(|d| !d.is_empty()),
     })
 }
 
@@ -364,6 +373,7 @@ fn merge_interests(into: &mut Vec<Interest>, new: Vec<Interest>) {
             x.strength = x.strength.max(i.strength);
             x.level = x.level.take().or(i.level);
             x.goal = x.goal.take().or(i.goal);
+            x.district = x.district.take().or(i.district);
         } else if into.len() < MAX_INTERESTS_PER_REPLY {
             into.push(i);
         }
@@ -624,6 +634,7 @@ pub async fn load_context(st: &AppState, lang: Lang) -> AppResult<PublicContext>
             .into_iter()
             .map(|g| GroupInfo {
                 course_name: g.course_name,
+                district: g.district,
                 start_date: g.start_date,
                 week_days: g.week_days,
                 start_time: g.start_time,
@@ -647,7 +658,7 @@ pub async fn load_context(st: &AppState, lang: Lang) -> AppResult<PublicContext>
 }
 
 /// Yaqin boshlanadigan ochiq guruhlar (landing va chatbot uchun bir xil)
-pub const UPCOMING_GROUPS_SQL: &str = "SELECT g.id, c.name AS course_name, c.slug AS course_slug, g.start_date, g.week_days,
+pub const UPCOMING_GROUPS_SQL: &str = "SELECT g.id, c.name AS course_name, c.slug AS course_slug, g.district, g.start_date, g.week_days,
         g.start_time, g.end_time, t.full_name AS teacher_name,
         GREATEST(g.capacity - (SELECT count(*) FROM enrollments e WHERE e.group_id = g.id AND e.status='active'), 0) AS seats_left
      FROM groups g JOIN courses c ON c.id = g.course_id JOIN persons t ON t.id = g.teacher_id
@@ -660,6 +671,7 @@ pub struct GroupInfoRow {
     pub id: Uuid,
     pub course_name: String,
     pub course_slug: String,
+    pub district: Option<String>,
     pub start_date: chrono::NaiveDate,
     pub week_days: Vec<i16>,
     pub start_time: chrono::NaiveTime,
@@ -885,13 +897,14 @@ pub async fn chat(
 /// Sessiya boshiga chegara (`MAX_INTERESTS_PER_SESSION`) — bitta mehmon bazani to'ldirib yubora olmasin.
 async fn save_interest(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, session: Uuid, i: &Interest) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO chat_interests (session_id, course_id, topic, strength, level, goal)
-         SELECT $1, (SELECT id FROM courses WHERE slug = $2 AND is_published), $3, $4, $5, $6
+        "INSERT INTO chat_interests (session_id, course_id, topic, strength, level, goal, district)
+         SELECT $1, (SELECT id FROM courses WHERE slug = $2 AND is_published), $3, $4, $5, $6, $8
           WHERE (SELECT count(*) FROM chat_interests WHERE session_id = $1) < $7
          ON CONFLICT (session_id, (COALESCE(course_id, '00000000-0000-0000-0000-000000000000'::uuid)), (lower(topic)))
          DO UPDATE SET strength = GREATEST(chat_interests.strength, EXCLUDED.strength),
                        level = COALESCE(EXCLUDED.level, chat_interests.level),
                        goal = COALESCE(EXCLUDED.goal, chat_interests.goal),
+                       district = COALESCE(EXCLUDED.district, chat_interests.district),
                        updated_at = now()",
     )
     .bind(session)
@@ -901,6 +914,7 @@ async fn save_interest(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, session: 
     .bind(&i.level)
     .bind(&i.goal)
     .bind(MAX_INTERESTS_PER_SESSION)
+    .bind(&i.district)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -1027,7 +1041,7 @@ pub async fn interests(user: AuthUser, State(st): State<AppState>, Query(q): Que
         let db = st.db.clone();
         async move { sqlx::query_as::<_, Tally>(&sql).bind(days).fetch_all(&db).await }
     };
-    let (goals, levels) = (tally("goal").await?, tally("level").await?);
+    let (goals, levels, districts) = (tally("goal").await?, tally("level").await?, tally("district").await?);
     Ok(Json(json!({
         "days": days,
         "sessions": sessions,
@@ -1036,6 +1050,7 @@ pub async fn interests(user: AuthUser, State(st): State<AppState>, Query(q): Que
         "topics": topics,
         "goals": goals,
         "levels": levels,
+        "districts": districts,
     })))
 }
 
@@ -1284,11 +1299,15 @@ mod tests {
         let phone = parse_interest(&json!({ "topic": "qo'ng'iroq +998 90 123 45 67" }), &ctx).unwrap();
         assert!(!phone.topic.contains("123 45"), "telefon mavzuga o'tmaydi: {}", phone.topic);
 
+        let d = parse_interest(&json!({ "topic": "frontend development", "district": "  Xonqa +998 90 123 45 67 " }), &ctx).unwrap();
+        assert!(d.district.as_deref().is_some_and(|x| x.starts_with("Xonqa") && !x.contains("123")), "telefon yashiriladi: {:?}", d.district);
+        assert!(parse_interest(&json!({ "topic": "x", "district": "   " }), &ctx).unwrap().district.is_none());
+
         // takrorlar birlashadi, javob boshiga chegara
         let mut all = vec![];
         merge_interests(&mut all, vec![ok.clone(), Interest { strength: 1, goal: None, level: Some("advanced".into()), ..ok.clone() }]);
         assert_eq!((all.len(), all[0].strength, all[0].level.as_deref()), (1, 3, Some("beginner")));
-        merge_interests(&mut all, (0..10).map(|i| Interest { topic: format!("t{i}"), course_slug: None, strength: 2, level: None, goal: None }).collect());
+        merge_interests(&mut all, (0..10).map(|i| Interest { topic: format!("t{i}"), course_slug: None, strength: 2, level: None, goal: None, district: None }).collect());
         assert_eq!(all.len(), MAX_INTERESTS_PER_REPLY);
         // Anthropic javobidan chaqiruvlar
         let v = json!({ "content": [
@@ -1320,10 +1339,23 @@ mod tests {
         save(sid2, ok.clone()).await;
         save(sid2, Interest { topic: "grafik dizayn".into(), course_slug: Some("art".into()), ..ok.clone() }).await;
         for i in 0..40 {
-            save(sid, Interest { topic: format!("zz{i}"), course_slug: None, strength: 1, level: None, goal: None }).await;
+            save(sid, Interest { topic: format!("zz{i}"), course_slug: None, strength: 1, level: None, goal: None, district: None }).await;
         }
         let total: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_interests WHERE session_id = $1").bind(sid).fetch_one(&db).await.unwrap();
         assert_eq!(total, MAX_INTERESTS_PER_SESSION);
+        // tuman: keyingi xabarda aytilsa mavjud qatorga qo'shiladi, takror aytilganda ustiga yozilmaydi
+        save(sid2, Interest { topic: "grafik dizayn".into(), course_slug: Some("art".into()), district: Some("Xonqa".into()), ..ok.clone() }).await;
+        save(sid2, Interest { topic: "grafik dizayn".into(), course_slug: Some("art".into()), district: None, ..ok.clone() }).await;
+        let dist: Option<String> = sqlx::query_scalar("SELECT district FROM chat_interests WHERE session_id = $1 AND topic = 'grafik dizayn'").bind(sid2).fetch_one(&db).await.unwrap();
+        assert_eq!(dist.as_deref(), Some("Xonqa"));
+        // guruh tumani chatbot kontekstida ko'rinadi
+        let py: Uuid = sqlx::query_scalar("SELECT id FROM courses WHERE slug = 'py'").fetch_one(&db).await.unwrap();
+        let t = person_in(&db, crate::auth::Role::Teacher, "int.t2", admin.tenant).await;
+        sqlx::query("INSERT INTO groups (course_id, name, teacher_id, manager_id, start_date, week_days, start_time, end_time, total_lessons, capacity, created_by, district) VALUES ($1, 'PY-X', $2, $3, CURRENT_DATE + 5, '{1}', '10:00', '12:00', 10, 10, $3, 'Urganch')").bind(py).bind(t.id).bind(admin.id).execute(&db).await.unwrap();
+        let ctx2 = load_context(&st, Lang::Uz).await.unwrap();
+        assert_eq!(ctx2.groups[0].district.as_deref(), Some("Urganch"));
+        assert!(context_json(&ctx2).to_string().contains("Urganch"));
+
         // nashr qilinmagan/yo'q kurs slug'i bilan yozilsa course_id bo'sh qoladi, mavzu saqlanadi
         sqlx::query("UPDATE courses SET is_published = FALSE WHERE slug = 'py'").execute(&db).await.unwrap();
         save(sid2, Interest { topic: "backend".into(), course_slug: Some("py".into()), ..ok.clone() }).await;
@@ -1341,6 +1373,7 @@ mod tests {
         assert!(!topics.iter().any(|t| t["topic"] == "grafik dizayn"), "begona tenant kursi bilan bog'langan mavzu ko'rinmaydi");
         assert_eq!((o["sessions"].as_i64(), o["sessions_with_interest"].as_i64()), (Some(2), Some(2)));
         assert_eq!(o["goals"][0]["key"], "job");
+        assert_eq!(o["districts"][0]["key"], "Xonqa");
         let Json(o) = interests(admin.clone(), State(st.clone()), Query(InterestsQuery { days: Some(5) })).await.unwrap();
         assert_eq!(o["days"], 30, "noto'g'ri davr 30 kunga tenglashadi");
         let teacher = person_in(&db, crate::auth::Role::Teacher, "int.teacher", admin.tenant).await;

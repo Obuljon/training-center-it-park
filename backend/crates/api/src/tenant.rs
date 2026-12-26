@@ -105,6 +105,7 @@ mod tests {
             teacher_id: teacher,
             manager_id: None,
             room_id: None,
+            district: None,
             start_date: NaiveDate::from_ymd_opt(2027, 1, 11).unwrap(),
             week_days: vec![1, 3, 5],
             start_time: NaiveTime::from_hms_opt(10, 0, 0).unwrap(),

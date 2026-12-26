@@ -33,6 +33,8 @@ pub struct ModuleInfo {
 #[derive(Debug, Clone)]
 pub struct GroupInfo {
     pub course_name: String,
+    /// Guruh o'tadigan tuman (filial)
+    pub district: Option<String>,
     pub start_date: NaiveDate,
     pub week_days: Vec<i16>,
     pub start_time: NaiveTime,
@@ -77,6 +79,8 @@ pub enum Intent {
 /// Chatbot (agent) aniqlagan mehmon qiziqishi; bazaga `chat_interests` ga yoziladi
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interest {
+    /// Mehmon aytgan qulay tuman (guruhlardagi nom bilan bir xil)
+    pub district: Option<String>,
     /// Katalogdagi kurs slug'i (bo'lsa)
     pub course_slug: Option<String>,
     /// Yo'nalish nomi (kursi bo'lmasa ham)
@@ -312,7 +316,10 @@ fn days(lang: Lang, d: &[i16]) -> String {
 
 fn group_line(lang: Lang, g: &GroupInfo, with_course: bool) -> String {
     let t = texts(lang);
-    let head = if with_course { format!("{} — ", g.course_name) } else { String::new() };
+    let mut head = if with_course { format!("{} — ", g.course_name) } else { String::new() };
+    if let Some(d) = &g.district {
+        head.push_str(&format!("{d}, "));
+    }
     format!(
         "• {head}{}, {} {}–{}, {} {}",
         g.start_date.format("%d.%m.%Y"),
@@ -508,6 +515,7 @@ mod tests {
             ],
             groups: vec![GroupInfo {
                 course_name: "Frontend (React)".into(),
+                district: None,
                 start_date: NaiveDate::from_ymd_opt(2027, 1, 11).unwrap(),
                 week_days: vec![1, 3, 5],
                 start_time: NaiveTime::from_hms_opt(14, 0, 0).unwrap(),

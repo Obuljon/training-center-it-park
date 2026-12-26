@@ -269,6 +269,7 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
                   {t.courses.image}
                 </LabelInfo>
                 <Input id="c-img" value={f.image_url} onChange={(e) => set("image_url", e.target.value)} />
+                <FieldDescription>{t.courses.imageDesc}</FieldDescription>
               </Field>
               <Field orientation="horizontal" className="rounded-lg border p-3">
                 <FieldContent>

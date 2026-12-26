@@ -33,6 +33,8 @@ pub struct GroupRow {
     pub manager_name: String,
     pub room_id: Option<Uuid>,
     pub room_name: Option<String>,
+    /// Guruh o'tadigan tuman (filial), bo'sh bo'lishi mumkin
+    pub district: Option<String>,
     pub start_date: NaiveDate,
     pub week_days: Vec<i16>,
     pub start_time: NaiveTime,
@@ -49,7 +51,7 @@ pub struct GroupRow {
 
 const GROUP_SELECT: &str = "
     SELECT g.id, g.name, g.course_id, c.name AS course_name, g.teacher_id, t.full_name AS teacher_name,
-           g.manager_id, m.full_name AS manager_name, g.room_id, r.name AS room_name, g.start_date, g.week_days, g.start_time, g.end_time,
+           g.manager_id, m.full_name AS manager_name, g.room_id, r.name AS room_name, g.district, g.start_date, g.week_days, g.start_time, g.end_time,
            g.total_lessons, g.capacity, g.status, g.is_open_for_enrollment,
            (SELECT count(*) FROM enrollments e WHERE e.group_id = g.id AND e.status = 'active') AS students_count,
            (SELECT count(*) FROM lessons l WHERE l.group_id = g.id AND l.status = 'completed') AS lessons_done,
@@ -111,6 +113,7 @@ pub struct CreateGroup {
     /// Mas'ul menejer. Menejer yaratsa — doim o'zi; owner/admin tanlaydi (bo'sh bo'lsa — o'zi).
     pub manager_id: Option<Uuid>,
     pub room_id: Option<Uuid>,
+    pub district: Option<String>,
     pub start_date: NaiveDate,
     pub week_days: Vec<i16>,
     pub start_time: NaiveTime,
@@ -196,8 +199,8 @@ pub async fn create(
     days.dedup();
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO groups (course_id, name, teacher_id, room_id, start_date, week_days, start_time, end_time,
-                             total_lessons, capacity, created_by, manager_id, tenant_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+                             total_lessons, capacity, created_by, manager_id, tenant_id, district)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, NULLIF(btrim($14), '')) RETURNING id",
     )
     .bind(req.course_id)
     .bind(req.name.trim())
@@ -212,6 +215,7 @@ pub async fn create(
     .bind(user.id)
     .bind(manager_id)
     .bind(tenant)
+    .bind(clean_district(req.district.as_deref())?)
     .fetch_one(&st.db)
     .await?;
     audit::log(&st.db, user.id, "create", "group", id, json!({ "name": req.name, "manager_id": manager_id })).await;
@@ -234,6 +238,30 @@ pub struct UpdateGroup {
     pub status: Option<String>,
     /// Mas'ul menejerni almashtirish — faqat owner/admin
     pub manager_id: Option<Uuid>,
+    /// Bo'sh matn — tumanni olib tashlaydi
+    pub district: Option<String>,
+}
+
+/// Tuman nomi: ko'pi bilan 60 belgi (bo'sh — tuman yo'q)
+fn clean_district(d: Option<&str>) -> AppResult<Option<String>> {
+    let d = d.map(str::trim).filter(|x| !x.is_empty());
+    if d.is_some_and(|x| x.chars().count() > 60) {
+        return Err(AppError::bad("Tuman nomi 60 belgidan oshmasin"));
+    }
+    Ok(d.map(str::to_string))
+}
+
+#[cfg(test)]
+mod district_tests {
+    use super::clean_district;
+
+    #[test]
+    fn district_is_trimmed_and_limited() {
+        assert_eq!(clean_district(Some("  Xonqa ")).unwrap().as_deref(), Some("Xonqa"));
+        assert_eq!(clean_district(Some("   ")).unwrap(), None);
+        assert_eq!(clean_district(None).unwrap(), None);
+        assert!(clean_district(Some(&"x".repeat(61))).is_err());
+    }
 }
 
 pub async fn update(
@@ -243,6 +271,13 @@ pub async fn update(
     Json(req): Json<UpdateGroup>,
 ) -> AppResult<Json<GroupRow>> {
     user.require(STAFF)?;
+    let district = match req.district.as_deref() {
+        Some(d) => {
+            clean_district(Some(d))?;
+            Some(d.trim().to_string())
+        }
+        None => None,
+    };
     let g = fetch_group(&st, &user, id).await?;
     let tenant: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM groups WHERE id = $1")
         .bind(id)
@@ -284,7 +319,8 @@ pub async fn update(
             start_date = COALESCE($7, start_date), week_days = COALESCE($8, week_days),
             start_time = COALESCE($9, start_time), end_time = COALESCE($10, end_time),
             total_lessons = COALESCE($11, total_lessons), status = COALESCE($12, status),
-            manager_id = COALESCE($13, manager_id)
+            manager_id = COALESCE($13, manager_id),
+            district = CASE WHEN $14::text IS NULL THEN district ELSE NULLIF(btrim($14), '') END
          WHERE id = $1",
     )
     .bind(id)
@@ -300,6 +336,7 @@ pub async fn update(
     .bind(req.total_lessons)
     .bind(req.status)
     .bind(req.manager_id)
+    .bind(district)
     .execute(&st.db)
     .await?;
     audit::log(&st.db, user.id, "update", "group", id, json!({ "manager_id": req.manager_id })).await;

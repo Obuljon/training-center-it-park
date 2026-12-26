@@ -128,6 +128,7 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
   (nima yozilishini AI o'zi hal qiladi: yo'nalish `topic`, katalogdagi kurs `course_slug`, `strength` 1–3, `level`, `goal`). Ism/telefon so'ralmaydi, faqat anonim `chat_sessions` ga bog'lanadi.
 - Provayderlar: OpenAI uslubidagilar (Gemini, Groq, OpenAI...) — `reply_tools` (vositalar sikli, ≤ 3 aylanish), Anthropic — `tool_use` + natijani qaytarish. Vositasiz yo'l (FAQ yoki marker) qiziqish yozmaydi.
 - Argumentlar `parse_interest` da tekshiriladi (noma'lum kurs tashlanadi, maydonlar oq ro'yxat/uzunlik bilan, telefon yashiriladi); javob boshiga 5, sessiya boshiga 30 ta chegara.
+- Tuman (filial): guruhda `groups.district` (matn, ixtiyoriy; panelda guruh formasi/sahifasida). Chatbot guruhlarni tumani bilan ko'radi, mehmondan qulay tumanni so'raydi va `record_interest` ning `district` maydoniga yozadi (`chat_interests.district`). Bir kurs turli tumanlarda alohida guruh bo'lib ochiladi; tuman nomini hamma joyda bir xil yozing.
 - Panel: Chatbot → "Qiziqishlar" (`GET /chat/interests?days=7|30|90`): kurs bo'yicha talab, kursi yo'q yo'nalishlar, maqsad/daraja. Kurs qatorlari tenant bo'yicha cheklangan.
 
 ## Dars audiosi

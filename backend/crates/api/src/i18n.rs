@@ -221,6 +221,11 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Выбранный человек не является активным менеджером",
         "The selected person is not an active manager",
     ),
+    (
+        "Tuman nomi 60 belgidan oshmasin",
+        "Название района не длиннее 60 символов",
+        "The district name must be at most 60 characters",
+    ),
     // auth / umumiy
     (
         "Avtorizatsiya talab qilinadi",

@@ -203,6 +203,7 @@ export type ChatInterests = {
   topics: { topic: string; sessions: number; strong: number; covered: boolean }[]
   goals: { key: string; sessions: number }[]
   levels: { key: string; sessions: number }[]
+  districts: { key: string; sessions: number }[]
 }
 
 export type ApiKeyProvider = (typeof AI_PROVIDERS)[number]
@@ -347,6 +348,8 @@ export interface Group {
   manager_name: string
   room_id: string | null
   room_name: string | null
+  /** Guruh o'tadigan tuman (filial) */
+  district: string | null
   start_date: string
   week_days: number[]
   start_time: string

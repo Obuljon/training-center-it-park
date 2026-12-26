@@ -4,7 +4,7 @@ import { BanIcon, MoreHorizontalIcon, PlayIcon, UserMinusIcon, UserPlusIcon } fr
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { InfoHint } from "@/components/info-hint"
+import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { LessonPlan } from "@/components/lesson-plan"
 import { ManagerSelect } from "@/components/manager-select"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
@@ -109,6 +109,18 @@ function GroupPage() {
     onError: (e) => toast.error(errorMessage(e)),
   })
 
+  const [districtDraft, setDistrictDraft] = useState<string | null>(null)
+  const saveDistrict = useMutation({
+    mutationFn: (district: string) => api.patch(`/groups/${id}`, { district }),
+    onSuccess: () => {
+      toast.success(t.staff.updated)
+      setDistrictDraft(null)
+      refresh()
+      qc.invalidateQueries({ queryKey: ["groups"] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
   if (group.isLoading || !group.data) return <TableSkeleton />
   const g = group.data
 
@@ -116,7 +128,7 @@ function GroupPage() {
     <>
       <PageHeader
         title={g.name}
-        description={`${g.course_name} · ${g.teacher_name} · ${t.groups.manager}: ${g.manager_name}`}
+        description={`${g.course_name}${g.district ? ` · ${g.district}` : ""} · ${g.teacher_name} · ${t.groups.manager}: ${g.manager_name}`}
         actions={
           <>
             <StatusBadge status={g.status}>{t.groupStatus[g.status]}</StatusBadge>
@@ -166,6 +178,30 @@ function GroupPage() {
             onChange={(v) => v !== g.manager_id && changeManager.mutate(v)}
           />
         </div>
+      )}
+
+      {staff && (
+        <Field className="max-w-sm">
+          <LabelInfo htmlFor="g-district" help={t.help.groupDistrict}>
+            {t.groups.district}
+          </LabelInfo>
+          <div className="flex gap-2">
+            <Input
+              id="g-district"
+              maxLength={60}
+              placeholder={t.groups.districtPlaceholder}
+              value={districtDraft ?? g.district ?? ""}
+              onChange={(e) => setDistrictDraft(e.target.value)}
+            />
+            <Button
+              variant="outline"
+              disabled={districtDraft === null || saveDistrict.isPending}
+              onClick={() => saveDistrict.mutate((districtDraft ?? "").trim())}
+            >
+              {t.common.save}
+            </Button>
+          </div>
+        </Field>
       )}
 
       <Tabs defaultValue="students">

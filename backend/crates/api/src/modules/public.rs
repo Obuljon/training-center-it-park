@@ -49,6 +49,7 @@ pub async fn courses(State(st): State<AppState>) -> AppResult<Json<Vec<PublicCou
 pub struct PublicGroup {
     pub id: Uuid,
     pub name: String,
+    pub district: Option<String>,
     pub start_date: NaiveDate,
     pub week_days: Vec<i16>,
     pub start_time: NaiveTime,
@@ -81,7 +82,7 @@ pub async fn course_detail(State(st): State<AppState>, Path(slug): Path<String>)
     .ok_or(AppError::NotFound("Kurs"))?;
     let modules: Vec<CourseModule> = load_modules(&st.db, c.id).await?;
     let groups: Vec<PublicGroup> = sqlx::query_as(
-        "SELECT g.id, g.name, g.start_date, g.week_days, g.start_time, g.end_time, t.full_name AS teacher_name,
+        "SELECT g.id, g.name, g.district, g.start_date, g.week_days, g.start_time, g.end_time, t.full_name AS teacher_name,
                 GREATEST(g.capacity - (SELECT count(*) FROM enrollments e WHERE e.group_id = g.id AND e.status='active'), 0) AS seats_left
          FROM groups g JOIN persons t ON t.id = g.teacher_id
          WHERE g.course_id = $1 AND g.is_open_for_enrollment AND g.status IN ('draft','active')

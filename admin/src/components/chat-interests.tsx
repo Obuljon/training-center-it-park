@@ -127,6 +127,7 @@ export function ChatInterestsTab() {
 
           <Tally title={c.goalsTitle} rows={data.goals} label={(k) => c.goals[k] ?? k} />
           <Tally title={c.levelsTitle} rows={data.levels} label={(k) => c.levels[k] ?? k} />
+          <Tally title={c.districtsTitle} rows={data.districts} label={(k) => k} />
         </div>
       )}
     </div>

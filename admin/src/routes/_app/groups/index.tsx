@@ -58,7 +58,10 @@ function Groups() {
                       <Link to="/groups/$id" params={{ id: g.id }} className="font-medium hover:underline">
                         {g.name}
                       </Link>
-                      <div className="text-xs text-muted-foreground">{g.course_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {g.course_name}
+                        {g.district && ` · ${g.district}`}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <div>{weekDays(g.week_days)}</div>
@@ -117,6 +120,7 @@ function CreateGroupSheet() {
     teacher_id: "",
     manager_id: auth.getUser()?.id ?? "",
     room_id: "",
+    district: "",
     start_date: new Date().toISOString().slice(0, 10),
     week_days: ["1", "3", "5"],
     start_time: "14:00",
@@ -134,6 +138,7 @@ function CreateGroupSheet() {
       api.post<Group>("/groups", {
         ...f,
         room_id: f.room_id || null,
+        district: f.district.trim() || null,
         // Menejer uchun backend o'zi qo'yadi
         manager_id: canPickManager ? f.manager_id || null : null,
         week_days: f.week_days.map(Number),
@@ -260,6 +265,19 @@ function CreateGroupSheet() {
                 <Input id="g-to" type="time" value={f.end_time} onChange={(e) => set("end_time")(e.target.value)} />
               </Field>
             </div>
+            <Field>
+              <LabelInfo htmlFor="g-district" help={t.help.groupDistrict}>
+                {t.groups.district}
+              </LabelInfo>
+              <Input
+                id="g-district"
+                maxLength={60}
+                placeholder={t.groups.districtPlaceholder}
+                value={f.district}
+                onChange={(e) => set("district")(e.target.value)}
+              />
+              <FieldDescription>{t.groups.districtDesc}</FieldDescription>
+            </Field>
             <div className="grid gap-6 sm:grid-cols-2">
               <Field>
                 <LabelInfo htmlFor="g-lessons" help={t.help.groupLessons}>
