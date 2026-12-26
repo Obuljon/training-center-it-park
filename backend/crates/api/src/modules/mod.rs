@@ -6,6 +6,7 @@ use axum::{
 use crate::state::AppState;
 
 pub mod agent;
+pub mod cases;
 pub mod api_keys;
 pub mod audit;
 pub mod auth;
@@ -53,6 +54,15 @@ pub fn router() -> Router<AppState> {
         .route("/agent/conversations/{id}", get(agent::conversation).delete(agent::remove_conversation))
         .route("/agent/notifications", get(agent::notifications))
         .route("/agent/notifications/read", post(agent::mark_read))
+        // davomat nazoratchisi: case'lar (menejer tasdig'i bilan)
+        .route("/agent/cases", get(cases::list))
+        .route("/agent/cases/run", post(cases::run))
+        .route("/agent/cases/{id}", patch(cases::edit))
+        .route("/agent/cases/{id}/send", post(cases::send))
+        .route("/agent/cases/{id}/reject", post(cases::reject))
+        .route("/agent/cases/{id}/close", post(cases::close))
+        .route("/agent/cases/{id}/reply", post(cases::reply))
+        .route("/agent/cases/{id}/answer", post(cases::answer))
         // o'quvchilar + ota-ona nazorati
         .route("/students", get(students::list).post(students::create))
         .route("/students/{id}", get(students::get_one))

@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAgentRouteImport } from './routes/_app/agent'
+import { Route as AppCasesRouteImport } from './routes/_app/cases'
 import { Route as AppChatbotRouteImport } from './routes/_app/chatbot'
 import { Route as AppCoursesRouteImport } from './routes/_app/courses'
 import { Route as AppDebtorsRouteImport } from './routes/_app/debtors'
@@ -54,6 +55,11 @@ const AppAccountRoute = AppAccountRouteImport.update({
 const AppAgentRoute = AppAgentRouteImport.update({
   id: '/agent',
   path: '/agent',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCasesRoute = AppCasesRouteImport.update({
+  id: '/cases',
+  path: '/cases',
   getParentRoute: () => AppRoute,
 } as any)
 const AppChatbotRoute = AppChatbotRouteImport.update({
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/account': typeof AppAccountRoute
   '/agent': typeof AppAgentRoute
+  '/cases': typeof AppCasesRoute
   '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
   '/debtors': typeof AppDebtorsRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/account': typeof AppAccountRoute
   '/agent': typeof AppAgentRoute
+  '/cases': typeof AppCasesRoute
   '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
   '/debtors': typeof AppDebtorsRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/account': typeof AppAccountRoute
   '/_app/agent': typeof AppAgentRoute
+  '/_app/cases': typeof AppCasesRoute
   '/_app/chatbot': typeof AppChatbotRoute
   '/_app/courses': typeof AppCoursesRoute
   '/_app/debtors': typeof AppDebtorsRoute
@@ -220,6 +229,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/account'
     | '/agent'
+    | '/cases'
     | '/chatbot'
     | '/courses'
     | '/debtors'
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/account'
     | '/agent'
+    | '/cases'
     | '/chatbot'
     | '/courses'
     | '/debtors'
@@ -266,6 +277,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/account'
     | '/_app/agent'
+    | '/_app/cases'
     | '/_app/chatbot'
     | '/_app/courses'
     | '/_app/debtors'
@@ -326,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/agent'
       fullPath: '/agent'
       preLoaderRoute: typeof AppAgentRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/cases': {
+      id: '/_app/cases'
+      path: '/cases'
+      fullPath: '/cases'
+      preLoaderRoute: typeof AppCasesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/chatbot': {
@@ -453,6 +472,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
   AppAgentRoute: typeof AppAgentRoute
+  AppCasesRoute: typeof AppCasesRoute
   AppChatbotRoute: typeof AppChatbotRoute
   AppCoursesRoute: typeof AppCoursesRoute
   AppDebtorsRoute: typeof AppDebtorsRoute
@@ -476,6 +496,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
   AppAgentRoute: AppAgentRoute,
+  AppCasesRoute: AppCasesRoute,
   AppChatbotRoute: AppChatbotRoute,
   AppCoursesRoute: AppCoursesRoute,
   AppDebtorsRoute: AppDebtorsRoute,

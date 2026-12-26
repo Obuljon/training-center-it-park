@@ -153,6 +153,13 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - To'lov yozuvi o'zgartirilmaydi va o'chirilmaydi: sabab bilan **bekor qilinadi** (`voided_*`), audit'ga yoziladi. Narxni olib tashlash (`null`/0) hisobni to'xtatadi va `billing_start` ni tozalaydi; guruhdan chiqqan o'quvchiga yangi davr yozilmaydi (boshlangan davr qarzi qoladi).
 - Hali yo'q: ota-onaga to'lov eslatmasi, to'lovni to'xtatib turish (zamorozka), onlayn to'lov, AI agent.
 
+## Davomat nazoratchisi (case'lar)
+
+- `agent_cases` (migratsiya `20261227000001`): faol guruhda oxirgi `STREAK_MIN` (2) ta dars ketma-ket `absent` bo'lsa (sababli `excused` ketma-ketlikni uzadi) `modules/cases.rs::scan` ish ochadi. Skaner `jobs.rs` da ish vaqtida (08–20) har 10 daqiqada, shuningdek panelda "Hozir tekshirish" (`POST /agent/cases/run`). Bir o'quvchi-guruhga bitta ochiq case; yopilgan/rad etilgandan keyin 7 kun qayta ochilmaydi.
+- Holatlar: `pending_approval` → (menejer yuboradi) `awaiting_reply` → (ota-ona javobi kiritiladi, LLM tahlil qiladi) `reply_review` → (menejer javob yuboradi) `closed`; `pending_approval` → `rejected`.
+- **Menejer tasdig'isiz ota-onaga hech narsa ketmaydi**: xabar tasdiqlangach `notification_jobs` (`kind = 'agent_case'`) ga tushadi. Matnni LLM (`chat_llm`, kunlik limit bilan) yozadi, kalit yo'q bo'lsa `domain/messages.rs::case_text` shabloni.
+- Ota-ona javobi ishonchsiz kirish: LLM faqat JSON qaytaradi (`parse_analysis` oq ro'yxat: sabab turi, jiddiylik, sana); javob matni menejer tasdig'idan o'tadi. Telegram yoqilganda notifier javobni `POST /agent/cases/{id}/reply` ga uzatadi (hozir menejer qo'lda kiritadi).
+
 ## Keyingi bosqichlar (hali yo'q)
 
 O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.

@@ -429,6 +429,36 @@ export interface Lead {
   created_at: string
 }
 
+export type CaseStatus = "pending_approval" | "awaiting_reply" | "reply_review" | "closed" | "rejected"
+export type CaseSeverity = "low" | "medium" | "high"
+export type CaseReason = "illness" | "family" | "transport" | "work" | "lost_interest" | "other" | "unknown"
+
+/** GET /api/agent/cases — davomat nazoratchisi ishlari (backend `CaseRow`) */
+export interface AgentCase {
+  id: string
+  status: CaseStatus
+  student_id: string
+  student_name: string
+  group_name: string
+  course_name: string
+  parent_name: string
+  parent_phone: string
+  absent_count: number
+  language: Lang
+  draft_text: string
+  ai_written: boolean
+  sent_at: string | null
+  parent_reply: string | null
+  replied_at: string | null
+  reason: string | null
+  reason_kind: CaseReason | null
+  return_date: string | null
+  severity: CaseSeverity | null
+  suggested_reply: string | null
+  closed_note: string | null
+  created_at: string
+}
+
 export interface NotificationJob {
   id: string
   kind: string

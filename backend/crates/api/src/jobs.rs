@@ -53,6 +53,10 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
     if accrued > 0 {
         tracing::info!(charges_created = accrued, "to'lov hisoblari yozildi");
     }
+    // Davomat nazoratchisi: ish vaqtida yangi case'lar (har juftlik uchun bir marta, takror ochilmaydi)
+    if (8..=20).contains(&chrono::Timelike::hour(&now)) {
+        crate::modules::cases::scan(st, None).await?;
+    }
     sqlx::query("DELETE FROM captchas WHERE expires_at < now() - interval '1 hour'")
         .execute(&st.db)
         .await?;

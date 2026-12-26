@@ -12,6 +12,7 @@ import {
   LogOutIcon,
   KeyRoundIcon,
   SettingsIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   UserCogIcon,
   UsersIcon,
@@ -71,6 +72,7 @@ const MANAGE: Item[] = [
   { to: "/agent", label: "agent", icon: SparklesIcon, roles: ["owner", "admin"] },
   { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
   { to: "/debtors", label: "debtors", icon: BanknoteIcon, roles: STAFF },
+  { to: "/cases", label: "cases", icon: ShieldAlertIcon, roles: STAFF },
   { to: "/notifications", label: "notifications", icon: BellRingIcon, roles: STAFF },
   // Faqat owner: adminlar alohida band bo'lib ko'rinadi
   { to: "/admins", label: "admins", icon: ShieldCheckIcon, roles: ["owner"] },

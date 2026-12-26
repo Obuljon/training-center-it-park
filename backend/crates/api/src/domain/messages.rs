@@ -119,6 +119,50 @@ Please make the payment. Best regards, {n}."
     }
 }
 
+pub struct CaseMessage<'a> {
+    pub lang: Lang,
+    pub parent_name: &'a str,
+    pub student_name: &'a str,
+    pub course_name: &'a str,
+    /// Ketma-ket qoldirilgan darslar soni
+    pub absent_count: i64,
+    pub center_name: &'a str,
+}
+
+/// Ketma-ket dars qoldirganda ota-onaga birinchi xabar (LLM bo'lmasa shu shablon ketadi)
+pub fn case_text(m: &CaseMessage) -> String {
+    let (p, s, c, n, k) = (m.parent_name, m.student_name, m.course_name, m.center_name, m.absent_count);
+    match m.lang {
+        Lang::Uz => format!(
+            "Assalomu alaykum, {p}. Farzandingiz {s} «{c}» kursining ketma-ket {k} ta darsiga kelmadi. \
+Hammasi yaxshimi? Iltimos, sababini yozib yuboring, imkon qadar yordam beramiz. Hurmat bilan, {n}."
+        ),
+        Lang::Ru => format!(
+            "Здравствуйте, {p}. Ваш ребёнок {s} пропустил {k} занятия подряд на курсе «{c}». \
+Всё ли в порядке? Пожалуйста, напишите причину, мы постараемся помочь. С уважением, {n}."
+        ),
+        Lang::En => format!(
+            "Hello, {p}. Your child {s} has missed {k} lessons in a row of the «{c}» course. \
+Is everything all right? Please write the reason and we will try to help. Best regards, {n}."
+        ),
+    }
+}
+
+/// Ota-ona javobiga standart minnatdorchilik (LLM bo'lmasa)
+pub fn case_thanks_text(lang: Lang, parent_name: &str, student_name: &str, center_name: &str) -> String {
+    match lang {
+        Lang::Uz => format!(
+            "Rahmat, {parent_name}, javobingiz uchun. {student_name} darslarga qaytishi uchun yordam kerak bo'lsa, bizga yozing. Hurmat bilan, {center_name}."
+        ),
+        Lang::Ru => format!(
+            "Спасибо за ответ, {parent_name}. Если {student_name} понадобится помощь, чтобы вернуться к занятиям, напишите нам. С уважением, {center_name}."
+        ),
+        Lang::En => format!(
+            "Thank you for your reply, {parent_name}. If {student_name} needs help getting back to lessons, please write to us. Best regards, {center_name}."
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

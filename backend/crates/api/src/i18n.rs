@@ -73,6 +73,17 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    (
+        "Case bu holatda bu amalni qabul qilmaydi",
+        "Кейс в этом состоянии не принимает это действие",
+        "The case does not accept this action in its current state",
+    ),
+    ("Xabar matni bo'sh bo'lmasin", "Текст сообщения не должен быть пустым", "The message text must not be empty"),
+    (
+        "Xabar matni 1500 belgidan oshmasin",
+        "Текст сообщения не должен превышать 1500 символов",
+        "The message text must not exceed 1500 characters",
+    ),
     ("Oylik summa noto'g'ri", "Неверная ежемесячная сумма", "The monthly amount is invalid"),
     (
         "To'lov boshlanadigan sana juda uzoq kelajakda",
@@ -576,6 +587,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("O'quvchi", "Ученик", "Student"),
     ("Odam", "Человек", "Person"),
     ("Kurs", "Курс", "Course"),
+    ("Case", "Кейс", "Case"),
     ("Kalit", "Ключ", "Key"),
     ("Guruh", "Группа", "Group"),
     ("Dars", "Занятие", "Lesson"),
