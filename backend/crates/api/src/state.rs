@@ -14,6 +14,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Audio yaratish: bir vaqtda bitta vazifa (ovoz servisini va AI limitini bosmaslik uchun)
     pub audio_gate: Arc<tokio::sync::Semaphore>,
+    /// Admin agent chati: WebSocket biletlari va faol ulanishlar
+    pub agent: Arc<crate::modules::agent::AgentHub>,
 }
 
 impl AppState {
@@ -27,6 +29,7 @@ impl AppState {
                 .timeout(std::time::Duration::from_secs(45))
                 .build()?,
             audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            agent: Arc::default(),
         })
     }
 
@@ -53,6 +56,7 @@ impl AppState {
             limits: Arc::new(Limits::in_memory(100)),
             http: reqwest::Client::new(),
             audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            agent: Arc::default(),
         }
     }
 

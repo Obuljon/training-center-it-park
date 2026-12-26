@@ -169,6 +169,42 @@ export interface CourseDetail extends Course {
 }
 
 export const AI_PROVIDERS = ["anthropic", "openai", "gemini", "mistral", "deepseek", "groq"] as const
+/** Admin AI agenti (backend `modules/agent.rs` `AgentOut`) */
+export type AgentInfo = {
+  id: string
+  name: string
+  instructions: string
+  api_key_id: string | null
+  tools: string[]
+  ready: boolean
+  unsupported: boolean
+  key_label: string | null
+}
+export type AgentInput = { name: string; instructions: string; api_key_id: string | null; tools: string[] }
+export type AgentNotificationKind = "ask" | "confirm" | "done" | "failed"
+export type AgentNotification = {
+  id: number
+  agent_id: string
+  agent_name: string
+  conversation_id: string
+  kind: AgentNotificationKind
+  text: string
+  created_at: string
+  read: boolean
+}
+export type AgentNotifications = { unread: number; items: AgentNotification[] }
+
+/** GET /chat/interests — chatbot aniqlagan qiziqishlar (backend `chat::interests`) */
+export type ChatInterests = {
+  days: number
+  sessions: number
+  sessions_with_interest: number
+  courses: { course_id: string; name: string; sessions: number; strong: number; leads: number }[]
+  topics: { topic: string; sessions: number; strong: number; covered: boolean }[]
+  goals: { key: string; sessions: number }[]
+  levels: { key: string; sessions: number }[]
+}
+
 export type ApiKeyProvider = (typeof AI_PROVIDERS)[number]
 
 /** Kalit boshlanishidan provayderni taniydi (backend `secrets::guess_provider` bilan bir xil) */

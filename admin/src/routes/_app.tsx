@@ -1,10 +1,12 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { AgentBell } from "@/components/agent-bell"
 import { AppearanceMenu } from "@/components/appearance-menu"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { useT } from "@/i18n"
+import { AgentLinkProvider } from "@/lib/agent-link"
 import { auth } from "@/lib/auth"
 
 export const Route = createFileRoute("/_app")({
@@ -18,7 +20,11 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const t = useT()
+  // AI agentlar faqat owner va admin uchun: ularning ulanishi va qo'ng'iroqchasi butun panelda ishlaydi
+  const role = auth.getUser()?.role
+  const agents = role === "owner" || role === "admin"
   return (
+    <AgentLinkProvider enabled={agents}>
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
@@ -26,7 +32,8 @@ function AppLayout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <span className="text-sm text-muted-foreground">{t.login.title}</span>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            {agents && <AgentBell />}
             <AppearanceMenu />
           </div>
         </header>
@@ -35,5 +42,6 @@ function AppLayout() {
         </main>
       </SidebarInset>
     </SidebarProvider>
+    </AgentLinkProvider>
   )
 }

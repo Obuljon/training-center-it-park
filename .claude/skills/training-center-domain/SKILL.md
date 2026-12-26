@@ -102,6 +102,34 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
   Javob `captchas` jadvalida, tekshiruvda (to'g'ri/noto'g'ri) o'chiriladi. Xato kodi `"captcha"` → frontend yangisini oladi.
 - Kurs nomi/tavsifi hozircha bitta tilda (kiritilgan tilda) saqlanadi — ko'p tilli kurs kontenti keyingi bosqich.
 
+## AI agentlar (admin chati + qo'ng'iroqcha)
+
+- Sahifa `/agent` (owner, admin): bitta chatda bir nechta agent almashtiriladi. Agent = `agents` qatori (nom, ko'rsatma, `api_key_id` — NULL bo'lsa "Chatbot uchun" kalit,
+  `tools[]` — ruxsat etilgan vositalar). Har adminning o'z agentlari (≤ 12), birinchi ochilishda 4 tayyor agent yaratiladi (Umumiy yordamchi, Moliya, Qabul, Davomat nazoratchisi). Tayyorlar faqat agenti yo'q adminga beriladi; mavjud adminlar yangisini panelda o'zi yaratadi.
+  CRUD: `/agents*`; panelda "Agentlar" oynasi (`agents-manager.tsx`).
+- Ulanish: `POST /api/agent/ticket` (Bearer) → bir martalik 30 s bilet → `GET /api/agent/ws?ticket=…`. Token havolaga qo'yilmaydi.
+  Foydalanuvchida bitta multipleks oqim: hamma ochiq oynalar bir xil hodisalarni oladi, har hodisada `conversation` va `agent`. Protokol — `modules/agent.rs` sarlavhasida.
+  Panelda ulanish `AgentLinkProvider` (`lib/agent-link.tsx`, layout darajasida) — sahifa almashganda uzilmaydi.
+- **Agent ishi fonda** (tokio task, `AgentHub.runs`): oyna yopilsa ham davom etadi; bir foydalanuvchida ≤ 3 ta, bir suhbatda 1 ta. Savol/tasdiq kutayotgani `pending` da saqlanadi
+  (yangi oyna `sync` hodisasi yoki `GET /agent/conversations/{id}` orqali ko'radi).
+- **Qo'ng'iroqcha** (`agent-bell.tsx`, hover-card): agent savol bersa (`ask`), tasdiq kutsa (`confirm`), tugatsa (`done`) yoki xato bo'lsa (`failed`) `agent_notifications` ga yoziladi.
+  Ustiga olib borilsa — "agent nomi + nima demoqchi"; bosilsa `/agent?agent=…&conversation=…` ochiladi. Javob berilgach ask/confirm o'qilgan hisoblanadi; ochiq suhbat bildirishnomasi avtomatik o'qiladi.
+- Agent sikli: LLM + vositalar (`llm::complete_tools`, OpenAI uslubidagi `chat/completions`; Gemini/Groq manzillari avtomatik moslanadi, Anthropic hali yo'q). Kunlik limit landing chatbot bilan umumiy.
+- Vositalar mavjud REST handler'larni admin nomidan chaqiradi (ruxsat/tenant bir xil). O'qish vositalari darhol, yozuvchilar
+  (`enroll_students`, `record_payment`) — adminning tasdig'idan keyin va `audit_log` ga `agent.tool` bilan yoziladi. `ask_user` — adminga savol (har agentda bor).
+  Davomat vositalari (`get_attendance_summary`, `get_student_attendance`) faqat o'qiydi: yo'qlamani belgilash faqat o'qituvchida qoladi. Agent faqat o'z `tools` ro'yxatidagi vositani bajaradi (`exec_call` tekshiradi). O'chirish va sozlamalarni o'zgartirish vositasi yo'q.
+  Yangi vosita: `tool_kind` + `all_tool_defs` + `run_tool` (+ yozuvchi bo'lsa `prepare_write`), `ALL_TOOLS`, panelda `agent.tools` matni va `AGENT_TOOLS`.
+- Bazadan kelgan matn (ism, ariza izohi) ishonchsiz: tizim ko'rsatmasi LLM'ga unga bo'ysunmaslikni aytadi; admin ko'rsatmasi qoidalardan past turadi. Vosita natijasi 40 qator / 8000 belgigacha qisqartiriladi.
+- Suhbatlar `agent_conversations` (agentga bog'langan) / `agent_messages` da; agent o'chirilsa suhbatlari ham o'chadi (faqat egasi ko'radi).
+
+## Landing chatbot: qiziqishlarni yig'ish
+
+- Chatbot (AI kalit bilan) suhbat davomida mehmondan bitta qisqa savol berib, qiziqishini o'zi aniqlaydi va `record_interest` vositasi bilan `chat_interests` ga yozadi
+  (nima yozilishini AI o'zi hal qiladi: yo'nalish `topic`, katalogdagi kurs `course_slug`, `strength` 1–3, `level`, `goal`). Ism/telefon so'ralmaydi, faqat anonim `chat_sessions` ga bog'lanadi.
+- Provayderlar: OpenAI uslubidagilar (Gemini, Groq, OpenAI...) — `reply_tools` (vositalar sikli, ≤ 3 aylanish), Anthropic — `tool_use` + natijani qaytarish. Vositasiz yo'l (FAQ yoki marker) qiziqish yozmaydi.
+- Argumentlar `parse_interest` da tekshiriladi (noma'lum kurs tashlanadi, maydonlar oq ro'yxat/uzunlik bilan, telefon yashiriladi); javob boshiga 5, sessiya boshiga 30 ta chegara.
+- Panel: Chatbot → "Qiziqishlar" (`GET /chat/interests?days=7|30|90`): kurs bo'yicha talab, kursi yo'q yo'nalishlar, maqsad/daraja. Kurs qatorlari tenant bo'yicha cheklangan.
+
 ## Dars audiosi
 
 - Dars matnini (reja elementi) o'qib beradi: o'zbekcha so'zlar o'zbek, inglizcha atamalar ingliz, ruscha ruscha ovozda — bitta mp3.

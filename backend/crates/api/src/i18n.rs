@@ -177,6 +177,25 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "Today's audio creation limit is reached, try again tomorrow",
     ),
     ("Audio hali tayyor emas", "Аудио ещё не готово", "The audio is not ready yet"),
+    // AI agentlar
+    (
+        "Agent nomi 1–40 belgidan iborat bo'lishi kerak",
+        "Название агента — от 1 до 40 символов",
+        "The agent name must be 1–40 characters",
+    ),
+    (
+        "Ko'rsatma 2000 belgidan oshmasligi kerak",
+        "Инструкция не должна превышать 2000 символов",
+        "The instructions must not exceed 2000 characters",
+    ),
+    ("Noma'lum vosita tanlandi", "Выбран неизвестный инструмент", "An unknown tool was selected"),
+    ("Tanlangan API kalit topilmadi", "Выбранный API-ключ не найден", "The selected API key was not found"),
+    (
+        "Agentlar soni 12 tadan oshmasligi kerak",
+        "Агентов не может быть больше 12",
+        "There can be at most 12 agents",
+    ),
+    ("Bunday nomli agent allaqachon bor", "Агент с таким названием уже есть", "An agent with this name already exists"),
     // xodimlarni boshqarish
     (
         "Telefon raqamni +998 XX XXX XX XX ko'rinishida kiriting",
@@ -560,6 +579,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("Suhbat", "Диалог", "Conversation"),
     ("Audio fayl", "Аудиофайл", "Audio file"),
     ("Audio", "Аудио", "Audio"),
+    ("Agent", "Агент", "Agent"),
 ];
 
 fn pick<'a>(lang: Lang, row: &(&'a str, &'a str, &'a str)) -> &'a str {
@@ -651,6 +671,7 @@ mod tests {
     fn all_messages_translated() {
         let src = [
             include_str!("error.rs"),
+            include_str!("modules/agent.rs"),
             include_str!("modules/api_keys.rs"),
             include_str!("modules/auth.rs"),
             include_str!("modules/captcha.rs"),

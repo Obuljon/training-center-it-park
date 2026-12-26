@@ -74,10 +74,24 @@ pub enum Intent {
     Lead,
 }
 
+/// Chatbot (agent) aniqlagan mehmon qiziqishi; bazaga `chat_interests` ga yoziladi
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interest {
+    /// Katalogdagi kurs slug'i (bo'lsa)
+    pub course_slug: Option<String>,
+    /// Yo'nalish nomi (kursi bo'lmasa ham)
+    pub topic: String,
+    /// 1..=3
+    pub strength: i16,
+    pub level: Option<String>,
+    pub goal: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BotReply {
     pub text: String,
     pub intent: Option<Intent>,
+    pub interests: Vec<Interest>,
 }
 
 // ---------- matn yordamchilari ----------
@@ -370,14 +384,14 @@ pub fn faq_answer(ctx: &PublicContext, message: &str) -> BotReply {
     let t = texts(lang);
     let norm = normalize(message);
     let toks = tokens(&norm);
-    let reply = |text: String| BotReply { text, intent: None };
+    let reply = |text: String| BotReply { text, intent: None, interests: vec![] };
 
     if toks.is_empty() {
         return reply(t.greeting.to_string());
     }
     // Telefon raqamini chatga yozgan bo'lsa (u allaqachon yashirilgan) — formaga yo'naltiramiz
     if has_any(&norm, &toks, LEAD) || message.contains(crate::domain::redact::PHONE_MASK) {
-        return BotReply { text: t.lead.to_string(), intent: Some(Intent::Lead) };
+        return BotReply { text: t.lead.to_string(), intent: Some(Intent::Lead), interests: vec![] };
     }
     if let Some(c) = mentioned_course(ctx, &toks) {
         let mut text = format!(

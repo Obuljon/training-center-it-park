@@ -5,6 +5,7 @@ use axum::{
 
 use crate::state::AppState;
 
+pub mod agent;
 pub mod api_keys;
 pub mod audit;
 pub mod auth;
@@ -43,6 +44,15 @@ pub fn router() -> Router<AppState> {
         )
         .route("/persons/{id}/audit", get(persons::audit_history))
         .route("/persons/{id}/reset-password", post(persons::reset_password))
+        // admin agent chati (WebSocket): bilet olish → /agent/ws?ticket=
+        .route("/agents", get(agent::agents).post(agent::create_agent))
+        .route("/agents/{id}", patch(agent::update_agent).delete(agent::remove_agent))
+        .route("/agent/ticket", post(agent::ticket))
+        .route("/agent/ws", get(agent::ws))
+        .route("/agent/conversations", get(agent::conversations))
+        .route("/agent/conversations/{id}", get(agent::conversation).delete(agent::remove_conversation))
+        .route("/agent/notifications", get(agent::notifications))
+        .route("/agent/notifications/read", post(agent::mark_read))
         // o'quvchilar + ota-ona nazorati
         .route("/students", get(students::list).post(students::create))
         .route("/students/{id}", get(students::get_one))
@@ -115,6 +125,7 @@ pub fn router() -> Router<AppState> {
         .route("/dashboard", get(dashboard::get))
         // chatbot (panel)
         .route("/chat/overview", get(chat::overview))
+        .route("/chat/interests", get(chat::interests))
         .route("/chat/sessions", get(chat::sessions))
         .route("/chat/sessions/{id}", get(chat::session_messages))
         .route("/faq", get(faq::list).post(faq::create))

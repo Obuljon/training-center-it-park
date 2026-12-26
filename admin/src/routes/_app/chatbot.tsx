@@ -4,6 +4,7 @@ import { ArrowRightIcon, BotIcon, InboxIcon, MessageSquareIcon, PencilIcon, Plus
 import { useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "sonner"
 
+import { ChatInterestsTab } from "@/components/chat-interests"
 import { InfoHint, LabelInfo, TitleInfo, type Help } from "@/components/info-hint"
 import { EmptyState, PageHeader, TableSkeleton } from "@/components/page"
 import {
@@ -56,6 +57,7 @@ function Chatbot() {
         <TabsList>
           <TabsTrigger value="overview">{t.chatbot.tabOverview}</TabsTrigger>
           <TabsTrigger value="sessions">{t.chatbot.tabSessions}</TabsTrigger>
+          <TabsTrigger value="interests">{t.chatbot.tabInterests}</TabsTrigger>
           <TabsTrigger value="leads">{t.chatbot.tabLeads}</TabsTrigger>
           <TabsTrigger value="faq">{t.chatbot.tabFaq}</TabsTrigger>
         </TabsList>
@@ -64,6 +66,9 @@ function Chatbot() {
         </TabsContent>
         <TabsContent value="sessions" className="pt-2">
           <Sessions />
+        </TabsContent>
+        <TabsContent value="interests" className="pt-2">
+          <ChatInterestsTab />
         </TabsContent>
         <TabsContent value="leads" className="pt-2">
           <ChatLeads />

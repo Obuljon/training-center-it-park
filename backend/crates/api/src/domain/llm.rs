@@ -195,22 +195,7 @@ pub async fn complete_with(
     let status = res.status();
     let body: Value = res.json().await.unwrap_or(Value::Null);
     if !status.is_success() {
-        let detail = error_text(&body);
-        let lower = detail.to_ascii_lowercase();
-        let kind = match status.as_u16() {
-            401 | 403 => Failure::InvalidKey,
-            // Hisobda mablag' yo'q (OpenAI `insufficient_quota`): kutish yordam bermaydi — provayder sababi ko'rsatiladi
-            429 if quota_exhausted(&body) => Failure::Provider,
-            429 => Failure::RateLimited,
-            404 => Failure::ModelNotFound,
-            408 | 500 | 502 | 503 | 504 => Failure::Unavailable,
-            // Gemini noto'g'ri kalitga 400 qaytaradi ("API key not valid", API_KEY_INVALID)
-            400 if lower.contains("api key") || lower.contains("authorization header") || body.to_string().contains("API_KEY_INVALID") => {
-                Failure::InvalidKey
-            }
-            _ => Failure::Provider,
-        };
-        return Err(Error { kind, status: Some(status.as_u16()), detail: scrub(&detail, key) });
+        return Err(failure_from(status.as_u16(), &body, key));
     }
     let text = match w {
         Wire::Anthropic => join(body["content"].as_array().map(|a| {
@@ -255,6 +240,169 @@ pub async fn complete_with(
             Err(Error { kind: Failure::Provider, status: Some(status.as_u16()), detail })
         }
     }
+}
+
+/// Provayder xato javobini (HTTP holat + tana) provayderga bog'liq bo'lmagan [`Error`] ga keltiradi
+fn failure_from(status: u16, body: &Value, key: &str) -> Error {
+    let detail = error_text(body);
+    let lower = detail.to_ascii_lowercase();
+    let kind = match status {
+        401 | 403 => Failure::InvalidKey,
+        // Hisobda mablag' yo'q (OpenAI `insufficient_quota`): kutish yordam bermaydi — provayder sababi ko'rsatiladi
+        429 if quota_exhausted(body) => Failure::Provider,
+        429 => Failure::RateLimited,
+        404 => Failure::ModelNotFound,
+        408 | 500 | 502 | 503 | 504 => Failure::Unavailable,
+        // Gemini noto'g'ri kalitga 400 qaytaradi ("API key not valid", API_KEY_INVALID)
+        400 if lower.contains("api key") || lower.contains("authorization header") || body.to_string().contains("API_KEY_INVALID") => {
+            Failure::InvalidKey
+        }
+        _ => Failure::Provider,
+    };
+    Error { kind, status: Some(status), detail: scrub(&detail, key) }
+}
+
+// ───────────────────────── Agent: vositalar bilan suhbat (tool-calling) ─────────────────────────
+
+/// Gemini'ning OpenAI-mos manzili (agent uchun: u yerda vositalar oddiy `chat/completions` formatida)
+const GEMINI_OPENAI: &str = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+/// LLM'ga beriladigan vosita (funksiya) tavsifi; `parameters` — JSON Schema
+#[derive(Debug, Clone)]
+pub struct ToolDef {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub parameters: Value,
+}
+
+/// LLM so'ragan vosita chaqiruvi
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub args: Value,
+    /// Provayderning qo'shimcha maydoni (`extra_content`): Gemini 3 "thought_signature" ni shu yerda yuboradi va keyingi so'rovda qaytarishni talab qiladi
+    pub extra: Option<Value>,
+}
+
+/// Agent suhbatidagi bitta qadam
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    User(String),
+    Assistant { text: Option<String>, calls: Vec<ToolCall> },
+    Tool { call_id: String, content: String },
+}
+
+/// Model javobi: matn va/yoki vosita chaqiruvlari
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Turn {
+    pub text: Option<String>,
+    pub calls: Vec<ToolCall>,
+}
+
+/// Agent shu provayder/manzil bilan ishlay oladimi — qaysi manzilga murojaat qilish kerakligi. `None` — qo'llanmaydi
+/// (hozircha faqat OpenAI uslubidagi `chat/completions`: OpenAI, Groq, Mistral, DeepSeek va Gemini'ning OpenAI-mos manzili).
+pub fn agent_url(provider: &str, custom: Option<&str>, model: &str) -> Option<String> {
+    let url = endpoint_url(provider, custom, model);
+    match wire(provider, &url) {
+        Wire::Chat => Some(url),
+        Wire::Gemini | Wire::Interactions => Some(GEMINI_OPENAI.to_string()),
+        // Responses API (Groq, OpenAI) — shu provayderning oddiy chat/completions manzili
+        Wire::Responses => {
+            let base = url.split(['?', '#']).next().unwrap_or("").trim_end_matches('/');
+            Some(format!("{}/chat/completions", base.strip_suffix("/responses").unwrap_or(base)))
+        }
+        Wire::Anthropic => None,
+    }
+}
+
+/// Signature saqlanmagan eski/yo'qolgan chaqiruvlar uchun Gemini'ning rasmiy "tekshirmasdan o'tkaz" qiymati
+const GEMINI_SKIP_SIGNATURE: &str = "skip_thought_signature_validator";
+
+fn step_json(st: &Step, gemini: bool) -> Value {
+    match st {
+        Step::User(t) => json!({ "role": "user", "content": t }),
+        Step::Assistant { text, calls } => {
+            let mut m = json!({ "role": "assistant", "content": text.clone().unwrap_or_default() });
+            if !calls.is_empty() {
+                m["tool_calls"] = json!(calls
+                    .iter()
+                    .map(|c| {
+                        let mut j = json!({ "id": c.id, "type": "function", "function": { "name": c.name, "arguments": c.args.to_string() } });
+                        match &c.extra {
+                            Some(x) => j["extra_content"] = x.clone(),
+                            None if gemini => j["extra_content"] = json!({ "google": { "thought_signature": GEMINI_SKIP_SIGNATURE } }),
+                            None => {}
+                        }
+                        j
+                    })
+                    .collect::<Vec<_>>());
+            }
+            m
+        }
+        Step::Tool { call_id, content } => json!({ "role": "tool", "tool_call_id": call_id, "content": content }),
+    }
+}
+
+/// Vositalar bilan bitta aylanish (OpenAI `chat/completions` formati). `url` — [`agent_url`] natijasi.
+#[allow(clippy::too_many_arguments)]
+pub async fn complete_tools(
+    http: &Client,
+    url: &str,
+    provider: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    steps: &[Step],
+    tools: &[ToolDef],
+) -> Result<Turn, Error> {
+    let mut msgs = vec![json!({ "role": "system", "content": system })];
+    let gemini = url.contains("generativelanguage.googleapis.com");
+    msgs.extend(steps.iter().map(|s| step_json(s, gemini)));
+    let limit = if provider == "openai" { "max_completion_tokens" } else { "max_tokens" };
+    let mut body = json!({ "model": model, limit: 2048, "messages": msgs });
+    if !tools.is_empty() {
+        body["tools"] = json!(tools
+            .iter()
+            .map(|t| json!({ "type": "function", "function": { "name": t.name, "description": t.description, "parameters": t.parameters } }))
+            .collect::<Vec<_>>());
+    }
+    let res = http.post(url).bearer_auth(key).json(&body).send().await.map_err(|e| Error {
+        kind: Failure::Network,
+        status: None,
+        detail: scrub(&e.without_url().to_string(), key),
+    })?;
+    let status = res.status();
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    if !status.is_success() {
+        return Err(failure_from(status.as_u16(), &body, key));
+    }
+    // Ba'zi provayderlar javobni massivga o'raydi
+    let msg = &body["choices"][0]["message"];
+    let text = msg["content"].as_str().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let calls: Vec<ToolCall> = msg["tool_calls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, c)| {
+            let name = c["function"]["name"].as_str()?.to_string();
+            // `arguments` — JSON matni (ba'zilari obyektning o'zini qaytaradi); buzuq bo'lsa bo'sh obyekt
+            let args = match &c["function"]["arguments"] {
+                Value::String(a) => serde_json::from_str(a).unwrap_or_else(|_| json!({})),
+                v @ Value::Object(_) => v.clone(),
+                _ => json!({}),
+            };
+            let id = c["id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("call_{i}"));
+            let extra = c.get("extra_content").filter(|v| v.is_object()).cloned();
+            Some(ToolCall { id, name, args, extra })
+        })
+        .collect();
+    if text.is_none() && calls.is_empty() {
+        let finish = body["choices"][0]["finish_reason"].as_str().map(sanitize).unwrap_or_else(|| "bo'sh javob".into());
+        return Err(Error { kind: Failure::Provider, status: Some(status.as_u16()), detail: format!("model javob qaytarmadi ({finish})") });
+    }
+    Ok(Turn { text, calls })
 }
 
 /// Foydalanuvchi kiritgan manzilni saqlashdan oldin tekshiradi: https, domen nomi (IP emas), ichki nom emas.
@@ -551,6 +699,76 @@ mod tests {
         assert!(e.detail.contains("length"), "{}", e.detail);
         // matndagi kalitsimon so'zlar yashiriladi
         assert_eq!(sanitize("bad key AIzaSyDUMMY123 here"), "bad key [redacted] here");
+    }
+
+    #[tokio::test]
+    async fn tool_calling_roundtrip() {
+        let http = Client::new();
+        let tools = vec![ToolDef { name: "find", description: "qidirish", parameters: json!({ "type": "object", "properties": {} }) }];
+        let reply = json!({ "choices": [{ "message": { "content": null, "tool_calls": [
+            { "id": "c1", "type": "function", "function": { "name": "find", "arguments": "{\"q\":\"ali\"}" } },
+            { "type": "function", "function": { "name": "find", "arguments": "buzuq{" } }
+        ] } }] });
+        let (base, seen) = mock(200, reply).await;
+        let steps = vec![
+            Step::User("Ali kim?".into()),
+            Step::Assistant { text: None, calls: vec![ToolCall { id: "p".into(), name: "find".into(), args: json!({ "q": "x" }), extra: None }] },
+            Step::Tool { call_id: "p".into(), content: "[]".into() },
+        ];
+        let t = complete_tools(&http, &format!("{base}/chat/completions"), "groq", "KEY-T", "m", "tizim", &steps, &tools).await.unwrap();
+        assert_eq!(t.text, None);
+        assert_eq!(t.calls[0], ToolCall { id: "c1".into(), name: "find".into(), args: json!({ "q": "ali" }), extra: None });
+        assert_eq!((t.calls[1].id.as_str(), &t.calls[1].args), ("call_1", &json!({})), "buzuq argument bo'sh obyekt, id yo'q — tartib raqami");
+        {
+            let s = seen.lock().unwrap();
+            assert_eq!(s[0].1, "Bearer KEY-T");
+            let m = s[0].2["messages"].as_array().unwrap();
+            assert_eq!(m[0]["role"], "system");
+            assert_eq!(m[2]["tool_calls"][0]["function"]["arguments"], "{\"q\":\"x\"}", "argument JSON matni");
+            assert_eq!((m[3]["role"].as_str(), m[3]["tool_call_id"].as_str()), (Some("tool"), Some("p")));
+            assert_eq!(s[0].2["tools"][0]["function"]["name"], "find");
+        }
+
+        // matnli javob
+        let (base, _) = mock(200, json!({ "choices": [{ "message": { "content": " tayyor " } }] })).await;
+        let t = complete_tools(&http, &format!("{base}/chat/completions"), "groq", "K", "m", "s", &steps, &tools).await.unwrap();
+        assert_eq!((t.text.as_deref(), t.calls.len()), (Some("tayyor"), 0));
+        // xato kodlari oddiy yo'l bilan bir xil
+        let (base, _) = mock(401, json!({ "error": { "message": "bad" } })).await;
+        let e = complete_tools(&http, &format!("{base}/chat/completions"), "groq", "K", "m", "s", &steps, &tools).await.unwrap_err();
+        assert_eq!(e.kind, Failure::InvalidKey);
+    }
+
+    #[test]
+    fn gemini_thought_signature_is_echoed_or_skipped() {
+        let sig = json!({ "google": { "thought_signature": "ABC" } });
+        let with = Step::Assistant { text: None, calls: vec![ToolCall { id: "a".into(), name: "f".into(), args: json!({}), extra: Some(sig.clone()) }] };
+        let without = Step::Assistant { text: None, calls: vec![ToolCall { id: "b".into(), name: "f".into(), args: json!({}), extra: None }] };
+        // kelgan signature aynan qaytariladi (Gemini ham, boshqasi ham)
+        assert_eq!(step_json(&with, true)["tool_calls"][0]["extra_content"], sig);
+        assert_eq!(step_json(&with, false)["tool_calls"][0]["extra_content"], sig);
+        // yo'q bo'lsa: faqat Gemini'ga "tekshirmasdan o'tkaz" qiymati
+        assert_eq!(step_json(&without, true)["tool_calls"][0]["extra_content"]["google"]["thought_signature"], GEMINI_SKIP_SIGNATURE);
+        assert!(step_json(&without, false)["tool_calls"][0].get("extra_content").is_none());
+    }
+
+    #[tokio::test]
+    async fn tool_call_extra_content_is_captured() {
+        let reply = json!({ "choices": [{ "message": { "content": null, "tool_calls": [
+            { "id": "g1", "type": "function", "extra_content": { "google": { "thought_signature": "SIG" } }, "function": { "name": "find", "arguments": "{}" } }
+        ] } }] });
+        let (base, _) = mock(200, reply).await;
+        let t = complete_tools(&Client::new(), &format!("{base}/chat/completions"), "gemini", "K", "m", "s", &[Step::User("x".into())], &[]).await.unwrap();
+        assert_eq!(t.calls[0].extra, Some(json!({ "google": { "thought_signature": "SIG" } })));
+    }
+
+    #[test]
+    fn agent_url_picks_openai_style_endpoints() {
+        let groq = agent_url("groq", None, "m").unwrap();
+        assert!(groq.ends_with("/chat/completions") && !groq.contains("/responses"), "{groq}");
+        assert_eq!(agent_url("gemini", None, "g").as_deref(), Some(GEMINI_OPENAI));
+        assert_eq!(agent_url("gemini", Some("https://x.example/v1/interactions"), "g").as_deref(), Some(GEMINI_OPENAI));
+        assert!(agent_url("anthropic", None, "c").is_none(), "Anthropic hozircha agent uchun emas");
     }
 
     #[tokio::test]

@@ -18,7 +18,7 @@ use std::net::SocketAddr;
 
 use axum::{
     Json,
-    extract::{ConnectInfo, Path, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
@@ -29,8 +29,8 @@ use uuid::Uuid;
 use crate::{
     auth::{AuthUser, STAFF},
     domain::{
-        chatbot::{self, BotReply, ContactInfo, CourseInfo, FaqEntry, GroupInfo, Intent, ModuleInfo, PublicContext},
-        llm::{self, Msg},
+        chatbot::{self, BotReply, ContactInfo, CourseInfo, FaqEntry, GroupInfo, Intent, Interest, ModuleInfo, PublicContext},
+        llm::{self, Msg, Step, ToolDef},
         redact::redact_phones,
     },
     error::{AppError, AppResult},
@@ -185,6 +185,25 @@ instead end your reply with the exact token [[LEAD_FORM]] (after one short sente
 Never write that token in any other case.";
 
 const LEAD_TOOL: &str = "offer_lead_form";
+const INTEREST_TOOL: &str = "record_interest";
+/// Bir javobda yoziladigan qiziqishlar va bir sessiyadagi jami chegarasi (spam va shishib ketishdan himoya)
+const MAX_INTERESTS_PER_REPLY: usize = 5;
+const MAX_INTERESTS_PER_SESSION: i64 = 30;
+
+/// Chatbotning ikkinchi vazifasi: mehmonning qiziqishini aniqlash. Faqat vosita (tool) ishlaydigan provayderlarda qo'shiladi.
+const INTEREST_RULES: &str = "
+
+Your second job is to learn what the visitor is interested in, so the centre knows which directions are in demand:
+- After you answer, ask ONE short, friendly follow-up question that helps you learn about them: which field or direction \
+attracts them, their current level, their goal (job, university, hobby, changing career), or who the course is for. \
+Ask only one question per reply, adapt it to what they already said, and do not repeat questions they have answered. \
+Do not ask a follow-up if they have already submitted the form, said they do not want to continue, or are saying goodbye.
+- Never ask for their name, phone number or other personal data in the chat.
+- You decide what to record. Whenever the visitor shows or confirms interest in a field or course, call the record_interest tool \
+(you may call it several times, once per direction). Record directions even if the centre has no matching course: set `topic` \
+and leave `course_slug` empty. Use strength 1 for a passing mention, 2 for clear interest and 3 when they ask about price, \
+schedule or enrolment. Record only what the visitor said or clearly implied; never guess.
+- Calling record_interest is silent for the visitor: still write your normal reply to them.";
 
 /// Qoidalar — barqaror qism (keshlanadi). Foydalanuvchi matni bu yerga HECH QACHON qo'shilmaydi.
 const SYSTEM_RULES: &str = "You are the website assistant of a training centre (an IT Park training centre in Uzbekistan). \
@@ -265,6 +284,81 @@ fn supports_server_fallback(model: &str) -> bool {
         .any(|p| model.starts_with(p))
 }
 
+
+const GOALS: &[&str] = &["job", "university", "hobby", "career_change", "other"];
+const LEVELS: &[&str] = &["beginner", "intermediate", "advanced"];
+
+/// `record_interest` vositasi parametrlari (JSON Schema); `course_slug` faqat katalogdagi kurslardan
+fn interest_schema(ctx: &PublicContext) -> Value {
+    let slugs: Vec<&str> = ctx.courses.iter().map(|c| c.slug.as_str()).collect();
+    json!({
+        "type": "object",
+        "properties": {
+            "topic": { "type": "string", "description": "The direction or field the visitor is interested in: 1-4 words, lowercase, in English (e.g. \"web development\", \"graphic design\", \"robotics\")" },
+            "course_slug": { "type": "string", "enum": slugs, "description": "The matching course from the catalogue, only if there is one" },
+            "strength": { "type": "integer", "description": "1 passing mention, 2 clear interest, 3 strong (asked price, schedule or enrolment)" },
+            "level": { "type": "string", "enum": LEVELS, "description": "The visitor's current level, if they said it" },
+            "goal": { "type": "string", "enum": GOALS, "description": "The visitor's goal, if they said it" },
+        },
+        "required": ["topic"],
+    })
+}
+
+const INTEREST_DESC: &str = "Silently records which direction or course the visitor is interested in (it is stored for the centre's \
+statistics). Call it whenever they show or confirm an interest, even if the centre has no matching course.";
+const LEAD_DESC: &str = "Shows the enrolment form (name, phone, captcha) inside the chat window. \
+Call it when the visitor wants to enrol, apply, sign up, book a place or be called back.";
+
+/// Model chaqirgan `record_interest` argumentlarini tekshiradi: noma'lum kurs tashlanadi, maydonlar oq ro'yxat/uzunlik bilan cheklanadi.
+/// Mehmon matni modelga ta'sir qilishi mumkin, shuning uchun bu yerda hech narsaga ishonilmaydi.
+pub fn parse_interest(args: &Value, ctx: &PublicContext) -> Option<Interest> {
+    let topic: String = redact_phones(args["topic"].as_str()?)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_lowercase()
+        .chars()
+        .take(60)
+        .collect();
+    let topic = topic.trim().to_string();
+    if topic.is_empty() {
+        return None;
+    }
+    let pick = |key: &str, allowed: &[&str]| args[key].as_str().filter(|v| allowed.contains(v)).map(str::to_string);
+    Some(Interest {
+        course_slug: args["course_slug"].as_str().filter(|sl| ctx.courses.iter().any(|c| c.slug == *sl)).map(str::to_string),
+        topic,
+        strength: args["strength"].as_i64().unwrap_or(2).clamp(1, 3) as i16,
+        level: pick("level", LEVELS),
+        goal: pick("goal", GOALS),
+    })
+}
+
+/// Anthropic javobidagi `record_interest` chaqiruvlari
+fn extract_interests(v: &Value, ctx: &PublicContext) -> Vec<Interest> {
+    v["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "tool_use" && b["name"] == INTEREST_TOOL)
+        .filter_map(|b| parse_interest(&b["input"], ctx))
+        .collect()
+}
+
+/// Bir xil (kurs, mavzu) takrorlansa eng kuchlisi qoladi; javob boshiga chegara
+fn merge_interests(into: &mut Vec<Interest>, new: Vec<Interest>) {
+    for i in new {
+        if let Some(x) = into.iter_mut().find(|x| x.course_slug == i.course_slug && x.topic == i.topic) {
+            x.strength = x.strength.max(i.strength);
+            x.level = x.level.take().or(i.level);
+            x.goal = x.goal.take().or(i.goal);
+        } else if into.len() < MAX_INTERESTS_PER_REPLY {
+            into.push(i);
+        }
+    }
+}
+
 impl ChatProvider for LlmProvider<'_> {
     fn name(&self) -> &'static str {
         self.llm.provider
@@ -287,45 +381,77 @@ impl ChatProvider for LlmProvider<'_> {
             "model": self.llm.model,
             "max_tokens": 2048,
             "system": [
-                { "type": "text", "text": SYSTEM_RULES },
+                { "type": "text", "text": format!("{SYSTEM_RULES}{INTEREST_RULES}") },
                 { "type": "text", "text": data, "cache_control": { "type": "ephemeral" } },
             ],
             "messages": to_api_messages(history),
-            "tools": [{
-                "name": LEAD_TOOL,
-                "description": "Shows the enrolment form (name, phone, captcha) inside the chat window. \
-Call it when the visitor wants to enrol, apply, sign up, book a place or be called back.",
-                "input_schema": { "type": "object", "properties": {}, "additionalProperties": false },
-            }],
+            "tools": [
+                { "name": LEAD_TOOL, "description": LEAD_DESC,
+                  "input_schema": { "type": "object", "properties": {}, "additionalProperties": false } },
+                { "name": INTEREST_TOOL, "description": INTEREST_DESC, "input_schema": interest_schema(ctx) },
+            ],
             "tool_choice": { "type": "auto" },
             "output_config": { "effort": "low" },
         });
         let url = llm::endpoint_url(self.llm.provider, self.llm.endpoint.as_deref(), &self.llm.model);
-        let mut req = self
-            .http
-            .post(url)
-            .header("x-api-key", &self.llm.key)
-            .header("anthropic-version", "2026-10-21");
-        if supports_server_fallback(&self.llm.model) {
-            body["fallbacks"] = json!("default");
-            req = req.header("anthropic-beta", "server-side-fallback-2026-07-01");
+        let mut msgs = to_api_messages(history);
+        let mut interests: Vec<Interest> = vec![];
+        // Model faqat `record_interest` chaqirib matn bermasa, natija qaytarib yana so'raladi (ko'pi bilan 3 marta)
+        for round in 0..3 {
+            body["messages"] = json!(msgs);
+            let mut req = self
+                .http
+                .post(&url)
+                .header("x-api-key", &self.llm.key)
+                .header("anthropic-version", "2026-10-21");
+            if supports_server_fallback(&self.llm.model) {
+                body["fallbacks"] = json!("default");
+                req = req.header("anthropic-beta", "server-side-fallback-2026-07-01");
+            }
+            let res = req.json(&body).send().await?;
+            let status = res.status();
+            let v: Value = res.json().await?;
+            if !status.is_success() {
+                anyhow::bail!(
+                    "Anthropic API {status}: {}",
+                    v["error"]["type"].as_str().unwrap_or("noma'lum")
+                );
+            }
+            merge_interests(&mut interests, extract_interests(&v, ctx));
+            let record_calls: Vec<Value> = v["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|b| b["type"] == "tool_use" && b["name"] == INTEREST_TOOL)
+                .cloned()
+                .collect();
+            match parse_llm_response(&v, ctx.lang) {
+                Ok(mut r) => {
+                    r.interests = interests;
+                    return Ok(r);
+                }
+                Err(e) if record_calls.is_empty() || round == 2 => return Err(e),
+                Err(_) => {
+                    msgs.push(json!({ "role": "assistant", "content": v["content"] }));
+                    let results: Vec<Value> = record_calls
+                        .iter()
+                        .map(|b| json!({ "type": "tool_result", "tool_use_id": b["id"], "content": "recorded" }))
+                        .collect();
+                    msgs.push(json!({ "role": "user", "content": results }));
+                }
+            }
         }
-        let res = req.json(&body).send().await?;
-        let status = res.status();
-        let v: Value = res.json().await?;
-        if !status.is_success() {
-            anyhow::bail!(
-                "Anthropic API {status}: {}",
-                v["error"]["type"].as_str().unwrap_or("noma'lum")
-            );
-        }
-        parse_llm_response(&v, ctx.lang)
+        anyhow::bail!("bo'sh javob")
     }
 }
 
 impl LlmProvider<'_> {
     /// Anthropic bo'lmagan provayderlar (Gemini, Groq, OpenAI, Mistral, DeepSeek): tizim ko'rsatmasi + bir xil kontekst.
     async fn reply_generic(&self, ctx: &PublicContext, history: &[Turn]) -> anyhow::Result<BotReply> {
+        // Vosita chaqirishni qo'llaydigan provayderlarda chatbot to'liq agent sifatida ishlaydi (qiziqishni o'zi yozadi)
+        if let Some(url) = llm::agent_url(self.llm.provider, self.llm.endpoint.as_deref(), &self.llm.model) {
+            return self.reply_tools(ctx, history, url).await;
+        }
         let l = self.llm;
         let lang = match ctx.lang {
             Lang::Uz => "uz",
@@ -349,6 +475,62 @@ impl LlmProvider<'_> {
             .map_err(|e| anyhow::anyhow!("{} {:?}", e.kind.code(), e.status))?;
         Ok(parse_marker_reply(&text, ctx.lang))
     }
+    /// OpenAI uslubidagi provayderlar (Gemini, Groq, OpenAI, Mistral, DeepSeek): chatbot vositalar bilan ishlaydi —
+    /// `offer_lead_form` formani ko'rsatadi, `record_interest` qiziqishni yozadi. Matn bermasa natija qaytarib yana so'raladi.
+    async fn reply_tools(&self, ctx: &PublicContext, history: &[Turn], url: String) -> anyhow::Result<BotReply> {
+        let l = self.llm;
+        let lang = match ctx.lang {
+            Lang::Uz => "uz",
+            Lang::Ru => "ru",
+            Lang::En => "en",
+        };
+        let system = format!(
+            "{SYSTEM_RULES}{INTEREST_RULES}\n\n<center_data>\n{}\n</center_data>\n<page_lang>{lang}</page_lang>",
+            context_json(ctx)
+        );
+        let mut steps: Vec<Step> = merged_turns(history)
+            .into_iter()
+            .map(|(s, c)| if s == Speaker::User { Step::User(c) } else { Step::Assistant { text: Some(c), calls: vec![] } })
+            .collect();
+        let tools = vec![
+            ToolDef { name: LEAD_TOOL, description: LEAD_DESC, parameters: json!({ "type": "object", "properties": {} }) },
+            ToolDef { name: INTEREST_TOOL, description: INTEREST_DESC, parameters: interest_schema(ctx) },
+        ];
+        let http = llm::guarded_client(&url).await.map_err(|e| anyhow::anyhow!("{} {}", e.kind.code(), e.detail))?;
+        let (mut interests, mut lead) = (vec![], false);
+        for _ in 0..3 {
+            let t = llm::complete_tools(&http, &url, l.provider, &l.key, &l.model, &system, &steps, &tools)
+                .await
+                .map_err(|e| anyhow::anyhow!("{} {:?}", e.kind.code(), e.status))?;
+            let mut results = vec![];
+            for c in &t.calls {
+                let out = match c.name.as_str() {
+                    LEAD_TOOL => {
+                        lead = true;
+                        "the form is shown to the visitor"
+                    }
+                    INTEREST_TOOL => {
+                        merge_interests(&mut interests, parse_interest(&c.args, ctx).into_iter().collect());
+                        "recorded"
+                    }
+                    _ => "unknown tool",
+                };
+                results.push(Step::Tool { call_id: c.id.clone(), content: out.into() });
+            }
+            if let Some(text) = t.text.clone().filter(|x| !x.trim().is_empty()) {
+                return Ok(BotReply { text, intent: lead.then_some(Intent::Lead), interests });
+            }
+            if t.calls.is_empty() {
+                break;
+            }
+            steps.push(Step::Assistant { text: t.text, calls: t.calls });
+            steps.extend(results);
+        }
+        if lead {
+            return Ok(BotReply { text: chatbot::lead_text(ctx.lang).to_string(), intent: Some(Intent::Lead), interests });
+        }
+        anyhow::bail!("bo'sh javob")
+    }
 }
 
 /// `[[LEAD_FORM]]` belgisini olib tashlaydi; bo'lsa — ariza formasi ko'rsatiladi
@@ -356,9 +538,9 @@ pub fn parse_marker_reply(text: &str, lang: Lang) -> BotReply {
     let lead = text.contains(LEAD_MARKER);
     let clean = text.replace(LEAD_MARKER, "").trim().to_string();
     match (clean.is_empty(), lead) {
-        (false, _) => BotReply { text: clean, intent: lead.then_some(Intent::Lead) },
-        (true, true) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: Some(Intent::Lead) },
-        (true, false) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: None },
+        (false, _) => BotReply { text: clean, intent: lead.then_some(Intent::Lead), interests: vec![] },
+        (true, true) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: Some(Intent::Lead), interests: vec![] },
+        (true, false) => BotReply { text: chatbot::lead_text(lang).to_string(), intent: None, interests: vec![] },
     }
 }
 
@@ -380,8 +562,8 @@ pub fn parse_llm_response(v: &Value, lang: Lang) -> anyhow::Result<BotReply> {
         .any(|b| b["type"] == "tool_use" && b["name"] == LEAD_TOOL);
     let intent = lead.then_some(Intent::Lead);
     match (text.is_empty(), lead) {
-        (false, _) => Ok(BotReply { text, intent }),
-        (true, true) => Ok(BotReply { text: chatbot::lead_text(lang).to_string(), intent }),
+        (false, _) => Ok(BotReply { text, intent, interests: vec![] }),
+        (true, true) => Ok(BotReply { text: chatbot::lead_text(lang).to_string(), intent, interests: vec![] }),
         (true, false) => anyhow::bail!("bo'sh javob"),
     }
 }
@@ -479,7 +661,7 @@ pub struct GroupInfoRow {
 
 /// LLM kunlik kvotasidan bitta so'rov band qiladi. `false` — limit tugagan.
 /// Hisoblagich Redis'da; Redis bo'lmasa — PostgreSQL (`chat_usage`), atomar shartli UPDATE bilan.
-async fn reserve_llm_quota(st: &AppState) -> AppResult<bool> {
+pub(crate) async fn reserve_llm_quota(st: &AppState) -> AppResult<bool> {
     let limit = st.cfg.chat.daily_limit;
     if limit <= 0 {
         return Ok(false);
@@ -535,6 +717,41 @@ async fn stored_history(st: &AppState, session: Uuid) -> AppResult<Vec<Turn>> {
         .collect())
 }
 
+/// Saqlangan kalit qatoridan LLM sozlamasi: kalit ochiladi, model bo'sh bo'lsa provayderning standarti olinadi
+fn llm_from_row(st: &AppState, (provider, secret, endpoint, model, label): ChatKeyRow) -> Option<ChatLlm> {
+    let provider = crate::secrets::PROVIDERS.iter().copied().find(|p| *p == provider)?;
+    match crate::secrets::decrypt(&st.cfg.secrets_key, provider, &secret) {
+        Ok(key) => {
+            let model = model.unwrap_or_else(|| {
+                if provider == crate::secrets::ANTHROPIC {
+                    st.cfg.chat.model.clone()
+                } else {
+                    llm::default_model(provider).to_string()
+                }
+            });
+            Some(ChatLlm { provider, key, endpoint, model, label })
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "kalit ochilmadi");
+            None
+        }
+    }
+}
+
+/// Agent tanlagan kalit: faqat `scope` (admin yoki owner) o'z kaliti
+pub async fn key_llm(st: &AppState, scope: Option<Uuid>, key_id: Uuid) -> Option<ChatLlm> {
+    let row: Option<ChatKeyRow> = sqlx::query_as(
+        "SELECT provider, secret, endpoint, model, label FROM api_keys WHERE id = $1 AND tenant_id IS NOT DISTINCT FROM $2",
+    )
+    .bind(key_id)
+    .bind(scope)
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten();
+    llm_from_row(st, row?)
+}
+
 /// Chatbot qaysi AI bilan javob beradi: 1) panelda "Chatbot uchun" tanlangan kalit (owner yoki admin tanlaydi, tizimda bitta),
 /// 2) owner'ning umumiy Anthropic kaliti, 3) `.env` dagi `ANTHROPIC_API_KEY` (`CHAT_PROVIDER=anthropic`).
 /// Landing chati ommaviy va tenant'ga bog'lanmagan, shuning uchun tanlanmagan admin kalitlari bu yerda ishlatilmaydi.
@@ -546,25 +763,9 @@ pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
     .await
     .ok()
     .flatten();
-    if let Some((provider, secret, endpoint, model, label)) = row {
-        let provider = crate::secrets::PROVIDERS.iter().copied().find(|p| *p == provider)?;
-        match crate::secrets::decrypt(&st.cfg.secrets_key, provider, &secret) {
-            Ok(key) => {
-                let model = model.unwrap_or_else(|| {
-                    if provider == crate::secrets::ANTHROPIC {
-                        st.cfg.chat.model.clone()
-                    } else {
-                        llm::default_model(provider).to_string()
-                    }
-                });
-                return Some(ChatLlm { provider, key, endpoint, model, label });
-            }
-            // Tanlangan kalit ochilmasa — FAQ'ga o'tamiz (jimgina boshqa kalitga emas: egasi bilmay qolmasin)
-            Err(e) => {
-                tracing::warn!(error = %e, "chatbot kaliti ochilmadi");
-                return None;
-            }
-        }
+    if let Some(row) = row {
+        // Tanlangan kalit ochilmasa — FAQ'ga o'tamiz (jimgina boshqa kalitga emas: egasi bilmay qolmasin)
+        return llm_from_row(st, row);
     }
     if let Some(r) = crate::secrets::resolve(st, None, crate::secrets::ANTHROPIC).await {
         return Some(ChatLlm {
@@ -654,16 +855,44 @@ pub async fn chat(
         .bind(r.session_id)
         .execute(&mut *tx)
         .await?;
+    for i in reply.interests.iter().take(MAX_INTERESTS_PER_REPLY) {
+        save_interest(&mut tx, r.session_id, i).await?;
+    }
     tx.commit().await?;
 
     // Log'da matn yo'q — faqat texnik ma'lumot
-    tracing::info!(session = %r.session_id, provider, lead = reply.intent.is_some(), "chat");
+    tracing::info!(session = %r.session_id, provider, lead = reply.intent.is_some(), interests = reply.interests.len(), "chat");
     Ok(Json(ChatResp {
         reply: reply.text,
         intent: reply.intent,
         suggestions: chatbot::suggestions(lang),
         provider,
     }))
+}
+
+/// Qiziqishni yozadi: kurs katalogdan slug bo'yicha topiladi (nashr qilinmagan kurs — bo'sh), takror bo'lsa kuchi/daraja/maqsad yangilanadi.
+/// Sessiya boshiga chegara (`MAX_INTERESTS_PER_SESSION`) — bitta mehmon bazani to'ldirib yubora olmasin.
+async fn save_interest(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, session: Uuid, i: &Interest) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO chat_interests (session_id, course_id, topic, strength, level, goal)
+         SELECT $1, (SELECT id FROM courses WHERE slug = $2 AND is_published), $3, $4, $5, $6
+          WHERE (SELECT count(*) FROM chat_interests WHERE session_id = $1) < $7
+         ON CONFLICT (session_id, (COALESCE(course_id, '00000000-0000-0000-0000-000000000000'::uuid)), (lower(topic)))
+         DO UPDATE SET strength = GREATEST(chat_interests.strength, EXCLUDED.strength),
+                       level = COALESCE(EXCLUDED.level, chat_interests.level),
+                       goal = COALESCE(EXCLUDED.goal, chat_interests.goal),
+                       updated_at = now()",
+    )
+    .bind(session)
+    .bind(&i.course_slug)
+    .bind(&i.topic)
+    .bind(i.strength)
+    .bind(&i.level)
+    .bind(&i.goal)
+    .bind(MAX_INTERESTS_PER_SESSION)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 // ---------- panel (STAFF) ----------
@@ -704,6 +933,98 @@ pub async fn overview(user: AuthUser, State(st): State<AppState>) -> AppResult<J
         "sessions_today": sessions_today,
         "sessions_30d": sessions_30d,
         "chatbot_leads_30d": leads_30d,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct InterestsQuery {
+    /// 7, 30 yoki 90 (boshqa qiymat 30 ga tenglashtiriladi)
+    pub days: Option<i32>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+struct CourseDemand {
+    course_id: Uuid,
+    name: String,
+    sessions: i64,
+    strong: i64,
+    leads: i64,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+struct TopicDemand {
+    topic: String,
+    sessions: i64,
+    strong: i64,
+    /// Shu mavzu katalogdagi kurs bilan bog'langanmi
+    covered: bool,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+struct Tally {
+    key: String,
+    sessions: i64,
+}
+
+/// GET /chat/interests — chatbot aniqlagan qiziqishlar: qaysi kurs va yo'nalishlarga talab ko'p.
+/// Kurs qatorlari adminning o'z kurslari bilan cheklanadi (tenant); kursi yo'q yo'nalishlar umumiy ko'rinadi.
+pub async fn interests(user: AuthUser, State(st): State<AppState>, Query(q): Query<InterestsQuery>) -> AppResult<Json<Value>> {
+    user.require(STAFF)?;
+    let days = q.days.filter(|d| [7, 30, 90].contains(d)).unwrap_or(30);
+    let scope = user.scope();
+    let (sessions, with_interest): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM chat_sessions WHERE created_at > now() - make_interval(days => $1)),
+                (SELECT count(DISTINCT session_id) FROM chat_interests WHERE created_at > now() - make_interval(days => $1))",
+    )
+    .bind(days)
+    .fetch_one(&st.db)
+    .await?;
+    let courses: Vec<CourseDemand> = sqlx::query_as(
+        "SELECT c.id AS course_id, c.name,
+                count(DISTINCT i.session_id) AS sessions,
+                count(DISTINCT i.session_id) FILTER (WHERE i.strength = 3) AS strong,
+                count(DISTINCT s.lead_id) AS leads
+         FROM chat_interests i
+         JOIN courses c ON c.id = i.course_id
+         JOIN chat_sessions s ON s.id = i.session_id
+         WHERE i.created_at > now() - make_interval(days => $1) AND ($2::uuid IS NULL OR c.tenant_id = $2)
+         GROUP BY c.id, c.name ORDER BY sessions DESC, c.name LIMIT 30",
+    )
+    .bind(days)
+    .bind(scope)
+    .fetch_all(&st.db)
+    .await?;
+    let topics: Vec<TopicDemand> = sqlx::query_as(
+        "SELECT lower(i.topic) AS topic,
+                count(DISTINCT i.session_id) AS sessions,
+                count(DISTINCT i.session_id) FILTER (WHERE i.strength = 3) AS strong,
+                bool_or(i.course_id IS NOT NULL) AS covered
+         FROM chat_interests i
+         WHERE i.created_at > now() - make_interval(days => $1)
+           AND (i.course_id IS NULL OR $2::uuid IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.id = i.course_id AND c.tenant_id = $2))
+         GROUP BY lower(i.topic) ORDER BY sessions DESC, topic LIMIT 30",
+    )
+    .bind(days)
+    .bind(scope)
+    .fetch_all(&st.db)
+    .await?;
+    let tally = |col: &'static str| {
+        let sql = format!(
+            "SELECT {col} AS key, count(DISTINCT session_id) AS sessions FROM chat_interests
+             WHERE {col} IS NOT NULL AND created_at > now() - make_interval(days => $1) GROUP BY {col} ORDER BY sessions DESC"
+        );
+        let db = st.db.clone();
+        async move { sqlx::query_as::<_, Tally>(&sql).bind(days).fetch_all(&db).await }
+    };
+    let (goals, levels) = (tally("goal").await?, tally("level").await?);
+    Ok(Json(json!({
+        "days": days,
+        "sessions": sessions,
+        "sessions_with_interest": with_interest,
+        "courses": courses,
+        "topics": topics,
+        "goals": goals,
+        "levels": levels,
     })))
 }
 
@@ -922,6 +1243,97 @@ mod tests {
         // belgini olib tashlasa — yana FAQ
         let _ = update(owner.clone(), State(st.clone()), Path(q.id), pick(q.id, false)).await.unwrap();
         assert!(chat_llm(&st).await.is_none());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn interests_are_validated_saved_and_summarised(db: sqlx::PgPool) {
+        use crate::test_support::{person_in};
+        let st = AppState::for_test(db.clone());
+        let admin = person_in(&db, crate::auth::Role::Admin, "int.admin", None).await;
+        let other = person_in(&db, crate::auth::Role::Admin, "int.other", None).await;
+        let mk = |slug: &str, name: &str, tenant: Uuid| {
+            let (db, slug, name) = (db.clone(), slug.to_string(), name.to_string());
+            async move {
+                sqlx::query("INSERT INTO courses (slug, name, total_lessons, is_published, tenant_id) VALUES ($1, $2, 10, TRUE, $3)")
+                    .bind(slug).bind(name).bind(tenant).execute(&db).await.unwrap();
+            }
+        };
+        mk("py", "Python", admin.id).await;
+        mk("art", "Dizayn", other.id).await;
+        let ctx = load_context(&st, Lang::Uz).await.unwrap();
+
+        // --- argumentlarni tekshirish (model/mehmon matniga ishonilmaydi)
+        let ok = parse_interest(&json!({ "topic": "  Web Development ", "course_slug": "py", "strength": 9, "level": "beginner", "goal": "job" }), &ctx).unwrap();
+        assert_eq!((ok.topic.as_str(), ok.course_slug.as_deref(), ok.strength, ok.level.as_deref(), ok.goal.as_deref()), ("web development", Some("py"), 3, Some("beginner"), Some("job")));
+        let bad = parse_interest(&json!({ "topic": "robotika", "course_slug": "yo'q", "strength": -4, "level": "guru", "goal": "pul" }), &ctx).unwrap();
+        assert_eq!((bad.course_slug.clone(), bad.strength, bad.level.clone(), bad.goal.clone()), (None, 1, None, None), "noma'lum kurs, daraja va maqsad tashlanadi, kuch 1..3");
+        assert!(parse_interest(&json!({ "topic": "   " }), &ctx).is_none() && parse_interest(&json!({}), &ctx).is_none());
+        let long = parse_interest(&json!({ "topic": "x".repeat(200) }), &ctx).unwrap();
+        assert_eq!(long.topic.chars().count(), 60);
+        let phone = parse_interest(&json!({ "topic": "qo'ng'iroq +998 90 123 45 67" }), &ctx).unwrap();
+        assert!(!phone.topic.contains("123 45"), "telefon mavzuga o'tmaydi: {}", phone.topic);
+
+        // takrorlar birlashadi, javob boshiga chegara
+        let mut all = vec![];
+        merge_interests(&mut all, vec![ok.clone(), Interest { strength: 1, goal: None, level: Some("advanced".into()), ..ok.clone() }]);
+        assert_eq!((all.len(), all[0].strength, all[0].level.as_deref()), (1, 3, Some("beginner")));
+        merge_interests(&mut all, (0..10).map(|i| Interest { topic: format!("t{i}"), course_slug: None, strength: 2, level: None, goal: None }).collect());
+        assert_eq!(all.len(), MAX_INTERESTS_PER_REPLY);
+        // Anthropic javobidan chaqiruvlar
+        let v = json!({ "content": [
+            { "type": "text", "text": "Ha" },
+            { "type": "tool_use", "id": "t1", "name": "record_interest", "input": { "topic": "python", "course_slug": "py" } },
+            { "type": "tool_use", "id": "t2", "name": "offer_lead_form", "input": {} },
+        ]});
+        assert_eq!(extract_interests(&v, &ctx).len(), 1);
+
+        // --- bazaga yozish: kurs slug bo'yicha topiladi, takror yangilanadi, chegara bor
+        let sid = Uuid::new_v4();
+        let sid2 = Uuid::new_v4();
+        for id in [sid, sid2] {
+            sqlx::query("INSERT INTO chat_sessions (id) VALUES ($1)").bind(id).execute(&db).await.unwrap();
+        }
+        let save = |sid: Uuid, i: Interest| {
+            let db = db.clone();
+            async move {
+                let mut tx = db.begin().await.unwrap();
+                save_interest(&mut tx, sid, &i).await.unwrap();
+                tx.commit().await.unwrap();
+            }
+        };
+        save(sid, Interest { strength: 2, level: None, ..ok.clone() }).await;
+        save(sid, Interest { topic: "WEB development".into(), strength: 1, level: Some("beginner".into()), goal: None, ..ok.clone() }).await;
+        let (n, strength, level): (i64, i16, Option<String>) = sqlx::query_as("SELECT count(*), max(strength), max(level) FROM chat_interests WHERE session_id = $1").bind(sid).fetch_one(&db).await.unwrap();
+        assert_eq!((n, strength, level.as_deref()), (1, 2, Some("beginner")), "katta-kichik harf farq qilmaydi; kuch pasaymaydi, daraja to'ldiriladi");
+        save(sid, bad.clone()).await;
+        save(sid2, ok.clone()).await;
+        save(sid2, Interest { topic: "grafik dizayn".into(), course_slug: Some("art".into()), ..ok.clone() }).await;
+        for i in 0..40 {
+            save(sid, Interest { topic: format!("zz{i}"), course_slug: None, strength: 1, level: None, goal: None }).await;
+        }
+        let total: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_interests WHERE session_id = $1").bind(sid).fetch_one(&db).await.unwrap();
+        assert_eq!(total, MAX_INTERESTS_PER_SESSION);
+        // nashr qilinmagan/yo'q kurs slug'i bilan yozilsa course_id bo'sh qoladi, mavzu saqlanadi
+        sqlx::query("UPDATE courses SET is_published = FALSE WHERE slug = 'py'").execute(&db).await.unwrap();
+        save(sid2, Interest { topic: "backend".into(), course_slug: Some("py".into()), ..ok.clone() }).await;
+        let cid: Option<Uuid> = sqlx::query_scalar("SELECT course_id FROM chat_interests WHERE session_id = $1 AND topic = 'backend'").bind(sid2).fetch_one(&db).await.unwrap();
+        assert!(cid.is_none());
+        sqlx::query("UPDATE courses SET is_published = TRUE WHERE slug = 'py'").execute(&db).await.unwrap();
+
+        // --- panel: o'z kurslari bo'yicha talab, begona tenant kursi ko'rinmaydi, kursi yo'q mavzular umumiy
+        let Json(o) = interests(admin.clone(), State(st.clone()), Query(InterestsQuery { days: Some(30) })).await.unwrap();
+        let courses = o["courses"].as_array().unwrap();
+        assert_eq!(courses.len(), 1);
+        assert_eq!((courses[0]["name"].as_str(), courses[0]["sessions"].as_i64(), courses[0]["strong"].as_i64()), (Some("Python"), Some(2), Some(1)));
+        let topics = o["topics"].as_array().unwrap();
+        assert!(topics.iter().any(|t| t["topic"] == "robotika" && t["covered"] == false));
+        assert!(!topics.iter().any(|t| t["topic"] == "grafik dizayn"), "begona tenant kursi bilan bog'langan mavzu ko'rinmaydi");
+        assert_eq!((o["sessions"].as_i64(), o["sessions_with_interest"].as_i64()), (Some(2), Some(2)));
+        assert_eq!(o["goals"][0]["key"], "job");
+        let Json(o) = interests(admin.clone(), State(st.clone()), Query(InterestsQuery { days: Some(5) })).await.unwrap();
+        assert_eq!(o["days"], 30, "noto'g'ri davr 30 kunga tenglashadi");
+        let teacher = person_in(&db, crate::auth::Role::Teacher, "int.teacher", admin.tenant).await;
+        assert!(interests(teacher, State(st.clone()), Query(InterestsQuery { days: None })).await.is_err());
     }
 
     #[test]
