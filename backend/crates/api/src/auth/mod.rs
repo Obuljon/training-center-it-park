@@ -76,10 +76,12 @@ pub struct Claims {
     /// `persons.token_version` — parol tiklansa, nofaol yoki o'chirilsa oshadi va eski tokenlar bekor bo'ladi
     #[serde(default)]
     pub ver: i32,
+    /// `auth_sessions.id` — qurilma sessiyasi; bekor qilinsa token ishlamaydi
+    pub sid: Uuid,
 }
 
 /// `pwc` token bilan faqat shu yo'llarga ruxsat bor
-const ALLOWED_BEFORE_PASSWORD_CHANGE: &[&str] = &["/api/auth/me", "/api/auth/credentials", "/api/auth/language"];
+const ALLOWED_BEFORE_PASSWORD_CHANGE: &[&str] = &["/api/auth/me", "/api/auth/credentials", "/api/auth/language", "/api/auth/logout"];
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -87,6 +89,8 @@ pub struct AuthUser {
     pub role: Role,
     /// Qaysi admin (biznes egasi) tenant'iga tegishli. `None` — owner: hamma tenant'ni ko'radi.
     pub tenant: Option<Uuid>,
+    /// Joriy qurilma sessiyasi
+    pub sid: Uuid,
 }
 
 impl AuthUser {
@@ -140,6 +144,12 @@ impl FromRequestParts<AppState> for AuthUser {
         if status != "active" || ver != data.claims.ver || role != data.claims.role {
             return Err(AppError::Unauthorized);
         }
+        let alive = crate::modules::sessions::alive(&state.db, data.claims.sid, data.claims.sub)
+            .await
+            .map_err(|e| AppError::Other(e.into()))?;
+        if !alive {
+            return Err(AppError::Unauthorized);
+        }
         if data.claims.pwc && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(&path.as_str()) {
             return Err(AppError::PasswordChangeRequired);
         }
@@ -147,11 +157,12 @@ impl FromRequestParts<AppState> for AuthUser {
             id: data.claims.sub,
             role,
             tenant: if role == Role::Owner { None } else { tenant },
+            sid: data.claims.sid,
         })
     }
 }
 
-pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool, ver: i32) -> Result<String, AppError> {
+pub fn issue_token(state: &AppState, id: Uuid, role: Role, sid: Uuid, pwc: bool, ver: i32) -> Result<String, AppError> {
     let exp = (chrono::Utc::now() + chrono::Duration::hours(state.cfg.jwt_ttl_hours)).timestamp();
     encode(
         &Header::default(),
@@ -161,6 +172,7 @@ pub fn issue_token(state: &AppState, id: Uuid, role: Role, pwc: bool, ver: i32) 
             exp,
             pwc,
             ver,
+            sid,
         },
         &EncodingKey::from_secret(state.cfg.jwt_secret.as_bytes()),
     )

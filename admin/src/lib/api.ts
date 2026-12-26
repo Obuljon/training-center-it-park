@@ -460,6 +460,20 @@ export interface AgentCase {
   created_at: string
 }
 
+/** GET /api/auth/sessions — panelga kirgan qurilma (backend `SessionRow`) */
+export interface AuthSession {
+  id: string
+  os: string
+  browser: string
+  kind: "desktop" | "mobile" | "tablet"
+  ip: string
+  created_at: string
+  last_seen_at: string
+  active: boolean
+  ended_reason: "logout" | "revoked" | "replaced" | "password" | "expired" | null
+  current: boolean
+}
+
 export interface NotificationJob {
   id: string
   kind: string

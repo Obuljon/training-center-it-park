@@ -36,7 +36,7 @@ function LoginPage() {
     setLoading(true)
     setCaptchaError(undefined)
     try {
-      const { data } = await api.post<{ token: string; user: Person }>("/auth/login", { login, password, ...captcha.payload })
+      const { data } = await api.post<{ token: string; user: Person }>("/auth/login", { login, password, device_id: auth.deviceId(), ...captcha.payload })
       auth.login(data.token, data.user)
       // Til: shu brauzerda tanlangan bo'lsa — profilga saqlaymiz; yangi qurilma bo'lsa — profildan tiklaymiz
       if (localStorage.getItem("tc_lang")) {

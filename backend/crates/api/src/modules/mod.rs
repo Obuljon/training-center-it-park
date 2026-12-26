@@ -7,6 +7,7 @@ use crate::state::AppState;
 
 pub mod agent;
 pub mod cases;
+pub mod sessions;
 pub mod api_keys;
 pub mod audit;
 pub mod auth;
@@ -142,6 +143,12 @@ pub fn router() -> Router<AppState> {
         .route("/faq", get(faq::list).post(faq::create))
         .route("/faq/{id}", put(faq::update).delete(faq::remove))
         // ommaviy (landing) — auth talab qilinmaydi
+        // kirgan qurilmalar
+        .route("/auth/logout", post(sessions::logout))
+        .route("/auth/sessions", get(sessions::mine))
+        .route("/auth/sessions/{id}", delete(sessions::revoke_mine))
+        .route("/persons/{id}/sessions", get(sessions::of_person))
+        .route("/persons/{id}/sessions/{session}", delete(sessions::revoke_of_person))
         .route("/public/courses", get(public::courses))
         .route("/public/courses/{slug}", get(public::course_detail))
         .route("/public/teachers", get(public::teachers))

@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/sidebar"
 import type { Role } from "@/lib/api"
 import { useT, type Dict } from "@/i18n"
+import { api } from "@/lib/api"
 import { auth } from "@/lib/auth"
 
 type Item = {
@@ -188,8 +189,14 @@ export function AppSidebar() {
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => {
-                      auth.logout()
-                      navigate({ to: "/login" })
+                      // Avval serverda sessiyani yopamiz (token o'chirilishidan oldin)
+                      void api
+                        .post("/auth/logout")
+                        .catch(() => {})
+                        .finally(() => {
+                          auth.logout()
+                          navigate({ to: "/login" })
+                        })
                     }}
                   >
                     <LogOutIcon />

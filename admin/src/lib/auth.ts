@@ -2,8 +2,21 @@ import type { Person, Role } from "@/lib/api"
 
 const TOKEN = "tc_token"
 const USER = "tc_user"
+const DEVICE = "tc_device"
 
 export const auth = {
+  /** Shu brauzerning barqaror id'si: qayta kirish o'z sessiyasining o'rnini oladi (chiqishda o'chirilmaydi) */
+  deviceId(): string {
+    let id = localStorage.getItem(DEVICE)
+    if (!id) {
+      // randomUUID faqat https/localhost'da bor — oddiy http'da ham kirish ishlashi kerak
+      id = "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16),
+      )
+      localStorage.setItem(DEVICE, id)
+    }
+    return id
+  },
   getToken: () => localStorage.getItem(TOKEN),
   getUser: (): Person | null => {
     const raw = localStorage.getItem(USER)

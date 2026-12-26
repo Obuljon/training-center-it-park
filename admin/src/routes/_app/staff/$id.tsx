@@ -18,6 +18,7 @@ import { toast } from "sonner"
 import { InfoHint, LabelInfo, TitleInfo } from "@/components/info-hint"
 import { EmptyState, StatusBadge, TableSkeleton } from "@/components/page"
 import { TeacherGroups } from "@/components/assign-groups"
+import { DevicesCard } from "@/components/devices-card"
 import { StaffSheet } from "@/components/staff-sheet"
 import {
   AlertDialog,
@@ -259,6 +260,8 @@ function StaffDetailPage() {
         </CardContent>
       </Card>
       )}
+
+      {(manageable || p.id === me?.id) && <DevicesCard personId={p.id === me?.id ? undefined : p.id} />}
 
       <StaffSheet open={dialog === "edit"} onOpenChange={(v) => setDialog(v ? "edit" : null)} mode="edit" person={p} />
 

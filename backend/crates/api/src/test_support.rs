@@ -44,7 +44,21 @@ pub async fn person_in(db: &PgPool, role: Role, login: &str, tenant: Option<Uuid
     .execute(db)
     .await
     .unwrap();
-    AuthUser { id, role, tenant: if role == Role::Owner { None } else { tenant } }
+    let sid = session(db, id).await;
+    AuthUser { id, role, tenant: if role == Role::Owner { None } else { tenant }, sid }
+}
+
+/// Test sessiyasi (tokenning `sid` i)
+pub async fn session(db: &PgPool, person: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO auth_sessions (person_id, os, browser, kind, ip, token_version, expires_at)
+         VALUES ($1, '?', '?', 'desktop', '127.0.0.1', (SELECT token_version FROM persons WHERE id = $1), now() + interval '1 day')
+         RETURNING id",
+    )
+    .bind(person)
+    .fetch_one(db)
+    .await
+    .unwrap()
 }
 
 /// Logindan barqaror 7 xonali son (telefonlar takrorlanmasin)
@@ -59,7 +73,7 @@ pub async fn token(st: &AppState, user: &AuthUser) -> String {
         .fetch_one(&st.db)
         .await
         .unwrap();
-    issue_token(st, user.id, user.role, false, ver).unwrap()
+    issue_token(st, user.id, user.role, user.sid, false, ver).unwrap()
 }
 
 /// Token bilan himoyalangan endpoint'ga kirishga urinish (AuthUser extractor)
@@ -84,6 +98,7 @@ pub async fn try_login(st: &AppState, login_name: &str, password: &str) -> AppRe
         ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1))),
         HeaderMap::new(),
         Json(LoginReq {
+            device_id: None,
             login: login_name.into(),
             password: password.into(),
             captcha_id: Some(cid),

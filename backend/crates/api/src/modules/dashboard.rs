@@ -974,7 +974,7 @@ mod db_tests {
             .await
             .unwrap();
         let owner = match existing {
-            Some(id) => AuthUser { id, role: Role::Owner, tenant: None },
+            Some(id) => AuthUser { id, role: Role::Owner, tenant: None, sid: Uuid::nil() },
             None => ts::person(&db, Role::Owner, "own_a").await,
         };
         let Dashboard::Admin(d) = build(&f.st, &owner, day("2026-12-17"), NOON).await.unwrap() else {
@@ -1022,7 +1022,7 @@ mod db_tests {
         assert_eq!((g1.attended, g1.marked), (7, 10));
         assert_eq!(g1.rate, Some(70.0));
 
-        let s1 = AuthUser { id: f.s1, role: Role::Student, tenant: None };
+        let s1 = AuthUser { id: f.s1, role: Role::Student, tenant: None, sid: Uuid::nil() };
         let Dashboard::Student(d) = build(&f.st, &s1, day("2026-12-17"), eleven).await.unwrap() else {
             panic!()
         };

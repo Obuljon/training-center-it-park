@@ -19,7 +19,7 @@ use crate::{
     auth::{AuthUser, Role, hash_password, issue_token, verify_password},
     error::{AppError, AppResult},
     modules::{
-        audit, captcha,
+        audit, captcha, sessions,
         persons::{PERSON_COLS, Person, normalize_phone},
     },
     state::AppState,
@@ -33,6 +33,8 @@ pub struct LoginReq {
     pub password: String,
     pub captcha_id: Option<uuid::Uuid>,
     pub captcha: Option<String>,
+    /// Brauzerning barqaror id'si (qayta kirishda o'z sessiyasining o'rnini oladi)
+    pub device_id: Option<uuid::Uuid>,
 }
 
 const BAD_CREDENTIALS: &str = "Login yoki parol noto'g'ri";
@@ -84,7 +86,8 @@ pub async fn login(
         .bind(id)
         .execute(&st.db)
         .await?;
-    let token = issue_token(&st, id, role, must_change, ver)?;
+    let sid = sessions::open(&st, id, ver, req.device_id, &ip, &headers).await?;
+    let token = issue_token(&st, id, role, sid, must_change, ver)?;
     let person: Person = sqlx::query_as(&format!("SELECT {PERSON_COLS} FROM persons WHERE id = $1"))
         .bind(id)
         .fetch_one(&st.db)
@@ -270,7 +273,9 @@ pub async fn update_credentials(
         .bind(user.id)
         .fetch_one(&st.db)
         .await?;
-    let token = issue_token(&st, user.id, user.role, false, ver)?;
+    // Parol o'zgargan bo'lsa boshqa qurilmalar chiqib ketadi, joriysi qoladi
+    sqlx::query("UPDATE auth_sessions SET token_version = $2 WHERE id = $1").bind(user.sid).bind(ver).execute(&st.db).await?;
+    let token = issue_token(&st, user.id, user.role, user.sid, false, ver)?;
     let person: Person = sqlx::query_as(&format!("SELECT {PERSON_COLS} FROM persons WHERE id = $1"))
         .bind(user.id)
         .fetch_one(&st.db)

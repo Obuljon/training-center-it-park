@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import { CaptchaField, useCaptcha } from "@/components/captcha-field"
+import { DevicesCard } from "@/components/devices-card"
 import { LabelInfo } from "@/components/info-hint"
 import { PageHeader } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -106,137 +107,146 @@ function AccountPage() {
   })
 
   return (
-    <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="flex max-w-2xl flex-col gap-6">
-      <PageHeader
-        title={forced ? t.account.titleForced : t.account.title}
-        description={forced ? t.account.descForced : t.account.desc}
-      />
+    <div className="flex flex-col gap-6">
+      <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="flex max-w-2xl flex-col gap-6">
+        <PageHeader
+          title={forced ? t.account.titleForced : t.account.title}
+          description={forced ? t.account.descForced : t.account.desc}
+        />
 
-      {forced && (
-        <Alert variant="destructive">
-          <ShieldAlertIcon />
-          <AlertTitle>{forceLogin ? t.account.forcedAlertTitle : t.account.tempAlertTitle}</AlertTitle>
-          <AlertDescription>{forceLogin ? t.account.forcedAlertBody : t.account.tempAlertBody}</AlertDescription>
-        </Alert>
-      )}
+        {forced && (
+          <Alert variant="destructive">
+            <ShieldAlertIcon />
+            <AlertTitle>{forceLogin ? t.account.forcedAlertTitle : t.account.tempAlertTitle}</AlertTitle>
+            <AlertDescription>{forceLogin ? t.account.forcedAlertBody : t.account.tempAlertBody}</AlertDescription>
+          </Alert>
+        )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.account.personal}</CardTitle>
-          <CardDescription>{t.account.personalDesc}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field data-invalid={!!errors.full_name}>
-              <LabelInfo htmlFor="full_name" help={t.help.accountFullName}>
-                {t.account.fullName}
-              </LabelInfo>
-              <Input id="full_name" aria-invalid={!!errors.full_name} {...form.register("full_name")} />
-              <FieldError>{errors.full_name?.message}</FieldError>
-            </Field>
-            <div className="grid gap-6 md:grid-cols-2">
-              <Field data-invalid={!!errors.login}>
-                <LabelInfo htmlFor="login" help={t.help.accountLogin}>
-                  {forceLogin ? t.account.newLogin : t.account.login}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.account.personal}</CardTitle>
+            <CardDescription>{t.account.personalDesc}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <Field data-invalid={!!errors.full_name}>
+                <LabelInfo htmlFor="full_name" help={t.help.accountFullName}>
+                  {t.account.fullName}
                 </LabelInfo>
-                <InputGroup>
-                  <InputGroupAddon>@</InputGroupAddon>
-                  <InputGroupInput
-                    id="login"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    placeholder="obiljon"
-                    aria-invalid={!!errors.login}
-                    {...form.register("login")}
+                <Input id="full_name" aria-invalid={!!errors.full_name} {...form.register("full_name")} />
+                <FieldError>{errors.full_name?.message}</FieldError>
+              </Field>
+              <div className="grid gap-6 md:grid-cols-2">
+                <Field data-invalid={!!errors.login}>
+                  <LabelInfo htmlFor="login" help={t.help.accountLogin}>
+                    {forceLogin ? t.account.newLogin : t.account.login}
+                  </LabelInfo>
+                  <InputGroup>
+                    <InputGroupAddon>@</InputGroupAddon>
+                    <InputGroupInput
+                      id="login"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      placeholder="obiljon"
+                      aria-invalid={!!errors.login}
+                      {...form.register("login")}
+                    />
+                  </InputGroup>
+                  <FieldError>{errors.login?.message}</FieldError>
+                </Field>
+                <Field>
+                  <LabelInfo htmlFor="phone" help={t.help.accountPhone}>
+                    {t.account.phone}
+                  </LabelInfo>
+                  <Input id="phone" type="tel" {...form.register("phone")} />
+                </Field>
+              </div>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.account.passwordCard}</CardTitle>
+            <CardDescription>{forced ? t.account.passwordCardForced : t.account.passwordCardDesc}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <Field data-invalid={!!errors.current_password}>
+                <LabelInfo htmlFor="current_password" help={t.help.currentPassword}>
+                  {t.account.currentPassword}
+                </LabelInfo>
+                <Input
+                  id="current_password"
+                  type="password"
+                  autoComplete="current-password"
+                  aria-invalid={!!errors.current_password}
+                  {...form.register("current_password")}
+                />
+                <FieldDescription>{t.account.currentPasswordDesc}</FieldDescription>
+                <FieldError>{errors.current_password?.message}</FieldError>
+              </Field>
+              <FieldSeparator />
+              <div className="grid gap-6 md:grid-cols-2">
+                <Field data-invalid={!!errors.new_password}>
+                  <LabelInfo htmlFor="new_password" help={t.help.newPassword}>
+                    {t.account.newPassword}
+                  </LabelInfo>
+                  <Input
+                    id="new_password"
+                    type="password"
+                    autoComplete="new-password"
+                    aria-invalid={!!errors.new_password}
+                    {...form.register("new_password")}
                   />
-                </InputGroup>
-                <FieldError>{errors.login?.message}</FieldError>
-              </Field>
-              <Field>
-                <LabelInfo htmlFor="phone" help={t.help.accountPhone}>
-                  {t.account.phone}
-                </LabelInfo>
-                <Input id="phone" type="tel" {...form.register("phone")} />
-              </Field>
-            </div>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.account.passwordCard}</CardTitle>
-          <CardDescription>{forced ? t.account.passwordCardForced : t.account.passwordCardDesc}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field data-invalid={!!errors.current_password}>
-              <LabelInfo htmlFor="current_password" help={t.help.currentPassword}>
-                {t.account.currentPassword}
-              </LabelInfo>
-              <Input
-                id="current_password"
-                type="password"
-                autoComplete="current-password"
-                aria-invalid={!!errors.current_password}
-                {...form.register("current_password")}
-              />
-              <FieldDescription>{t.account.currentPasswordDesc}</FieldDescription>
-              <FieldError>{errors.current_password?.message}</FieldError>
-            </Field>
-            <FieldSeparator />
-            <div className="grid gap-6 md:grid-cols-2">
-              <Field data-invalid={!!errors.new_password}>
-                <LabelInfo htmlFor="new_password" help={t.help.newPassword}>
-                  {t.account.newPassword}
-                </LabelInfo>
-                <Input
-                  id="new_password"
-                  type="password"
-                  autoComplete="new-password"
-                  aria-invalid={!!errors.new_password}
-                  {...form.register("new_password")}
-                />
-                <FieldDescription>{t.account.newPasswordDesc}</FieldDescription>
-                <FieldError>{errors.new_password?.message}</FieldError>
-              </Field>
-              <Field data-invalid={!!errors.confirm}>
-                <LabelInfo htmlFor="confirm" help={t.help.newPassword}>
-                  {t.account.confirm}
-                </LabelInfo>
-                <Input
-                  id="confirm"
-                  type="password"
-                  autoComplete="new-password"
-                  aria-invalid={!!errors.confirm}
-                  {...form.register("confirm")}
-                />
-                <FieldError>{errors.confirm?.message}</FieldError>
-              </Field>
-            </div>
-            <FieldSeparator />
-            <CaptchaField captcha={captcha} error={captchaError} />
-          </FieldGroup>
-        </CardContent>
-        <CardFooter className="justify-end gap-2 border-t">
-          {forced && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                auth.logout()
-                navigate({ to: "/login" })
-              }}
-            >
-              {t.common.logout}
+                  <FieldDescription>{t.account.newPasswordDesc}</FieldDescription>
+                  <FieldError>{errors.new_password?.message}</FieldError>
+                </Field>
+                <Field data-invalid={!!errors.confirm}>
+                  <LabelInfo htmlFor="confirm" help={t.help.newPassword}>
+                    {t.account.confirm}
+                  </LabelInfo>
+                  <Input
+                    id="confirm"
+                    type="password"
+                    autoComplete="new-password"
+                    aria-invalid={!!errors.confirm}
+                    {...form.register("confirm")}
+                  />
+                  <FieldError>{errors.confirm?.message}</FieldError>
+                </Field>
+              </div>
+              <FieldSeparator />
+              <CaptchaField captcha={captcha} error={captchaError} />
+            </FieldGroup>
+          </CardContent>
+          <CardFooter className="justify-end gap-2 border-t">
+            {forced && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  // Avval serverda sessiyani yopamiz (token o'chirilishidan oldin)
+                  void api
+                    .post("/auth/logout")
+                    .catch(() => {})
+                    .finally(() => {
+                      auth.logout()
+                      navigate({ to: "/login" })
+                    })
+                }}
+              >
+                {t.common.logout}
+              </Button>
+            )}
+            <Button type="submit" disabled={save.isPending || !captcha.challenge}>
+              {save.isPending && <Spinner data-icon="inline-start" />}
+              {forced ? t.account.submitForced : t.common.save}
             </Button>
-          )}
-          <Button type="submit" disabled={save.isPending || !captcha.challenge}>
-            {save.isPending && <Spinner data-icon="inline-start" />}
-            {forced ? t.account.submitForced : t.common.save}
-          </Button>
-        </CardFooter>
-      </Card>
-    </form>
+          </CardFooter>
+        </Card>
+      </form>
+      {!forced && <DevicesCard />}
+    </div>
   )
 }

@@ -604,6 +604,10 @@ async fn on_client(st: &AppState, user: &AuthUser, c: Client) {
 }
 
 async fn still_active(st: &AppState, user: &AuthUser) -> bool {
+    // Qurilma chiqarib yuborilgan bo'lsa ochiq WebSocket ham ishlamaydi
+    if !crate::modules::sessions::alive(&st.db, user.sid, user.id).await.unwrap_or(false) {
+        return false;
+    }
     sqlx::query_scalar::<_, bool>("SELECT status = 'active' FROM persons WHERE id = $1 AND deleted_at IS NULL")
         .bind(user.id)
         .fetch_optional(&st.db)

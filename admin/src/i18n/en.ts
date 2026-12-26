@@ -55,6 +55,20 @@ export const en: Dict = {
   attendanceStatus: { present: "Present", late: "Late", excused: "Excused", absent: "Absent" },
   levels: { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" },
   leadStatus: { new: "New", contacted: "Contacted", trial: "Trial lesson", enrolled: "Student", rejected: "Rejected" },
+  devices: {
+    title: "Signed-in devices",
+    desc: "Up to 2 devices can be open at the same time",
+    empty: "No sign-ins yet",
+    current: "This device",
+    unknown: "Unknown",
+    signedIn: "Signed in",
+    lastSeen: "Last active",
+    revoke: "Sign out",
+    revoked: "Device signed out",
+    confirmTitle: "Sign this device out?",
+    confirmDesc: "The panel on that device closes immediately; signing in again needs login, password and captcha.",
+    ended: { logout: "Signed out", revoked: "Signed out remotely", replaced: "Replaced by another device", password: "Password changed", expired: "Expired" },
+  },
   notifStatus: { pending: "Queued", processing: "Sending", sent: "Sent", failed: "Failed", cancelled: "Cancelled", expired: "Expired" },
   caseStatus: {
     pending_approval: "Awaiting approval",
@@ -1550,6 +1564,10 @@ export const en: Dict = {
     caseSeverity: {
       title: "Severity",
       body: "Low — a temporary, clear reason (for example a cold). Medium — the reason is unclear. High — the student may quit or there is a serious problem: contact them personally.\n\nAI rates it, but the final decision is yours.",
+    },
+    devices: {
+      title: "Signed-in devices",
+      body: "Which device (system and browser) signed in to the account, when and from which IP.\n\nTwo devices can be open at once. Signing in from a third closes the least recently used one. \"Sign out\" disconnects a device immediately.\n\nIf you see an unfamiliar device, sign it out and change the password.",
     },
     notifRetry: {
       title: "Retry sending",

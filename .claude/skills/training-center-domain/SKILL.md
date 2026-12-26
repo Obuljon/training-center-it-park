@@ -166,6 +166,11 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - `visitors` / `visitor_sessions` (migratsiya `20261227000002`): IP va User-Agent saqlanmaydi (faqat qurilma turi, referrer domeni). Sessiyalar 90 kun, qurilma 1 yil ko'rinmasa o'chiriladi.
 - Chat suhbati `chat_sessions.visitor_id` orqali qurilmaga bog'lanadi; brauzerda suhbat `localStorage` da 7 kun saqlanadi.
 
+## Panelga kirgan qurilmalar
+
+- `auth_sessions` (migratsiya `20261227000003`, `modules/sessions.rs`): har login — sessiya; JWT'dagi `sid` har so'rovda tekshiriladi. Bitta akkaunt bir vaqtda `MAX_ACTIVE` (2) qurilmada; uchinchisi kirsa eng uzoq ishlatilmagani yopiladi (`replaced`). Shu brauzerdan qayta kirish (`device_id`) o'z o'rnini oladi.
+- O'zi: "Profil" sahifasi. Rahbar: xodim sahifasida (`can_manage` + tenant). Parol tiklansa/o'zgarsa boshqa sessiyalar bekor (`token_version`). Saqlanadi: OS, brauzer, qurilma turi, IP (to'liq User-Agent emas).
+
 ## Keyingi bosqichlar (hali yo'q)
 
 O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.

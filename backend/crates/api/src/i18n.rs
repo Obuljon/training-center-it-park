@@ -588,6 +588,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("Odam", "Человек", "Person"),
     ("Kurs", "Курс", "Course"),
     ("Case", "Кейс", "Case"),
+    ("Sessiya", "Сессия", "Session"),
     ("Kalit", "Ключ", "Key"),
     ("Guruh", "Группа", "Group"),
     ("Dars", "Занятие", "Lesson"),

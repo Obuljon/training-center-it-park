@@ -59,6 +59,20 @@ export const uz = {
   attendanceStatus: { present: "Keldi", late: "Kechikdi", excused: "Sababli", absent: "Kelmadi" },
   levels: { beginner: "Boshlang'ich", intermediate: "O'rta", advanced: "Yuqori" },
   leadStatus: { new: "Yangi", contacted: "Bog'lanildi", trial: "Sinov darsi", enrolled: "O'quvchi", rejected: "Rad etildi" },
+  devices: {
+    title: "Kirgan qurilmalar",
+    desc: "Bir vaqtda 2 tagacha qurilma ochiq turadi",
+    empty: "Hozircha kirishlar yo'q",
+    current: "Shu qurilma",
+    unknown: "Noma'lum",
+    signedIn: "Kirilgan",
+    lastSeen: "Oxirgi faollik",
+    revoke: "Chiqarib yuborish",
+    revoked: "Qurilma chiqarib yuborildi",
+    confirmTitle: "Qurilmani chiqarib yuborasizmi?",
+    confirmDesc: "Bu qurilmadagi panel darhol yopiladi va qayta kirish uchun login, parol va captcha kerak bo'ladi.",
+    ended: { logout: "Chiqilgan", revoked: "Chiqarib yuborilgan", replaced: "Boshqa qurilma o'rnini oldi", password: "Parol o'zgargan", expired: "Muddati tugagan" },
+  },
   notifStatus: { pending: "Navbatda", processing: "Yuborilmoqda", sent: "Yuborildi", failed: "Xato", cancelled: "Bekor qilindi", expired: "Eskirgan" },
   caseStatus: {
     pending_approval: "Tasdiq kutmoqda",
@@ -1558,6 +1572,10 @@ export const uz = {
     caseSeverity: {
       title: "Jiddiylik",
       body: "Past — vaqtinchalik va tushunarli sabab (masalan, shamollash). O'rtacha — sabab noaniq. Yuqori — o'quvchi o'qishni tashlashi mumkin yoki jiddiy muammo bor: shaxsan bog'laning.\n\nAI baholaydi, lekin yakuniy qarorni siz qabul qilasiz.",
+    },
+    devices: {
+      title: "Kirgan qurilmalar",
+      body: "Akkauntga qaysi qurilmadan (operatsion tizim va brauzer), qachon va qaysi IP'dan kirilgani.\n\nBir vaqtda 2 ta qurilma ochiq turadi. Uchinchisidan kirilsa, eng uzoq ishlatilmagani avtomatik yopiladi. \"Chiqarib yuborish\" qurilmani darhol uzadi.\n\nNotanish qurilmani ko'rsangiz, chiqarib yuboring va parolni almashtiring.",
     },
     notifRetry: {
       title: "Qayta yuborish",
