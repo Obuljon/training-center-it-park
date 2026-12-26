@@ -35,7 +35,7 @@ export type CourseFull = {
   groups: PublicGroup[]
 }
 
-export type UpcomingGroup = Omit<PublicGroup, "name"> & { course_name: string; course_slug: string }
+export type UpcomingGroup = Omit<PublicGroup, "name"> & { course_name: string; course_slug: string; district: string | null }
 
 export type Teacher = { id: string; full_name: string; photo_url: string | null; bio: string | null }
 

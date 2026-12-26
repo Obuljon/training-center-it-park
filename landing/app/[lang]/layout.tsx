@@ -3,6 +3,7 @@ import { Onest } from "next/font/google"
 import { notFound } from "next/navigation"
 
 import { ChatWidget } from "@/components/chat/chat-widget"
+import { ScrollTop } from "@/components/scroll-top"
 import { JsonLd } from "@/components/json-ld"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
@@ -91,6 +92,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         </div>
         <SiteFooter lang={lang} t={t} info={info} />
         <ChatWidget lang={lang} />
+        <ScrollTop label={getContent(lang).toTop} />
         <JsonLd data={org} />
       </body>
     </html>

@@ -157,7 +157,7 @@ export function CourseArt({ course }: { course: Pick<Course, "name" | "image_url
         // eslint-disable-next-line @next/next/no-img-element
         <img src={course.image_url} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
       ) : (
-        <svg viewBox="0 0 440 440" preserveAspectRatio="xMaxYMax slice" className="absolute -right-6 -bottom-4 size-[115%] opacity-[0.42]">
+        <svg viewBox="0 0 440 440" preserveAspectRatio="xMaxYMax slice" className="absolute -right-6 -bottom-4 size-[115%] opacity-[0.34]">
           <Art />
         </svg>
       )}

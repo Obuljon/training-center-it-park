@@ -84,6 +84,7 @@ export const uz = {
     deckHint: "Surib yoki tugmalar bilan almashtiring",
     deckCount: (i: number, n: number) => `${i} / ${n}`,
   },
+  toTop: "Tepaga qaytish",
   levels: { beginner: "Boshlang'ich", intermediate: "O'rta", advanced: "Yuqori" } as Record<string, string>,
   groups: {
     title: "Yaqin boshlanadigan guruhlar",
@@ -94,6 +95,9 @@ export const uz = {
     schedule: "Jadval",
     seats: "Bo'sh joy",
     seatsLeft: (n: number) => (n > 0 ? `${n} ta` : "Joy qolmadi"),
+    pagePrev: "Oldingi",
+    pageNext: "Keyingi",
+    page: "Sahifa",
     apply: "Yozilish",
   },
   teachers: { title: "O'qituvchilar", lead: "IT Park'da doimiy ishlaydigan mentorlarimiz", role: "Mentor" },

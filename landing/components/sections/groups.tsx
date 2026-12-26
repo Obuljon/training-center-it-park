@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { GroupsPager } from "@/components/groups-pager"
 import type { Content } from "@/content"
 import type { UpcomingGroup } from "@/lib/api"
 import { fmtDate, type Lang } from "@/lib/i18n"
@@ -16,14 +17,15 @@ export function Groups({ lang, t, groups }: { lang: Lang; t: Content; groups: Up
         {groups.length === 0 ? (
           <p className="muted mt-8">{g.empty}</p>
         ) : (
-          <>
-          {/* Mobil: kartochkalar */}
-          <ul className="mt-8 flex flex-col gap-3 md:hidden">
-            {groups.map((r) => (
+          <GroupsPager
+            labels={{ prev: g.pagePrev, next: g.pageNext, page: g.page }}
+            cards={
+            groups.map((r) => (
               <li key={r.id} className="rounded-2xl border border-ink/12 bg-white p-4 dark:border-white/15 dark:bg-white/[0.03]">
                 <Link href={`/${lang}/courses/${r.course_slug}`} className="font-semibold hover:underline">
                   {r.course_name}
                 </Link>
+                {r.district && <p className="muted mt-0.5 text-sm">{r.district}</p>}
                 <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                   <dt className="muted">{g.start}</dt>
                   <dd className="tabular-nums">{fmtDate(t, r.start_date)}</dd>
@@ -42,26 +44,16 @@ export function Groups({ lang, t, groups }: { lang: Lang; t: Content; groups: Up
                   </Link>
                 )}
               </li>
-            ))}
-          </ul>
-          <div className="relative mt-8 hidden overflow-x-auto rounded-2xl border border-ink/12 md:block dark:border-white/15">
-            <table className="w-full text-left">
-              <thead className="bg-brand-50 text-sm dark:bg-white/5">
-                <tr>
-                  <th scope="col" className="px-5 py-3 font-semibold">{g.course}</th>
-                  <th scope="col" className="px-5 py-3 font-semibold">{g.start}</th>
-                  <th scope="col" className="px-5 py-3 font-semibold">{g.schedule}</th>
-                  <th scope="col" className="px-5 py-3 font-semibold">{g.seats}</th>
-                  <th scope="col" className="px-5 py-3"><span className="sr-only">{g.apply}</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink/10 dark:divide-white/10">
-                {groups.map((r) => (
+            ))
+            }
+            rows={
+                groups.map((r) => (
                   <tr key={r.id}>
                     <th scope="row" className="px-5 py-4 font-semibold">
                       <Link href={`/${lang}/courses/${r.course_slug}`} className="hover:text-brand-800 hover:underline dark:hover:text-white">
                         {r.course_name}
                       </Link>
+                      {r.district && <span className="muted block text-sm font-normal">{r.district}</span>}
                     </th>
                     <td className="px-5 py-4 tabular-nums">{fmtDate(t, r.start_date)}</td>
                     <td className="px-5 py-4">
@@ -89,11 +81,20 @@ export function Groups({ lang, t, groups }: { lang: Lang; t: Content; groups: Up
                       )}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+                ))
+            }
+            head={
+              <thead className="bg-brand-50 text-sm dark:bg-white/5">
+                <tr>
+                  <th scope="col" className="px-5 py-3 font-semibold">{g.course}</th>
+                  <th scope="col" className="px-5 py-3 font-semibold">{g.start}</th>
+                  <th scope="col" className="px-5 py-3 font-semibold">{g.schedule}</th>
+                  <th scope="col" className="px-5 py-3 font-semibold">{g.seats}</th>
+                  <th scope="col" className="px-5 py-3"><span className="sr-only">{g.apply}</span></th>
+                </tr>
+              </thead>
+            }
+          />
         )}
       </div>
     </section>

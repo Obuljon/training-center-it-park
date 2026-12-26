@@ -82,6 +82,7 @@ export const ru: Content = {
     deckHint: "Листайте или используйте кнопки",
     deckCount: (i: number, n: number) => `${i} / ${n}`,
   },
+  toTop: "Наверх",
   levels: { beginner: "Начальный", intermediate: "Средний", advanced: "Продвинутый" },
   groups: {
     title: "Ближайшие группы",
@@ -92,6 +93,9 @@ export const ru: Content = {
     schedule: "Расписание",
     seats: "Свободно",
     seatsLeft: (n: number) => (n > 0 ? `${n} мест` : "Мест нет"),
+    pagePrev: "Назад",
+    pageNext: "Далее",
+    page: "Страница",
     apply: "Записаться",
   },
   teachers: { title: "Преподаватели", lead: "Наши менторы, постоянно работающие в IT Park", role: "Ментор" },

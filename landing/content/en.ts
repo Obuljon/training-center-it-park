@@ -82,6 +82,7 @@ export const en: Content = {
     deckHint: "Swipe or use the buttons",
     deckCount: (i: number, n: number) => `${i} / ${n}`,
   },
+  toTop: "Back to top",
   levels: { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" },
   groups: {
     title: "Upcoming groups",
@@ -92,6 +93,9 @@ export const en: Content = {
     schedule: "Schedule",
     seats: "Free seats",
     seatsLeft: (n: number) => (n > 0 ? `${n}` : "Full"),
+    pagePrev: "Previous",
+    pageNext: "Next",
+    page: "Page",
     apply: "Enrol",
   },
   teachers: { title: "Teachers", lead: "Mentors who work at IT Park every day", role: "Mentor" },
