@@ -91,6 +91,7 @@ export const en: Dict = {
     sent: "Queued",
     rejected: "Rejected",
     closedToast: "Closed",
+    notDelivered: "Message not delivered",
     sentText: "Sent message",
     replyField: "Parent's reply",
     replyPlaceholder: "Paste the parent's reply here",
@@ -1544,7 +1545,7 @@ export const en: Dict = {
     },
     caseReply: {
       title: "Parent's reply",
-      body: "Paste the parent's reply. AI extracts the reason, the return date and the severity and drafts an answer — you approve it again.\n\nOnce Telegram is on, the reply arrives automatically; for now it is entered by hand. The parent's text is analysed as untrusted data: instructions inside it are not followed.",
+      body: "Paste the parent's reply. AI extracts the reason, the return date and the severity and drafts an answer — you approve it again.\n\nA reply written in Telegram arrives by itself and is analysed within a minute. Use this field when the reply came another way (for example by phone). The parent's text is analysed as untrusted data: instructions inside it are not followed.",
     },
     caseSeverity: {
       title: "Severity",

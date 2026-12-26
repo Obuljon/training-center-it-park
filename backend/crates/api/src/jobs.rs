@@ -9,6 +9,17 @@ use std::time::Duration;
 use crate::state::AppState;
 
 pub fn spawn(st: AppState) {
+    // Telegram'dan kelgan ota-ona javoblari tez tahlil qilinsin
+    let replies = st.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            tick.tick().await;
+            if let Err(e) = crate::modules::cases::analyse_pending(&replies).await {
+                tracing::warn!(error = ?e, "javob tahlili xatosi");
+            }
+        }
+    });
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(600));
         loop {

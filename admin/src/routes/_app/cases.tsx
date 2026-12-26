@@ -125,6 +125,7 @@ function CaseCard({ c }: { c: AgentCase }) {
           {c.student_name}
           <StatusBadge status={c.status === "reply_review" ? "pending" : c.status}>{t.caseStatus[c.status]}</StatusBadge>
           {c.severity && <Badge variant={SEVERITY_TONE[c.severity]}>{t.caseSeverity[c.severity]}</Badge>}
+          {(c.delivery === "failed" || c.delivery === "expired") && <Badge variant="destructive">{t.cases.notDelivered}</Badge>}
         </CardTitle>
         <CardDescription>
           {c.course_name} · {c.group_name} · {t.cases.absentRow(c.absent_count)}

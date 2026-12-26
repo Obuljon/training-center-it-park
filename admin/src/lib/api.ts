@@ -456,6 +456,7 @@ export interface AgentCase {
   severity: CaseSeverity | null
   suggested_reply: string | null
   closed_note: string | null
+  delivery: string | null
   created_at: string
 }
 

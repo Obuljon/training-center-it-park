@@ -33,6 +33,7 @@ const COOLDOWN_DAYS: i64 = 7;
 /// Bir skanerda ochiladigan case'lar chegarasi (LLM sarfi)
 const MAX_NEW_PER_SCAN: i64 = 25;
 const MAX_TEXT: usize = 1500;
+const QUIET_SECS: f64 = 60.0;
 
 const REASONS: &[&str] = &["illness", "family", "transport", "work", "lost_interest", "other", "unknown"];
 const SEVERITIES: &[&str] = &["low", "medium", "high"];
@@ -60,14 +61,17 @@ pub struct CaseRow {
     pub severity: Option<String>,
     pub suggested_reply: Option<String>,
     pub closed_note: Option<String>,
+    /// Yuborilgan xabarning navbatdagi holati (pending/sent/failed/expired...)
+    pub delivery: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
 const SELECT: &str = "SELECT c.id, c.status, c.student_id, s.full_name AS student_name, g.name AS group_name, co.name AS course_name,
         pc.full_name AS parent_name, pc.phone AS parent_phone, c.absent_count, c.language, c.draft_text, c.ai_written,
         c.sent_at, c.parent_reply, c.replied_at, c.reason, c.reason_kind, c.return_date, c.severity, c.suggested_reply,
-        c.closed_note, c.created_at
+        c.closed_note, j.status AS delivery, c.created_at
      FROM agent_cases c
+     LEFT JOIN notification_jobs j ON j.id = c.job_id
      JOIN persons s ON s.id = c.student_id
      JOIN groups g ON g.id = c.group_id
      JOIN courses co ON co.id = g.course_id
@@ -319,7 +323,7 @@ struct CaseCtx {
     center_name: String,
 }
 
-async fn load(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<CaseCtx> {
+async fn load(st: &AppState, scope: Option<Uuid>, id: Uuid) -> AppResult<CaseCtx> {
     #[derive(sqlx::FromRow)]
     struct Raw {
         status: String,
@@ -343,7 +347,7 @@ async fn load(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<CaseCtx> {
          WHERE c.id = $1 AND ($2::uuid IS NULL OR c.tenant_id = $2)",
     )
     .bind(id)
-    .bind(user.scope())
+    .bind(scope)
     .fetch_optional(&st.db)
     .await?;
     let r = r.ok_or(AppError::NotFound("Case"))?;
@@ -406,7 +410,7 @@ pub struct TextReq {
 /// Tahrirlash: faqat tasdiq kutayotgan xabar matni
 pub async fn edit(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<TextReq>) -> AppResult<Json<Value>> {
     user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
+    let c = load(&st, user.scope(), id).await?;
     need_status(&c, &["pending_approval"])?;
     let text = valid_text(&r.text)?;
     sqlx::query("UPDATE agent_cases SET draft_text = $2, ai_written = FALSE, updated_at = now() WHERE id = $1")
@@ -426,7 +430,7 @@ pub struct SendReq {
 /// Yuborish: tasdiq kutayotgan xabar → navbat → "javob kutilmoqda"
 pub async fn send(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<SendReq>) -> AppResult<Json<Value>> {
     user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
+    let c = load(&st, user.scope(), id).await?;
     need_status(&c, &["pending_approval"])?;
     let text = match r.text {
         Some(t) => valid_text(&t)?,
@@ -458,7 +462,7 @@ pub struct CloseReq {
 /// Rad etish: xabar yuborilmaydi
 pub async fn reject(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<CloseReq>) -> AppResult<Json<Value>> {
     user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
+    let c = load(&st, user.scope(), id).await?;
     need_status(&c, &["pending_approval"])?;
     sqlx::query("UPDATE agent_cases SET status = 'rejected', closed_note = $2, updated_at = now() WHERE id = $1")
         .bind(id)
@@ -472,7 +476,7 @@ pub async fn reject(user: AuthUser, State(st): State<AppState>, Path(id): Path<U
 /// Case'ni yopish (javob kutilayotgan yoki tahlil ko'rilayotgan holatda)
 pub async fn close(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<CloseReq>) -> AppResult<Json<Value>> {
     user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
+    let c = load(&st, user.scope(), id).await?;
     need_status(&c, &["awaiting_reply", "reply_review"])?;
     sqlx::query("UPDATE agent_cases SET status = 'closed', closed_note = $2, updated_at = now() WHERE id = $1")
         .bind(id)
@@ -483,22 +487,17 @@ pub async fn close(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uu
     Ok(Json(json!({ "ok": true })))
 }
 
-/// Ota-ona javobini qayd etish. Hozir menejer kiritadi; Telegram yoqilganda notifier shu amalni chaqiradi.
-/// LLM sabab, qaytish sanasi, jiddiylik va javob matnini ajratadi → "javobni ko'rib chiqish".
-pub async fn reply(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<TextReq>) -> AppResult<Json<Value>> {
-    user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
-    need_status(&c, &["awaiting_reply"])?;
-    let text = valid_text(&r.text)?;
-    let a = analyse_reply(&st, &c, &text).await;
+/// Javobni tahlil qilib "javobni ko'rib chiqish" holatiga o'tkazadi. `None` — ish allaqachon boshqa holatda.
+async fn apply_reply(st: &AppState, c: &CaseCtx, id: Uuid, text: &str) -> AppResult<Option<Analysis>> {
+    let a = analyse_reply(st, c, text).await;
     let suggested = a.reply.clone().unwrap_or_else(|| case_thanks_text(c.lang, &c.parent_name, &c.student_name, &c.center_name));
     let upd = sqlx::query(
-        "UPDATE agent_cases SET status = 'reply_review', parent_reply = $2, replied_at = now(), reason = $3, reason_kind = $4,
-                return_date = $5, severity = $6, suggested_reply = $7, updated_at = now()
+        "UPDATE agent_cases SET status = 'reply_review', parent_reply = $2, replied_at = COALESCE(replied_at, now()),
+                reason = $3, reason_kind = $4, return_date = $5, severity = $6, suggested_reply = $7, updated_at = now()
          WHERE id = $1 AND status = 'awaiting_reply'",
     )
     .bind(id)
-    .bind(&text)
+    .bind(text)
     .bind(&a.reason)
     .bind(a.reason_kind)
     .bind(a.return_date)
@@ -506,9 +505,37 @@ pub async fn reply(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uu
     .bind(&suggested)
     .execute(&st.db)
     .await?;
-    if upd.rows_affected() == 0 {
-        return Err(AppError::Conflict("Case bu holatda bu amalni qabul qilmaydi".into()));
+    Ok((upd.rows_affected() > 0).then_some(a))
+}
+
+/// Notifier Telegram'dan yozib qo'ygan javoblarni tahlil qiladi. Ota-ona bir necha xabar yozishi mumkin,
+/// shuning uchun oxirgi xabardan `QUIET_SECS` o'tgach.
+pub async fn analyse_pending(st: &AppState) -> AppResult<()> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, parent_reply FROM agent_cases
+         WHERE status = 'awaiting_reply' AND parent_reply IS NOT NULL AND replied_at < now() - make_interval(secs => $1)
+         LIMIT 10",
+    )
+    .bind(QUIET_SECS)
+    .fetch_all(&st.db)
+    .await?;
+    for (id, text) in rows {
+        let c = load(st, None, id).await?;
+        apply_reply(st, &c, id, &text).await?;
     }
+    Ok(())
+}
+
+/// Ota-ona javobini qo'lda qayd etish (Telegram orqali kelmagan bo'lsa, masalan telefonda aytilgan).
+/// LLM sabab, qaytish sanasi, jiddiylik va javob matnini ajratadi → "javobni ko'rib chiqish".
+pub async fn reply(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<TextReq>) -> AppResult<Json<Value>> {
+    user.require(STAFF)?;
+    let c = load(&st, user.scope(), id).await?;
+    need_status(&c, &["awaiting_reply"])?;
+    let text = valid_text(&r.text)?;
+    let Some(a) = apply_reply(&st, &c, id, &text).await? else {
+        return Err(AppError::Conflict("Case bu holatda bu amalni qabul qilmaydi".into()));
+    };
     audit::log(&st.db, user.id, "case_reply", "agent_case", id, json!({ "severity": a.severity })).await;
     Ok(Json(json!({ "ok": true, "severity": a.severity, "reason_kind": a.reason_kind })))
 }
@@ -516,7 +543,7 @@ pub async fn reply(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uu
 /// Ota-onaga javob yuborish (tahrirlangan bo'lishi mumkin) va case'ni yopish
 pub async fn answer(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<TextReq>) -> AppResult<Json<Value>> {
     user.require(STAFF)?;
-    let c = load(&st, &user, id).await?;
+    let c = load(&st, user.scope(), id).await?;
     need_status(&c, &["reply_review"])?;
     let text = valid_text(&r.text)?;
     let upd = sqlx::query("UPDATE agent_cases SET status = 'closed', suggested_reply = $2, updated_at = now() WHERE id = $1 AND status = 'reply_review'")
@@ -672,6 +699,26 @@ mod tests {
         // Yopilgach bir hafta ichida qayta ochilmaydi
         assert_eq!(scan(&w.st, None).await.unwrap(), 0);
         let _ = (w.student, w.admin);
+    }
+
+    /// Notifier yozgan javob (bir daqiqa jimlikdan keyin) o'zi tahlil qilinadi
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn telegram_reply_is_analysed_after_quiet_period(db: PgPool) {
+        let w = world(&db, "tg", &["absent", "absent"]).await;
+        scan(&w.st, None).await.unwrap();
+        let id = list(w.admin.clone(), State(w.st.clone()), Query(ListQuery { status: None })).await.unwrap().0[0].id;
+        let _ = send(w.manager.clone(), State(w.st.clone()), Path(id), Json(SendReq { text: None })).await.unwrap();
+        sqlx::query("UPDATE agent_cases SET parent_reply = 'Kasal edi', replied_at = now() WHERE id = $1").bind(id).execute(&db).await.unwrap();
+        let status = || sqlx::query_scalar::<_, String>("SELECT status FROM agent_cases").fetch_one(&db);
+
+        analyse_pending(&w.st).await.unwrap();
+        assert_eq!(status().await.unwrap(), "awaiting_reply", "ota-ona hali yozayotgan bo'lishi mumkin");
+
+        sqlx::query("UPDATE agent_cases SET replied_at = now() - interval '2 minutes'").execute(&db).await.unwrap();
+        analyse_pending(&w.st).await.unwrap();
+        assert_eq!(status().await.unwrap(), "reply_review");
+        let row = list(w.admin.clone(), State(w.st.clone()), Query(ListQuery { status: None })).await.unwrap().0;
+        assert_eq!(row[0].delivery.as_deref(), Some("pending"));
     }
 
     #[sqlx::test(migrations = "../../migrations")]

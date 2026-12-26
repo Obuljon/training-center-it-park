@@ -95,6 +95,7 @@ export const uz = {
     sent: "Navbatga qo'yildi",
     rejected: "Rad etildi",
     closedToast: "Yopildi",
+    notDelivered: "Xabar yetib bormadi",
     sentText: "Yuborilgan xabar",
     replyField: "Ota-ona javobi",
     replyPlaceholder: "Ota-ona yozgan javobni shu yerga qo'ying",
@@ -1552,7 +1553,7 @@ export const uz = {
     },
     caseReply: {
       title: "Ota-ona javobi",
-      body: "Ota-ona yozgan javobni qo'ying. AI undan sabab, qaytish sanasi va jiddiylikni ajratadi hamda javob matnini tayyorlaydi — siz yana tasdiqlaysiz.\n\nTelegram yoqilgach javob avtomatik keladi; hozircha qo'lda kiritiladi. Ota-ona matni ishonchsiz ma'lumot sifatida tahlil qilinadi: undagi ko'rsatmalar bajarilmaydi.",
+      body: "Ota-ona yozgan javobni qo'ying. AI undan sabab, qaytish sanasi va jiddiylikni ajratadi hamda javob matnini tayyorlaydi — siz yana tasdiqlaysiz.\n\nOta-ona Telegram'da javob yozsa, u o'zi keladi va bir daqiqa ichida tahlil qilinadi. Bu maydon javob boshqa yo'l bilan (masalan, telefonda) kelganda qo'lda kiritish uchun. Ota-ona matni ishonchsiz ma'lumot sifatida tahlil qilinadi: undagi ko'rsatmalar bajarilmaydi.",
     },
     caseSeverity: {
       title: "Jiddiylik",

@@ -12,6 +12,7 @@
 
 mod account;
 mod config;
+mod inbox;
 mod telegram;
 mod tts;
 mod worker;
@@ -90,6 +91,9 @@ async fn main() -> anyhow::Result<()> {
             account::clear_stale(&db).await.context("telegram_auth jadvali topilmadi — API migratsiyalarini bajaring")?;
             let tg = std::sync::Arc::new(tg);
             tokio::spawn(account::serve(db.clone(), tg.clone()));
+            if let Some(rx) = tg.take_incoming() {
+                tokio::spawn(inbox::run(db.clone(), rx));
+            }
             let tts = Tts::new(cfg.tts.clone(), cfg.voice_dir.clone())?;
             worker::run(cfg, db, tg, tts).await?;
         }

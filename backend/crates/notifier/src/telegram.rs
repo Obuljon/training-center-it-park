@@ -20,9 +20,9 @@ use tdlib_rs::{
     enums::{self, AuthorizationState, ChatType, InputFile, InputMessageContent, Update},
     functions, types,
 };
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
-use crate::config::Config;
+use crate::{config::Config, inbox::Incoming};
 
 type SendResults = Arc<Mutex<HashMap<i64, Result<(), String>>>>;
 
@@ -34,6 +34,8 @@ pub struct Telegram {
     auth_rx: watch::Receiver<Option<AuthorizationState>>,
     /// sendMessage vaqtinchalik id → yakuniy natija (MessageSendSucceeded/Failed)
     results: SendResults,
+    /// Kelgan shaxsiy xabarlar (`take_incoming` bilan bir marta olinadi)
+    incoming: Mutex<Option<mpsc::UnboundedReceiver<Incoming>>>,
 }
 
 pub struct AccountInfo {
@@ -61,13 +63,14 @@ impl Telegram {
         let (auth_tx, auth_rx) = watch::channel(None);
         let results: SendResults = Arc::default();
 
+        let (in_tx, in_rx) = mpsc::unbounded_channel();
         let (res, cur, tx) = (results.clone(), client_id.clone(), auth_tx.clone());
         tokio::spawn(async move {
             loop {
                 let got = tokio::task::spawn_blocking(tdlib_rs::receive).await.ok().flatten();
                 match got {
                     // Avtorizatsiya holati faqat joriy klientdan olinadi (eski, yopilgan klient aralashmasin)
-                    Some((update, id)) => handle_update(update, id == cur.load(Ordering::SeqCst), &tx, &res),
+                    Some((update, id)) => handle_update(update, id == cur.load(Ordering::SeqCst), &tx, &res, &in_tx),
                     None => tokio::time::sleep(Duration::from_millis(20)).await,
                 }
             }
@@ -79,11 +82,16 @@ impl Telegram {
             auth_tx,
             auth_rx,
             results,
+            incoming: Mutex::new(Some(in_rx)),
         };
         // TDLib update yubora boshlashi uchun birinchi so'rov
         let _ = functions::set_log_verbosity_level(1, tg.cid()).await;
         tg.set_parameters().await?;
         Ok(tg)
+    }
+
+    pub fn take_incoming(&self) -> Option<mpsc::UnboundedReceiver<Incoming>> {
+        self.incoming.lock().unwrap().take()
     }
 
     fn cid(&self) -> i32 {
@@ -373,11 +381,36 @@ impl Telegram {
     }
 }
 
-fn handle_update(update: Update, current: bool, auth_tx: &watch::Sender<Option<AuthorizationState>>, results: &SendResults) {
+/// Faqat boshqa odamdan shaxsiy chatda kelgan xabar (guruh, kanal va o'zimizning xabarlar emas)
+fn incoming(m: &types::Message) -> Option<Incoming> {
+    let enums::MessageSender::User(u) = &m.sender_id else { return None };
+    if m.is_outgoing || m.chat_id != u.user_id {
+        return None;
+    }
+    let text = match &m.content {
+        enums::MessageContent::MessageText(t) => t.text.text.clone(),
+        enums::MessageContent::MessageVoiceNote(_) => "[ovozli xabar — Telegram'da tinglang]".into(),
+        _ => "[matnsiz xabar — Telegram'da ko'ring]".into(),
+    };
+    Some(Incoming { user_id: u.user_id, text, date: i64::from(m.date) })
+}
+
+fn handle_update(
+    update: Update,
+    current: bool,
+    auth_tx: &watch::Sender<Option<AuthorizationState>>,
+    results: &SendResults,
+    inbox: &mpsc::UnboundedSender<Incoming>,
+) {
     match update {
         Update::AuthorizationState(u) => {
             if current {
                 let _ = auth_tx.send(Some(u.authorization_state));
+            }
+        }
+        Update::NewMessage(u) => {
+            if current && let Some(m) = incoming(&u.message) {
+                let _ = inbox.send(m);
             }
         }
         Update::MessageSendSucceeded(u) => {
