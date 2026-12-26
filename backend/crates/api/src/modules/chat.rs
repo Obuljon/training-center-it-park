@@ -858,11 +858,13 @@ pub async fn chat(
 
     let mut tx = st.db.begin().await?;
     sqlx::query(
-        "INSERT INTO chat_sessions (id, lang) VALUES ($1, $2)
-         ON CONFLICT (id) DO UPDATE SET last_at = now(), lang = EXCLUDED.lang",
+        "INSERT INTO chat_sessions (id, lang, visitor_id) VALUES ($1, $2, (SELECT id FROM visitors WHERE id = $3))
+         ON CONFLICT (id) DO UPDATE SET last_at = now(), lang = EXCLUDED.lang,
+             visitor_id = COALESCE(chat_sessions.visitor_id, EXCLUDED.visitor_id)",
     )
     .bind(r.session_id)
     .bind(lang)
+    .bind(crate::modules::visits::cookie(&headers, crate::modules::visits::VISITOR_COOKIE))
     .execute(&mut *tx)
     .await?;
     sqlx::query(

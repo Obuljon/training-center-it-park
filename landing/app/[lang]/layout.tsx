@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 
 import { ChatWidget } from "@/components/chat/chat-widget"
 import { ScrollTop } from "@/components/scroll-top"
+import { VisitTracker } from "@/components/visit-tracker"
 import { JsonLd } from "@/components/json-ld"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
@@ -92,6 +93,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         </div>
         <SiteFooter lang={lang} t={t} info={info} />
         <ChatWidget lang={lang} />
+        <VisitTracker lang={lang} />
         <ScrollTop label={getContent(lang).toTop} />
         <JsonLd data={org} />
       </body>

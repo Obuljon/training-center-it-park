@@ -60,6 +60,7 @@ async fn run_once(st: &AppState) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM captchas WHERE expires_at < now() - interval '1 hour'")
         .execute(&st.db)
         .await?;
+    crate::modules::visits::cleanup(st).await?;
     let chats = sqlx::query("DELETE FROM chat_sessions WHERE last_at < now() - interval '30 days'")
         .execute(&st.db)
         .await?

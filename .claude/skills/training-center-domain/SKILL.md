@@ -160,6 +160,12 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - **Menejer tasdig'isiz ota-onaga hech narsa ketmaydi**: xabar tasdiqlangach `notification_jobs` (`kind = 'agent_case'`) ga tushadi. Matnni LLM (`chat_llm`, kunlik limit bilan) yozadi, kalit yo'q bo'lsa `domain/messages.rs::case_text` shabloni.
 - Ota-ona javobi ishonchsiz kirish: LLM faqat JSON qaytaradi (`parse_analysis` oq ro'yxat: sabab turi, jiddiylik, sana); javob matni menejer tasdig'idan o'tadi. Telegram yoqilganda notifier javobni `POST /agent/cases/{id}/reply` ga uzatadi (hozir menejer qo'lda kiritadi).
 
+## Landing tashrifchilari (cookie va sessiya)
+
+- `POST /api/public/visit` (`modules/visits.rs`, landingda `components/visit-tracker.tsx`): `tc_vid` cookie — qurilma (1 yil), `tc_sid` — sessiya (15 daqiqa faolsizlikdan keyin yangisi ochiladi). Ikkalasi HttpOnly, SameSite=Lax, `Path=/api/public`, https'da Secure.
+- `visitors` / `visitor_sessions` (migratsiya `20261227000002`): IP va User-Agent saqlanmaydi (faqat qurilma turi, referrer domeni). Sessiyalar 90 kun, qurilma 1 yil ko'rinmasa o'chiriladi.
+- Chat suhbati `chat_sessions.visitor_id` orqali qurilmaga bog'lanadi; brauzerda suhbat `localStorage` da 7 kun saqlanadi.
+
 ## Keyingi bosqichlar (hali yo'q)
 
 O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.

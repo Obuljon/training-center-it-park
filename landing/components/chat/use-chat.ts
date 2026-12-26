@@ -14,9 +14,11 @@ export type ChatMessage = {
   lead?: boolean
 }
 
-type Stored = { sessionId: string; messages: ChatMessage[]; leadDone: boolean; suggestions: string[] | null }
+type Stored = { sessionId: string; messages: ChatMessage[]; leadDone: boolean; suggestions: string[] | null; savedAt?: number }
 
-const KEY = "tc_chat_v1"
+const KEY = "tc_chat_v2"
+/** Suhbat shu qurilmada shuncha vaqt saqlanadi (oxirgi xabardan) */
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_HISTORY = 20
 export const MAX_CHARS = 1000
 
@@ -27,10 +29,10 @@ const uid = () =>
 
 function load(greeting: string): Stored {
   try {
-    const raw = sessionStorage.getItem(KEY)
+    const raw = localStorage.getItem(KEY)
     if (raw) {
       const s = JSON.parse(raw) as Stored
-      if (s.sessionId && Array.isArray(s.messages)) return s
+      if (s.sessionId && Array.isArray(s.messages) && Date.now() - (s.savedAt ?? 0) < KEEP_MS) return s
     }
   } catch {
     /* buzilgan saqlov — yangidan */
@@ -45,7 +47,7 @@ const fresh = (greeting: string): Stored => ({
   suggestions: null,
 })
 
-/** Suhbat holati: sessionStorage'da saqlanadi (tab yopilguncha), xato va qayta urinish bilan */
+/** Suhbat holati: localStorage'da saqlanadi (7 kun, tab yopilsa ham), xato va qayta urinish bilan */
 export function useChat(lang: Lang, greeting: string) {
   const [state, setState] = useState<Stored>(() => fresh(greeting))
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle")
@@ -60,7 +62,7 @@ export function useChat(lang: Lang, greeting: string) {
   useEffect(() => {
     if (!loaded.current) return
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(state))
+      localStorage.setItem(KEY, JSON.stringify({ ...state, savedAt: Date.now() }))
     } catch {
       /* private rejim — saqlamasdan ishlayveradi */
     }

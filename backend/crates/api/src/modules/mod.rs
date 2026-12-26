@@ -27,6 +27,7 @@ pub mod public;
 pub mod rooms;
 pub mod students;
 pub mod telegram;
+pub mod visits;
 pub mod voices;
 
 pub fn router() -> Router<AppState> {
@@ -149,7 +150,8 @@ pub fn router() -> Router<AppState> {
         .route("/public/stats", get(public::stats))
         .route("/public/groups", get(public::upcoming_groups))
         .route("/public/faq", get(faq::public_list))
-        .route("/public/chat", post(chat::chat));
+        .route("/public/chat", post(chat::chat))
+        .route("/public/visit", post(visits::visit));
 
     Router::new().nest("/api", api).route("/health", get(|| async { "ok" }))
 }
