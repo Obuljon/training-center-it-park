@@ -5,7 +5,9 @@ import { useId, useMemo, useState } from "react"
 
 import { getContent } from "@/content"
 import type { Course, Level } from "@/lib/api"
-import { fmtDate, money, type Lang } from "@/lib/i18n"
+import { money, type Lang } from "@/lib/i18n"
+
+import { CourseDeck } from "./course-deck"
 
 const LEVELS: Level[] = ["beginner", "intermediate", "advanced"]
 
@@ -94,31 +96,9 @@ export function CourseExplorer({ lang, courses }: { lang: Lang; courses: Course[
           </button>
         </div>
       ) : (
-        <ul className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/${lang}/courses/${c.slug}`}
-                className="group flex h-full flex-col rounded-2xl border border-ink/12 bg-white p-6 transition-colors hover:border-brand-700 dark:border-white/15 dark:bg-white/[0.03] dark:hover:border-brand-300"
-              >
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="font-medium text-brand-800 dark:text-brand-300">{t.levels[c.level]}</span>
-                  <span className="muted">{t.courses.lessons(c.total_lessons)}</span>
-                </div>
-                <h3 className="mt-3 text-xl font-semibold tracking-tight group-hover:text-brand-800 dark:group-hover:text-white">{c.name}</h3>
-                <p className="muted mt-2 flex-1">{c.short_desc}</p>
-                <div className="mt-6 flex items-end justify-between gap-3 border-t border-ink/10 pt-4 dark:border-white/10">
-                  <div>
-                    <div className="text-lg font-bold tabular-nums">{money(lang, c.price)}</div>
-                    <div className="muted text-xs">{t.courses.perMonth}</div>
-                  </div>
-                  {c.next_start && <div className="text-sm font-medium text-brand-800 dark:text-brand-300">{t.courses.start(fmtDate(t, c.next_start))}</div>}
-                </div>
-                <span className="sr-only">{t.courses.more}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-10">
+          <CourseDeck lang={lang} courses={shown} />
+        </div>
       )}
       {filtered && shown.length > 0 && (
         <button

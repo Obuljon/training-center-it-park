@@ -166,18 +166,19 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
       onKeyDown={onKeyDown}
       hidden={!open}
       data-full={full || undefined}
-      className={`fixed inset-0 z-50 flex-col [&:not([hidden])]:flex bg-white text-ink dark:bg-brand-950 dark:text-brand-50 ${
+      className={`fixed inset-0 z-50 flex-col [&:not([hidden])]:flex [&:not([hidden])]:animate-panel-in bg-white text-ink dark:bg-brand-950 dark:text-brand-50 ${
         full
           ? ""
           : "sm:inset-auto sm:right-6 sm:bottom-24 sm:h-[min(38rem,calc(100dvh-8rem))] sm:w-[24rem] sm:overflow-hidden sm:rounded-3xl sm:border sm:border-ink/10 sm:shadow-2xl sm:dark:border-white/15"
       }`}
     >
-      <div className={`flex items-center gap-3 bg-brand-800 py-3 text-white dark:bg-brand-900 ${full ? SIDE : "px-4"}`}>
-        <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-white/15 text-sm font-bold">
+      <div className={`relative flex items-center gap-3 overflow-hidden bg-linear-to-r from-brand-800 via-brand-600 to-brand-800 bg-[length:200%_100%] py-3 text-white animate-sheen dark:from-brand-900 dark:via-brand-700 dark:to-brand-900 ${full ? SIDE : "px-4"}`}>
+        <span aria-hidden className="relative flex size-9 items-center justify-center rounded-full bg-white/20 text-sm font-bold">
           IT
+          <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-brand-800 bg-brand-300" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="font-semibold">
+          <h2 id={titleId} className="truncate font-semibold">
             {t.title}
           </h2>
           <p className="truncate text-xs text-white/85">{t.subtitle}</p>
@@ -185,9 +186,13 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
         <button
           type="button"
           onClick={chat.restart}
-          className="rounded-lg px-2 py-1 text-xs font-medium text-white/90 hover:bg-white/10"
+          aria-label={t.restart}
+          title={t.restart}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
         >
-          {t.restart}
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" />
+          </svg>
         </button>
         <button
           type="button"
@@ -212,14 +217,19 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
         </button>
       </div>
 
-      <div ref={log} role="log" aria-live="polite" aria-relevant="additions" className={`flex flex-1 flex-col gap-3 overflow-y-auto bg-brand-50/60 py-4 dark:bg-white/[0.03] ${full ? SIDE : "px-4"}`}>
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-brand-50/70 dark:bg-white/[0.03]">
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-10 -left-10 size-56 animate-blob-a rounded-full bg-brand-300/40 blur-3xl dark:bg-brand-500/15" />
+        <div className="absolute -right-12 bottom-0 size-64 animate-blob-b rounded-full bg-brand-400/30 blur-3xl dark:bg-brand-400/10" />
+      </div>
+      <div ref={log} role="log" aria-live="polite" aria-relevant="additions" className={`relative flex flex-1 flex-col gap-3 overflow-y-auto py-4 ${full ? SIDE : "px-4"}`}>
         {chat.messages.map((m) => (
-          <div key={m.id} data-msg={m.role} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+          <div key={m.id} data-msg={m.role} className={`animate-pop-in ${m.role === "user" ? "flex justify-end" : "flex justify-start"}`}>
             <p
               className={
                 m.role === "user"
-                  ? "max-w-[85%] rounded-2xl rounded-br-md bg-brand-700 px-3.5 py-2.5 whitespace-pre-line text-white"
-                  : "max-w-[85%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2.5 whitespace-pre-line shadow-sm dark:bg-white/10"
+                  ? "max-w-[85%] rounded-2xl rounded-br-md bg-linear-to-br from-brand-600 to-brand-800 px-3.5 py-2.5 whitespace-pre-line text-white shadow-md shadow-brand-900/20"
+                  : "max-w-[85%] rounded-2xl rounded-bl-md border border-white/60 bg-white/85 px-3.5 py-2.5 whitespace-pre-line shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/10"
               }
             >
               <span className="sr-only">{m.role === "user" ? t.you : t.bot}: </span>
@@ -247,6 +257,7 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
           </div>
         )}
       </div>
+      </div>
 
       <div className={`border-t border-ink/10 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 ${full ? SIDE : "px-3"}`}>
         <div role="group" aria-label={t.quickLabel} className="mb-3 flex gap-2 overflow-x-auto pb-1">
@@ -260,7 +271,7 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
                 // Tugma "yuborilmoqda" paytida o'chiriladi — fokus yo'qolmasin
                 input.current?.focus()
               }}
-              className="shrink-0 rounded-full border border-brand-700/40 px-3 py-1.5 text-sm text-brand-800 hover:bg-brand-50 disabled:opacity-50 dark:border-brand-300/40 dark:text-brand-200 dark:hover:bg-white/5"
+              className="shrink-0 rounded-full border border-brand-700/40 px-3 py-1.5 text-sm text-brand-800 transition hover:-translate-y-0.5 hover:bg-brand-50 disabled:opacity-50 dark:border-brand-300/40 dark:text-brand-200 dark:hover:bg-white/5"
             >
               {q}
             </button>
@@ -291,7 +302,7 @@ export default function ChatPanel({ lang, open, onClose }: { lang: Lang; open: b
             type="submit"
             disabled={!text.trim() || chat.status === "sending"}
             aria-label={t.send}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white hover:bg-brand-800 disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-600 to-brand-800 text-white transition hover:scale-105 hover:shadow-lg active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
           >
             <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
               <path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z" />

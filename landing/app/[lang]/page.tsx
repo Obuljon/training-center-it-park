@@ -54,7 +54,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
   return (
     <main>
-      <Hero lang={lang} t={t} />
+      <Hero lang={lang} t={t} courses={courses} />
       <About t={t.about} />
       <Numbers t={t.numbers} stats={stats} />
       <Courses lang={lang} t={t.courses} courses={courses} />

@@ -1,7 +1,10 @@
 import Link from "next/link"
 
+import { HeroFloaters } from "@/components/hero-floaters"
+import { HeroHologram } from "@/components/hero-hologram"
 import type { Content } from "@/content"
-import type { Lang } from "@/lib/i18n"
+import type { Course } from "@/lib/api"
+import { money, type Lang } from "@/lib/i18n"
 
 /** Hero naqshi: belgi shakllaridan (kvadratlar to'ri) olingan yengil SVG */
 function Pattern() {
@@ -27,52 +30,81 @@ function Pattern() {
   )
 }
 
-/** Ota-onaga boradigan Telegram xabari namunasi — tizimning o'ziga xos jihati */
-function NotifyPreview({ t }: { t: Content["hero"] }) {
-  const bars = [6, 12, 18, 10, 22, 14, 8, 16, 20, 11, 7, 15, 19, 9, 13, 17, 6, 12, 18, 10, 8]
+/** Chatbot ishlashining jonli namunasi: xabarlar ketma-ket paydo bo'ladi (faqat CSS), kurs kartasi esa haqiqiy kursdan */
+function ChatDemo({ t, lang, course }: { t: Content["hero"]; lang: Lang; course?: Course }) {
+  const step = (s: number) => ({ animationDelay: `${s}s` })
   return (
-    <figure className="relative mx-auto w-full max-w-sm">
-      <div className="rounded-3xl bg-white p-4 text-ink shadow-2xl shadow-black/25 dark:bg-brand-950 dark:text-brand-50">
-        <div className="flex items-center gap-3 border-b border-ink/10 pb-3 dark:border-white/10">
-          <span aria-hidden className="flex size-10 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">
+    <figure className="relative mx-auto w-full max-w-sm animate-float lg:mr-0 lg:ml-auto lg:max-w-[21rem] lg:translate-x-10" style={{ animationDuration: "12s" }}>
+      <div aria-hidden className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-brand-300/25 blur-2xl" />
+      <div className="overflow-hidden rounded-3xl border border-white/30 bg-white/95 text-ink shadow-2xl shadow-black/30 backdrop-blur dark:bg-brand-950/90 dark:text-brand-50">
+        <div className="flex items-center gap-3 bg-linear-to-r from-brand-700 to-brand-600 px-4 py-3 text-white">
+          <span aria-hidden className="relative flex size-10 items-center justify-center rounded-full bg-white/20 text-sm font-bold">
             IT
+            <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-brand-700 bg-brand-300" />
           </span>
-          <span className="flex flex-col">
-            <span className="font-semibold">{t.notifyFrom}</span>
-            <span className="text-xs text-ink/70 dark:text-brand-100/75">Telegram</span>
+          <span className="flex flex-col leading-tight">
+            <span className="font-semibold">{t.demoTitle}</span>
+            <span className="text-xs text-white/85">{t.demoOnline}</span>
           </span>
         </div>
-        <div className="mt-4 flex flex-col gap-2">
-          <p className="max-w-[92%] rounded-2xl rounded-tl-md bg-brand-50 px-4 py-3 text-[15px] leading-snug dark:bg-white/10">
-            {t.notifyText}
-            <span className="mt-1 block text-right text-xs text-ink/65 dark:text-brand-100/70">{t.notifyTime}</span>
+        <div className="flex flex-col gap-2.5 bg-brand-50/70 p-4 dark:bg-white/[0.04]">
+          <p className="ml-auto max-w-[85%] animate-pop-in rounded-2xl rounded-br-md bg-linear-to-br from-brand-600 to-brand-800 px-3.5 py-2.5 text-[15px] text-white shadow-md" style={step(0.6)}>
+            {t.demoUser}
           </p>
-          <div className="flex max-w-[80%] items-center gap-3 rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2.5 dark:bg-white/10">
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-white">
-              <svg viewBox="0 0 24 24" className="ml-0.5 size-4" fill="currentColor">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            </span>
-            <span aria-hidden className="flex h-6 items-center gap-[3px]">
-              {bars.map((h, i) => (
-                <span key={i} className="w-[3px] rounded-full bg-brand-700/70 dark:bg-brand-300/80" style={{ height: h }} />
-              ))}
-            </span>
-            <span className="sr-only">{t.notifyVoice}</span>
-            <span className="text-xs text-ink/70 dark:text-brand-100/75">0:12</span>
+          <div className="flex animate-pop-in flex-col gap-2" style={step(1.8)}>
+            <p className="max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2.5 text-[15px] shadow-sm dark:bg-white/10">{t.demoBot}</p>
+            {course && (
+              <div className="max-w-[88%] rounded-2xl border border-brand-700/25 bg-white p-3 shadow-sm dark:bg-white/10">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-500 font-bold text-ink">
+                    {course.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <span className="truncate font-semibold">{course.name}</span>
+                    <span className="text-xs text-ink/70 dark:text-brand-100/75">
+                      {course.total_lessons} {t.demoLessons} · {money(lang, course.price)}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="max-w-[88%] animate-pop-in rounded-2xl rounded-bl-md bg-white px-3.5 py-2.5 text-[15px] shadow-sm dark:bg-white/10" style={step(3.2)}>
+            {t.demoAsk}
+          </p>
+          <div className="flex animate-pop-in flex-wrap gap-2" style={step(4)}>
+            {t.demoChips.map((c, i) => (
+              <span key={c} className={`rounded-full border px-3 py-1 text-sm ${i === 0 ? "border-brand-700 bg-brand-700 text-white" : "border-brand-700/40 text-brand-800 dark:text-brand-200"}`}>
+                {c}
+              </span>
+            ))}
           </div>
         </div>
       </div>
-      <figcaption className="mt-4 text-center text-sm text-white/90">{t.notifyCaption}</figcaption>
+      <figcaption className="mt-4 text-center text-sm text-white/90">{t.demoCaption}</figcaption>
     </figure>
   )
 }
 
-export function Hero({ lang, t }: { lang: Lang; t: Content }) {
+/** Harakatlanuvchi yorug' dog'lar: fon jonli ko'rinadi (faqat CSS, JS yo'q) */
+function Aurora() {
   return (
-    <section aria-labelledby="hero-title" className="relative overflow-hidden bg-brand-800 text-white dark:bg-brand-900">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute -top-24 -left-24 size-[28rem] animate-blob-a rounded-full bg-brand-600/30 blur-3xl" />
+      <div className="absolute top-1/4 -right-20 size-[32rem] animate-blob-b rounded-full bg-brand-600/25 blur-3xl" />
+      <div className="absolute -bottom-32 left-1/3 size-[26rem] animate-blob-c rounded-full bg-brand-700/40 blur-3xl" />
+    </div>
+  )
+}
+
+export function Hero({ lang, t, courses }: { lang: Lang; t: Content; courses: Course[] }) {
+  return (
+    <section aria-labelledby="hero-title" className="relative overflow-hidden bg-linear-to-br from-brand-900 via-brand-800 to-brand-900 text-white dark:from-brand-950 dark:via-brand-900 dark:to-brand-950">
+      <Aurora />
       <Pattern />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.15fr_1fr]">
+      <HeroHologram />
+      <HeroFloaters lang={lang} t={t} courses={courses} />
+      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.15fr_1fr]">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-medium">
             <span aria-hidden className="size-2 rounded-full bg-brand-300" />
@@ -94,7 +126,7 @@ export function Hero({ lang, t }: { lang: Lang; t: Content }) {
             </Link>
           </div>
         </div>
-        <NotifyPreview t={t.hero} />
+        <ChatDemo t={t.hero} lang={lang} course={courses.find((c) => c.level === "beginner") ?? courses[0]} />
       </div>
     </section>
   )
