@@ -1,0 +1,22 @@
+[Unit]
+Description=IT Park — ovoz servisi (TTS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=trainingcenter
+WorkingDirectory=/opt/training-center/tts
+# TTS_TOKEN shu fayldan olinadi
+EnvironmentFile=/opt/training-center/backend/.env
+Environment=TTS_AUDIO_DIR=/opt/training-center/backend/data/audio
+ExecStart=/opt/training-center/tts/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8090 --log-level warning
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/training-center/backend/data /opt/training-center/tts/.cache
+
+[Install]
+WantedBy=multi-user.target

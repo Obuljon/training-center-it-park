@@ -1,0 +1,23 @@
+[Unit]
+Description=IT Park — API
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=trainingcenter
+WorkingDirectory=/opt/training-center/backend
+# .env ni API o'zi o'qiydi (WorkingDirectory'dan)
+ExecStart=/opt/training-center/backend/target/release/api
+# API toza to'xtashni SIGINT'da bajaradi
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/training-center/backend/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=IT Park — landing (Next.js)
+After=network-online.target tc-api.service
+Wants=network-online.target
+
+[Service]
+User=trainingcenter
+WorkingDirectory=/opt/training-center/landing
+Environment=NODE_ENV=production
+# API_URL va SITE_URL — landing/.env.local dan
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/training-center/landing/.next
+
+[Install]
+WantedBy=multi-user.target
