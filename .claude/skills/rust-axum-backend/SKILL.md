@@ -59,3 +59,4 @@ Smoke test: `scripts/smoke.sh` (API ishlab turganda) owner→admin→manager→t
 - Kengaytiriladigan to'plam (vosita, provayder) — `match` zanjiri emas, trait + ro'yxat. Yangi agent vositasi: `modules/agent/tools/` da `Tool` impl + `REGISTRY` ga qator; paneldagi tasdiq matni `admin/src/lib/agent-confirm.ts` da.
 - Umumiy infratuzilma handler modulida yashamaydi (AI kalitlar: `llm_keys` — o'qish, `llm_pool` — navbat).
 - Refaktoring alohida commit: xatti-harakat o'zgarmaydi, testlar o'zgarishsiz o'tishi kerak.
+- Qatlamlar (namuna: `modules/payments/`): `http` (faqat so'rov/javob) → `service` (qoida, ruxsat, tenant) → `repo` (faqat SQL); sof hisob — `domain`. Agent vositalari handler'ni emas, service'ni chaqiradi.

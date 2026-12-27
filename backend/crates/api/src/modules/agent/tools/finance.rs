@@ -1,15 +1,16 @@
 //! To'lovlar: qarzdorlar, hisob-kitob, to'lov kiritish va qarz eslatmasi.
 
-use axum::{
-    Json,
-    extract::{Path, State},
-};
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 
-use crate::modules::payments;
+use crate::modules::payments::{PayReq, PaymentService, RemindReq, RemindResult};
 
 use super::*;
+
+/// Vosita foydalanuvchisi nomidan to'lov service'i
+fn service(cx: &Cx) -> Result<PaymentService<'_>, String> {
+    PaymentService::new(&cx.st, &cx.user).map_err(app_err)
+}
 
 pub(super) struct ListDebtors;
 
@@ -24,10 +25,7 @@ impl Tool for ListDebtors {
         object(json!({}), &[])
     }
     fn run<'a>(&'a self, cx: &'a Cx, _: &'a Value) -> ToolFuture<'a> {
-        Box::pin(async move {
-            let (st, user) = owned(cx);
-            val(payments::debtors(user, State(st)).await)
-        })
+        Box::pin(async move { service(cx)?.debtors().await.map_err(app_err).and_then(to_value) })
     }
 }
 
@@ -46,8 +44,7 @@ impl Tool for GetStudentBilling {
     fn run<'a>(&'a self, cx: &'a Cx, args: &'a Value) -> ToolFuture<'a> {
         Box::pin(async move {
             let id = uuid_arg(args, "student_id")?;
-            let (st, user) = owned(cx);
-            val(payments::billing(user, State(st), Path(id)).await)
+            service(cx)?.billing(id).await.map_err(app_err).and_then(to_value)
         })
     }
 }
@@ -95,14 +92,13 @@ impl Tool for RecordPayment {
                 Some(d) => Some(d.parse::<NaiveDate>().map_err(|_| "paid_at must be YYYY-MM-DD".to_string())?),
                 None => None,
             };
-            let req = payments::PayReq {
+            let req = PayReq {
                 amount: args["amount"].as_i64().ok_or("amount must be an integer")?,
                 method: args["method"].as_str().unwrap_or("").to_string(),
                 paid_at,
                 note: str_arg(args, "note"),
             };
-            let (st, user) = owned(cx);
-            val(payments::pay(user, State(st), Path(student), Json(req)).await)
+            service(cx)?.pay(student, req).await.map_err(app_err).and_then(to_value)
         })
     }
 }
@@ -111,14 +107,12 @@ pub(super) struct SendDebtReminders;
 
 impl SendDebtReminders {
     /// `confirm = false` — faqat hisoblab beradi (hech narsa yuborilmaydi)
-    async fn remind(cx: &Cx, args: &Value, confirm: bool) -> Result<payments::RemindResult, String> {
+    async fn remind(cx: &Cx, args: &Value, confirm: bool) -> Result<RemindResult, String> {
         let student_ids = match args.get("student_ids").and_then(Value::as_array).filter(|a| !a.is_empty()) {
             Some(_) => Some(uuids_arg(args, "student_ids", 100)?),
             None => None,
         };
-        let (st, user) = owned(cx);
-        let req = payments::RemindReq { student_ids, confirm };
-        payments::remind(user, State(st), Json(req)).await.map(|Json(r)| r).map_err(app_err)
+        service(cx)?.remind(RemindReq { student_ids, confirm }).await.map_err(app_err)
     }
 }
 
