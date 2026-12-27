@@ -1,16 +1,17 @@
 //! Davomat: xulosa, o'quvchi tarixi va davomat ishlari (ota-onaga xabar).
 
-use axum::{
-    Json,
-    extract::{Path, Query, State},
-};
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::modules::cases;
+use crate::{error::AppError, modules::cases::CaseService};
 
 use super::*;
+
+/// Vosita foydalanuvchisi nomidan davomat ishlari service'i
+fn service(cx: &Cx) -> Result<CaseService<'_>, String> {
+    CaseService::new(&cx.st, &cx.user).map_err(app_err)
+}
 
 pub(super) struct GetAttendanceSummary;
 
@@ -70,9 +71,8 @@ impl Tool for ListCases {
     }
     fn run<'a>(&'a self, cx: &'a Cx, args: &'a Value) -> ToolFuture<'a> {
         Box::pin(async move {
-            let query = cases::ListQuery { status: str_arg(args, "status") };
-            let (st, user) = owned(cx);
-            let mut list = val(cases::list(user, State(st), Query(query)).await)?;
+            let cases = service(cx)?.list(str_arg(args, "status")).await.map_err(app_err)?;
+            let mut list = to_value(cases)?;
             // Ota-ona telefoni AI provayderga yuborilmaydi
             for case in list.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
                 case.remove("parent_phone");
@@ -100,29 +100,21 @@ impl Tool for SendCaseMessage {
     fn preview<'a>(&'a self, cx: &'a Cx, args: &'a Value) -> ToolFuture<'a> {
         Box::pin(async move {
             let case = uuid_arg(args, "case_id")?;
-            let row: Option<(String, String, String, String)> = sqlx::query_as(
-                "SELECT s.full_name, pc.full_name, c.draft_text, c.status FROM agent_cases c
-                 JOIN persons s ON s.id = c.student_id JOIN parent_contacts pc ON pc.id = c.parent_contact_id
-                 WHERE c.id = $1 AND ($2::uuid IS NULL OR c.tenant_id = $2)",
-            )
-            .bind(case)
-            .bind(cx.user.scope())
-            .fetch_optional(&cx.st.db)
-            .await
-            .map_err(db_err)?;
-            let (student, parent, draft, status) = row.ok_or_else(|| format!("case {case} not found"))?;
-            if status != "pending_approval" {
-                return Err(format!("case is {status}, only pending_approval can be sent"));
+            let c = service(cx)?.get(case).await.map_err(|e| match e {
+                AppError::NotFound(_) => format!("case {case} not found"),
+                e => app_err(e),
+            })?;
+            if c.status != "pending_approval" {
+                return Err(format!("case is {}, only pending_approval can be sent", c.status));
             }
-            Ok(json!({ "student": student, "parent": parent, "text": str_arg(args, "text").unwrap_or(draft) }))
+            Ok(json!({ "student": c.student_name, "parent": c.parent_name, "text": str_arg(args, "text").unwrap_or(c.draft_text) }))
         })
     }
     fn run<'a>(&'a self, cx: &'a Cx, args: &'a Value) -> ToolFuture<'a> {
         Box::pin(async move {
             let id = uuid_arg(args, "case_id")?;
-            let req = cases::SendReq { text: str_arg(args, "text") };
-            let (st, user) = owned(cx);
-            val(cases::send(user, State(st), Path(id), Json(req)).await)
+            service(cx)?.send(id, str_arg(args, "text")).await.map_err(app_err)?;
+            Ok(json!({ "ok": true }))
         })
     }
 }

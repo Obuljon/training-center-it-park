@@ -702,6 +702,7 @@ mod tests {
             include_str!("modules/api_keys.rs"),
             include_str!("modules/auth.rs"),
             include_str!("modules/captcha.rs"),
+            include_str!("modules/cases/service.rs"),
             include_str!("modules/chat.rs"),
             include_str!("modules/faq.rs"),
             include_str!("modules/courses.rs"),
