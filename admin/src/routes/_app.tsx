@@ -21,9 +21,9 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const t = useT()
-  // AI agentlar faqat owner va admin uchun: ularning ulanishi va qo'ng'iroqchasi butun panelda ishlaydi
+  // AI agentlar owner, admin va menejer uchun: ularning ulanishi va qo'ng'iroqchasi butun panelda ishlaydi
   const role = auth.getUser()?.role
-  const agents = role === "owner" || role === "admin"
+  const agents = role === "owner" || role === "admin" || role === "manager"
   return (
     <AgentLinkProvider enabled={agents}>
     <SidebarProvider>

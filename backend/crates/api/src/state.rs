@@ -16,6 +16,8 @@ pub struct AppState {
     pub audio_gate: Arc<tokio::sync::Semaphore>,
     /// Admin agent chati: WebSocket biletlari va faol ulanishlar
     pub agent: Arc<crate::modules::agent::AgentHub>,
+    /// AI kalitlar navbati (yuk taqsimlash va zaxira)
+    pub pool: Arc<crate::modules::llm_pool::Pool>,
 }
 
 impl AppState {
@@ -30,6 +32,7 @@ impl AppState {
                 .build()?,
             audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             agent: Arc::default(),
+            pool: Arc::default(),
         })
     }
 
@@ -57,6 +60,7 @@ impl AppState {
             http: reqwest::Client::new(),
             audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             agent: Arc::default(),
+            pool: Arc::default(),
         }
     }
 

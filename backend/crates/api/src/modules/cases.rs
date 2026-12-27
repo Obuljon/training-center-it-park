@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
+    modules::llm_pool,
     auth::{AuthUser, STAFF},
     domain::{
         llm,
@@ -85,14 +86,12 @@ fn clip(s: &str, max: usize) -> String {
 // ---------- LLM ----------
 
 async fn ask(st: &AppState, system: &str, user: &str) -> Option<String> {
-    let l = chat::chat_llm(st).await?;
+    chat::chat_llm(st).await?;
     if !chat::reserve_llm_quota(st).await.ok()? {
         return None;
     }
-    let url = llm::endpoint_url(l.provider, l.endpoint.as_deref(), &l.model);
-    let http = llm::guarded_client(&url).await.ok()?;
     let msgs = [llm::Msg { role: "user".into(), content: user.to_string() }];
-    match llm::complete_with(&http, &url, l.provider, &l.key, &l.model, Some(system), &msgs).await {
+    match llm_pool::complete(st, system, &msgs).await {
         Ok(t) if !t.trim().is_empty() => Some(t),
         Ok(_) => None,
         Err(e) => {

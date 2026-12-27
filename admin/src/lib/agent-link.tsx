@@ -12,6 +12,7 @@ export type AgentEvent = { conversation?: string | null; agent?: string | null }
   | { type: "tool_result"; id: string; name: string; ok: boolean; result: string }
   | { type: "ask"; id: string; question: string; choices: string[] }
   | { type: "confirm"; id: string; tool: string; args: Record<string, unknown>; labels: Record<string, unknown> }
+  | { type: "credentials"; login: string; password: string }
   | { type: "done"; cancelled?: boolean }
   | { type: "error"; code: string; detail?: string | null }
   | { type: "notification"; id: number; kind: string; text: string }

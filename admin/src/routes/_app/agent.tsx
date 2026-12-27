@@ -1,10 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { useCallback } from "react"
 
 import { AgentChat } from "@/components/agent-chat"
 import { InfoHint } from "@/components/info-hint"
 import { PageHeader } from "@/components/page"
 import { useT } from "@/i18n"
+import { auth } from "@/lib/auth"
 
 type Search = { agent?: string; conversation?: string }
 
@@ -14,10 +15,15 @@ export const Route = createFileRoute("/_app/agent")({
     agent: typeof s.agent === "string" ? s.agent : undefined,
     conversation: typeof s.conversation === "string" ? s.conversation : undefined,
   }),
+  // O'qituvchi va o'quvchida agent yo'q: sahifa cheksiz yuklanib turmasin
+  beforeLoad: () => {
+    const role = auth.getUser()?.role
+    if (role === "teacher" || role === "student") throw redirect({ to: "/" })
+  },
   component: Agent,
 })
 
-/** AI agentlar: bitta chatda agentni almashtirib gaplashiladi (owner va admin) */
+/** AI agentlar: bitta chatda agentni almashtirib gaplashiladi (owner, admin va menejer) */
 function Agent() {
   const t = useT()
   const search = Route.useSearch()

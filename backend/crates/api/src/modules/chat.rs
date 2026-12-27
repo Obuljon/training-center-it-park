@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
+    modules::llm_pool,
     auth::{AuthUser, STAFF},
     domain::{
         chatbot::{self, BotReply, ContactInfo, CourseInfo, FaqEntry, GroupInfo, Intent, Interest, ModuleInfo, PublicContext},
@@ -45,7 +46,7 @@ pub const MAX_HISTORY: usize = 20;
 /// id, name, slug, level, price, total_lessons, short_desc, description
 type CourseRow = (Uuid, String, String, String, i64, i32, String, String);
 /// provider, secret, endpoint, model, label
-type ChatKeyRow = (String, Vec<u8>, Option<String>, Option<String>, String);
+type ChatKeyRow = (Uuid, String, Vec<u8>, Option<String>, Option<String>, String);
 /// LLM kontekstiga kiradigan kurs ma'lumoti chegaralari (juda uzun tavsif so'rovni shishirmasin)
 const MAX_COURSE_DESC: usize = 1500;
 const MAX_MODULES: usize = 15;
@@ -162,7 +163,10 @@ impl ChatProvider for FaqProvider {
 }
 
 /// Chatbot javob beradigan AI: saqlangan kalit (panelda "Chatbot uchun" tanlangan) yoki `.env` dagi Anthropic kaliti.
+#[derive(Clone)]
 pub struct ChatLlm {
+    /// Saqlangan kalit id'si (`.env` kaliti uchun — yo'q)
+    pub id: Option<Uuid>,
     /// `secrets::PROVIDERS` dagi nom
     pub provider: &'static str,
     pub key: String,
@@ -741,7 +745,7 @@ async fn stored_history(st: &AppState, session: Uuid) -> AppResult<Vec<Turn>> {
 }
 
 /// Saqlangan kalit qatoridan LLM sozlamasi: kalit ochiladi, model bo'sh bo'lsa provayderning standarti olinadi
-fn llm_from_row(st: &AppState, (provider, secret, endpoint, model, label): ChatKeyRow) -> Option<ChatLlm> {
+fn llm_from_row(st: &AppState, (id, provider, secret, endpoint, model, label): ChatKeyRow) -> Option<ChatLlm> {
     let provider = crate::secrets::PROVIDERS.iter().copied().find(|p| *p == provider)?;
     match crate::secrets::decrypt(&st.cfg.secrets_key, provider, &secret) {
         Ok(key) => {
@@ -752,7 +756,7 @@ fn llm_from_row(st: &AppState, (provider, secret, endpoint, model, label): ChatK
                     llm::default_model(provider).to_string()
                 }
             });
-            Some(ChatLlm { provider, key, endpoint, model, label })
+            Some(ChatLlm { id: Some(id), provider, key, endpoint, model, label })
         }
         Err(e) => {
             tracing::warn!(error = %e, "kalit ochilmadi");
@@ -761,18 +765,17 @@ fn llm_from_row(st: &AppState, (provider, secret, endpoint, model, label): ChatK
     }
 }
 
-/// Agent tanlagan kalit: faqat `scope` (admin yoki owner) o'z kaliti
-pub async fn key_llm(st: &AppState, scope: Option<Uuid>, key_id: Uuid) -> Option<ChatLlm> {
-    let row: Option<ChatKeyRow> = sqlx::query_as(
-        "SELECT provider, secret, endpoint, model, label FROM api_keys WHERE id = $1 AND tenant_id IS NOT DISTINCT FROM $2",
+/// Doiraning hamma kaliti (admin markazi yoki `None` — owner'ning umumiy kalitlari)
+pub async fn scope_llms(st: &AppState, scope: Option<Uuid>) -> Vec<ChatLlm> {
+    let rows: Vec<ChatKeyRow> = sqlx::query_as(
+        "SELECT id, provider, secret, endpoint, model, label FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1
+         ORDER BY created_at, id",
     )
-    .bind(key_id)
     .bind(scope)
-    .fetch_optional(&st.db)
+    .fetch_all(&st.db)
     .await
-    .ok()
-    .flatten();
-    llm_from_row(st, row?)
+    .unwrap_or_default();
+    rows.into_iter().filter_map(|r| llm_from_row(st, r)).collect()
 }
 
 /// Chatbot qaysi AI bilan javob beradi: 1) panelda "Chatbot uchun" tanlangan kalit (owner yoki admin tanlaydi, tizimda bitta),
@@ -780,7 +783,7 @@ pub async fn key_llm(st: &AppState, scope: Option<Uuid>, key_id: Uuid) -> Option
 /// Landing chati ommaviy va tenant'ga bog'lanmagan, shuning uchun tanlanmagan admin kalitlari bu yerda ishlatilmaydi.
 pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
     let row: Option<ChatKeyRow> = sqlx::query_as(
-        "SELECT provider, secret, endpoint, model, label FROM api_keys WHERE use_for_chat",
+        "SELECT id, provider, secret, endpoint, model, label FROM api_keys WHERE use_for_chat",
     )
     .fetch_optional(&st.db)
     .await
@@ -792,6 +795,7 @@ pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
     }
     if let Some(r) = crate::secrets::resolve(st, None, crate::secrets::ANTHROPIC).await {
         return Some(ChatLlm {
+            id: None,
             provider: crate::secrets::ANTHROPIC,
             key: r.key,
             endpoint: None,
@@ -800,6 +804,7 @@ pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
         });
     }
     st.cfg.chat.llm_enabled().then(|| st.cfg.chat.anthropic_api_key.clone()).flatten().map(|key| ChatLlm {
+        id: None,
         provider: crate::secrets::ANTHROPIC,
         key,
         endpoint: None,
@@ -832,19 +837,23 @@ pub async fn chat(
     let mut provider = FaqProvider.name();
     let mut reply = None;
     let chat_ai = chat_llm(&st).await;
-    if let Some(ai) = chat_ai.as_ref()
-        && reserve_llm_quota(&st).await?
-    {
-        let llm = LlmProvider { http: &st.http, llm: ai };
-        match llm.reply(&ctx, &history).await {
-            Ok(r) => {
-                provider = llm.name();
-                reply = Some(r);
-            }
-            Err(e) => {
-                // Xato matnida foydalanuvchi ma'lumoti yo'q (faqat status/tur)
-                tracing::warn!(error = %e, "LLM javob bermadi — FAQ'ga o'tildi");
-                bump_usage(&st, "llm_errors").await?;
+    // Chatbot yoqilgan bo'lsa, owner'ning hamma kaliti navbat bilan ishlaydi: biri javob bermasa keyingisi
+    if chat_ai.is_some() && reserve_llm_quota(&st).await? {
+        for ai in llm_pool::candidates(&st, None, None).await {
+            let llm = LlmProvider { http: &st.http, llm: &ai };
+            match llm.reply(&ctx, &history).await {
+                Ok(r) => {
+                    st.pool.recovered(&ai);
+                    provider = llm.name();
+                    reply = Some(r);
+                    break;
+                }
+                Err(e) => {
+                    // Xato matnida foydalanuvchi ma'lumoti yo'q (faqat status/tur)
+                    tracing::warn!(error = %e, key = %ai.label, "LLM javob bermadi");
+                    st.pool.penalize(&ai, llm::Failure::Unavailable);
+                    bump_usage(&st, "llm_errors").await?;
+                }
             }
         }
     }

@@ -210,6 +210,8 @@ export type AgentInfo = {
   ready: boolean
   unsupported: boolean
   key_label: string | null
+  /** Navbatda ishlaydigan AI kalitlar soni */
+  key_count: number
 }
 export type AgentInput = { name: string; instructions: string; api_key_id: string | null; tools: string[] }
 export type AgentNotificationKind = "ask" | "confirm" | "done" | "failed"

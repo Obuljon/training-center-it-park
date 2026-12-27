@@ -71,7 +71,7 @@ const MAIN: Item[] = [
 
 const MANAGE: Item[] = [
   { to: "/leads", label: "leads", icon: InboxIcon, roles: STAFF },
-  { to: "/agent", label: "agent", icon: SparklesIcon, roles: ["owner", "admin"] },
+  { to: "/agent", label: "agent", icon: SparklesIcon, roles: STAFF },
   { to: "/chatbot", label: "chatbot", icon: BotIcon, roles: STAFF },
   { to: "/debtors", label: "debtors", icon: BanknoteIcon, roles: STAFF },
   { to: "/cases", label: "cases", icon: ShieldAlertIcon, roles: STAFF },

@@ -3,6 +3,7 @@ import { CheckIcon, PlusIcon, SendIcon, SparklesIcon, SquareIcon, WrenchIcon, XI
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 
 import { AgentsManager } from "@/components/agents-manager"
+import { CredentialsDialog } from "@/components/credentials-dialog"
 import { InfoHint } from "@/components/info-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -67,6 +68,8 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
   const { money } = useFmt()
   const qc = useQueryClient()
   const link = useAgentLink()
+  // Agent yaratgan o'quvchining login-paroli: faqat shu oynada, bir marta
+  const [creds, setCreds] = useState<{ login: string; password: string } | null>(null)
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api.get<AgentInfo[]>("/agents").then((r) => r.data) })
   const notes = useQuery({
     queryKey: ["agent-notifications"],
@@ -151,6 +154,9 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
         const mine = ev.conversation ? ev.conversation === convRef.current : ev.type === "error" && ev.agent === agentRef.current
         if (!mine) return
         switch (ev.type) {
+          case "credentials":
+            setCreds({ login: ev.login, password: ev.password })
+            break
           case "assistant":
             setItems((c) => [...c, { kind: "assistant", text: ev.text }])
             break
@@ -224,6 +230,16 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
       return t.agent.confirm.pay(String(i.labels.student ?? ""), money(Number(i.args.amount ?? 0)), methodLabel(i.args.method))
     if (i.tool === "enroll_students")
       return t.agent.confirm.enroll(((i.labels.students as string[] | undefined) ?? []).join(", "), String(i.labels.group ?? ""))
+    if (i.tool === "update_lead")
+      return t.agent.confirm.updateLead(
+        String(i.labels.lead ?? ""),
+        [t.agent.leadStatus[String(i.labels.status)], i.labels.note].filter(Boolean).join(" · "),
+      )
+    if (i.tool === "convert_lead") return t.agent.confirm.convertLead(String(i.labels.lead ?? ""))
+    if (i.tool === "send_debt_reminders")
+      return t.agent.confirm.remind(Number(i.labels.students ?? 0), Number(i.labels.messages ?? 0), String(i.labels.sample ?? ""))
+    if (i.tool === "send_case_message")
+      return t.agent.confirm.sendCase(String(i.labels.student ?? ""), String(i.labels.parent ?? ""), String(i.labels.text ?? ""))
     return t.agent.confirm.generic
   }
 
@@ -273,7 +289,7 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
             {t.agent.newChat}
           </Button>
           <span className="ml-auto text-xs text-muted-foreground">
-            {link.conn === "connecting" ? t.agent.connecting : (agent.key_label ?? "")}
+            {link.conn === "connecting" ? t.agent.connecting : agent.key_count > 1 ? t.agent.keysInTurn(agent.key_count) : (agent.key_label ?? "")}
           </span>
         </div>
         {!agent.ready && (
@@ -332,7 +348,7 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
                       <InfoHint help={t.help.agentConfirm} />
                     </AlertTitle>
                     <AlertDescription className="flex flex-col gap-3">
-                      <span>{confirmText(i)}</span>
+                      <span className="whitespace-pre-wrap">{confirmText(i)}</span>
                       {i.decision === undefined ? (
                         <div className="flex gap-2">
                           <Button type="button" size="sm" onClick={() => decide(i.id, true)}>
@@ -411,6 +427,7 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
           )}
         </form>
         <p className="text-xs text-muted-foreground">{t.agent.privacy}</p>
+        <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />
       </CardContent>
     </Card>
   )

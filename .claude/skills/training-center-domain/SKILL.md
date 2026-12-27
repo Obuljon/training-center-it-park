@@ -178,6 +178,11 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - Muhlat o'tgach (fon vazifasi, 30 s) tenant **arxivlanadi**: odamlar `deleted_at`, guruh/dars bekor, o'quvchilik `left`, kurslar landingdan olinadi, navbatdagi xabarlar bekor. Hech narsa bazadan o'chirilmaydi; oldingi holat `tenant_archives.snapshot` da. Paneldan tiklash hali yo'q.
 - Menejer/o'qituvchi/o'quvchini o'chirish o'zgarmagan (darhol soft delete).
 
+## AI kalitlar navbati va agent vazifalari
+
+- `modules/llm_pool.rs`: doiradagi (admin tenant yoki owner umumiy) hamma kalit round-robin; xatoda keyingisiga o'tadi, xato bergan kalit dam oladi (limit 60 s, yaroqsiz 1 soat). Agent, landing chat, davomat ishlari va audio tahlili shu navbatdan foydalanadi. Ommaviy chat admin kalitlarini ishlatmaydi.
+- Agentlar owner, admin va menejerga. Yozuvchi vositalar (`update_lead`, `convert_lead`, `send_debt_reminders`, `send_case_message`, ...) har doim tasdiq so'raydi. Yaratilgan login-parol LLM'ga va suhbat tarixiga yozilmaydi (`credentials` hodisasi).
+
 ## Keyingi bosqichlar (hali yo'q)
 
 O'qituvchi maoshi, filiallar (`branch_id`), ota-ona kabineti, imtihon/sertifikat.

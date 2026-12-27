@@ -25,7 +25,7 @@ use crate::{
         llm::{self, Failure, Msg},
     },
     error::{AppError, AppResult},
-    modules::{audit, chat, lesson_plan, voices},
+    modules::{audit, chat, lesson_plan, llm_pool, voices},
     state::AppState,
 };
 
@@ -360,7 +360,7 @@ pub trait Analyst {
     async fn analyse(&self, chunk: &str) -> Result<String, &'static str>;
 }
 
-struct LlmAnalyst<'a>(&'a chat::ChatLlm);
+struct LlmAnalyst<'a>(&'a AppState);
 
 fn llm_error_code(e: &llm::Error) -> &'static str {
     match e.kind {
@@ -373,20 +373,8 @@ fn llm_error_code(e: &llm::Error) -> &'static str {
 
 impl Analyst for LlmAnalyst<'_> {
     async fn analyse(&self, chunk: &str) -> Result<String, &'static str> {
-        let l = self.0;
-        let url = llm::endpoint_url(l.provider, l.endpoint.as_deref(), &l.model);
-        let http = llm::guarded_client(&url).await.map_err(|e| llm_error_code(&e))?;
         let msgs = [Msg { role: "user".into(), content: chunk.to_string() }];
-        for attempt in 0u64..3 {
-            match llm::complete_with(&http, &url, l.provider, &l.key, &l.model, Some(ANALYST_SYSTEM), &msgs).await {
-                Ok(t) => return Ok(t),
-                Err(e) if matches!(e.kind, Failure::Unavailable | Failure::Network | Failure::RateLimited) && attempt < 2 => {
-                    tokio::time::sleep(std::time::Duration::from_secs(4 * (attempt + 1))).await;
-                }
-                Err(e) => return Err(llm_error_code(&e)),
-            }
-        }
-        Err("llm_busy")
+        llm_pool::complete(self.0, ANALYST_SYSTEM, &msgs).await.map_err(|e| llm_error_code(&e))
     }
 }
 
@@ -487,7 +475,7 @@ pub fn spawn_job(st: AppState, id: Uuid) {
         let Ok(_permit) = st.audio_gate.clone().acquire_owned().await else { return };
         // Kalit har vazifa oldidan olinadi: navbatda kutganda almashtirilgan bo'lishi mumkin
         match chat::chat_llm(&st).await {
-            Some(l) => run_job(&st, id, &LlmAnalyst(&l)).await,
+            Some(_) => run_job(&st, id, &LlmAnalyst(&st)).await,
             None => {
                 let _ = sqlx::query("UPDATE lesson_audio SET status = 'processing' WHERE id = $1 AND status = 'queued'")
                     .bind(id)

@@ -19,7 +19,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -41,7 +44,7 @@ use crate::{
     auth::{AuthUser, Role},
     domain::llm::{self, Step, ToolCall, ToolDef, Turn},
     error::{AppError, AppResult},
-    modules::{audit, chat, dashboard, groups, leads, payments, students},
+    modules::{audit, cases, chat, dashboard, groups, leads, llm_pool, payments, students},
     state::AppState,
 };
 
@@ -130,7 +133,7 @@ impl AgentHub {
 
 // ───────────────────────── Agentlar (CRUD) ─────────────────────────
 
-const AGENT_ROLES: &[Role] = &[Role::Owner, Role::Admin];
+const AGENT_ROLES: &[Role] = &[Role::Owner, Role::Admin, Role::Manager];
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct AgentRow {
@@ -154,6 +157,8 @@ pub struct AgentOut {
     pub unsupported: bool,
     /// Qaysi kalit ishlaydi (ko'rsatish uchun)
     pub key_label: Option<String>,
+    /// Navbatda ishlaydigan kalitlar soni
+    pub key_count: usize,
 }
 
 /// Ixtiyoriy vositalar (ask_user doim bor)
@@ -166,8 +171,13 @@ const ALL_TOOLS: &[&str] = &[
     "list_leads",
     "get_attendance_summary",
     "get_student_attendance",
+    "list_cases",
     "enroll_students",
     "record_payment",
+    "update_lead",
+    "convert_lead",
+    "send_debt_reminders",
+    "send_case_message",
 ];
 
 /// Birinchi marta ochilganda beriladigan tayyor agentlar: (nom, ko'rsatma, vositalar)
@@ -180,12 +190,12 @@ const PRESETS: &[(&str, &str, &[&str])] = &[
     (
         "Moliya",
         "Sen moliya yordamchisisan: qarzdorlar, to'lov holati va to'lov kiritish bilan ishla. Summani har doim aniq so'ra, taxmin qilma.",
-        &["get_dashboard", "find_students", "list_debtors", "get_student_billing", "record_payment"],
+        &["get_dashboard", "find_students", "list_debtors", "get_student_billing", "record_payment", "send_debt_reminders"],
     ),
     (
         "Qabul",
         "Sen qabul yordamchisisan: yangi arizalarni ko'rib chiq, mos guruh top va o'quvchini guruhga qo'shishda yordam ber.",
-        &["find_students", "list_groups", "list_leads", "enroll_students"],
+        &["find_students", "list_groups", "list_leads", "enroll_students", "update_lead", "convert_lead"],
     ),
     (
         "Davomat nazoratchisi",
@@ -193,26 +203,33 @@ const PRESETS: &[(&str, &str, &[&str])] = &[
          oxirgi 30 kunda kelish ulushi 70% dan past, tez-tez kechikish. Har bir xavfli o'quvchi uchun qarzi bormi (get_student_billing) va ota-onaga xabar ketganmi \
          tekshir, so'ng eng xavflisi tepada qisqa ro'yxat ber (har biriga bir qatorli sabab). Sababli (excused) darslarni qoldirilgan deb hisoblama. \
          Admin so'rasa, ota-onaga yuboriladigan xabar matnini ota-onaning tilida tayyorla: sen uni yubormaysan, admin o'zi ishlatadi.",
-        &["get_dashboard", "find_students", "list_groups", "get_attendance_summary", "get_student_attendance", "get_student_billing"],
+        &["get_dashboard", "find_students", "list_groups", "get_attendance_summary", "get_student_attendance", "get_student_billing", "list_cases", "send_case_message"],
     ),
 ];
 
-/// Agentning ishlaydigan LLM'i: tanlangan kalit, bo'lmasa "Chatbot uchun" kalit
-async fn agent_llm(st: &AppState, scope: Option<Uuid>, a: &AgentRow) -> Option<chat::ChatLlm> {
-    match a.api_key_id {
-        Some(k) => chat::key_llm(st, scope, k).await,
-        None => chat::chat_llm(st).await,
-    }
+/// Agent ishlata oladigan kalitlar: markazning hamma kaliti navbat bilan; agentda kalit tanlangan bo'lsa u birinchi,
+/// qolganlari zaxira
+async fn agent_llms(st: &AppState, scope: Option<Uuid>, a: &AgentRow) -> Vec<chat::ChatLlm> {
+    let mut keys = llm_pool::candidates(st, scope, a.api_key_id).await;
+    keys.retain(|c| llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model).is_some());
+    keys
 }
 
 async fn agent_out(st: &AppState, user: &AuthUser, a: AgentRow) -> AgentOut {
-    let llm = agent_llm(st, user.scope(), &a).await;
-    let unsupported = llm.as_ref().is_some_and(|c| llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model).is_none());
+    // Faqat ko'rsatish uchun: navbat (cursor) surilmaydi
+    let mut all = chat::scope_llms(st, user.scope()).await;
+    if all.is_empty() {
+        all.extend(chat::chat_llm(st).await);
+    }
+    let total = all.len();
+    all.retain(|c| llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model).is_some());
+    let chosen = all.iter().find(|c| c.id == a.api_key_id).or(all.first());
     AgentOut {
         id: a.id,
-        ready: llm.is_some() && !unsupported,
-        unsupported,
-        key_label: llm.map(|c| c.label),
+        ready: !all.is_empty(),
+        unsupported: total > 0 && all.is_empty(),
+        key_label: chosen.map(|c| c.label.clone()),
+        key_count: all.len(),
         name: a.name,
         instructions: a.instructions,
         api_key_id: a.api_key_id,
@@ -584,11 +601,11 @@ async fn on_client(st: &AppState, user: &AuthUser, c: Client) {
                 return err("auth");
             }
             let Ok(a) = load_agent(st, user, agent).await else { return err("no_agent") };
-            let Some(c) = agent_llm(st, user.scope(), &a).await else { return err("llm_key") };
-            if llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model).is_none() {
-                return err("agent_unsupported");
+            let keys = agent_llms(st, user.scope(), &a).await;
+            if keys.is_empty() {
+                return err("llm_key");
             }
-            start_turn(st, user, a, conversation, text, Arc::new(RealLlm::new(st.clone(), c))).await;
+            start_turn(st, user, a, conversation, text, Arc::new(RealLlm::new(st.clone(), keys))).await;
         }
         Client::Answer { conversation, .. } | Client::Approve { conversation, .. } | Client::Cancel { conversation } => {
             let inbox = st.agent.runs.lock().unwrap().get(&conversation).filter(|r| r.owner == user.id).map(|r| r.inbox.clone());
@@ -636,19 +653,16 @@ trait AgentLlm {
 
 struct RealLlm {
     st: AppState,
-    c: chat::ChatLlm,
+    /// Agent ishlata oladigan kalitlar, navbat tartibida
+    keys: Vec<chat::ChatLlm>,
+    /// Oxirgi muvaffaqiyatli kalit: bitta topshiriq davomida o'sha ishlatiladi
+    current: AtomicUsize,
     detail: Mutex<Option<String>>,
 }
 
 impl RealLlm {
-    fn new(st: AppState, c: chat::ChatLlm) -> Self {
-        Self { st, c, detail: Mutex::new(None) }
-    }
-
-    fn fail(&self, e: llm::Error) -> &'static str {
-        tracing::warn!(status = ?e.status, detail = %e.detail, "agent LLM xatosi");
-        *self.detail.lock().unwrap() = Some(clip(&e.detail, 240));
-        llm_code(e)
+    fn new(st: AppState, keys: Vec<chat::ChatLlm>) -> Self {
+        Self { st, keys, current: AtomicUsize::new(0), detail: Mutex::new(None) }
     }
 }
 
@@ -658,31 +672,28 @@ impl AgentLlm for RealLlm {
     }
 
     async fn step(&self, system: &str, steps: &[Step], tools: &[ToolDef]) -> Result<Turn, &'static str> {
-        let c = &self.c;
-        let url = llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model).ok_or("agent_unsupported")?;
         if !chat::reserve_llm_quota(&self.st).await.map_err(|_| "internal")? {
             return Err("llm_limit");
         }
-        let http = llm::guarded_client(&url).await.map_err(|e| self.fail(e))?;
-        // Vaqtinchalik uzilishlarda 2 marta qayta urinish
-        let mut last = None;
-        for wait in [0u64, 3, 6] {
-            if wait > 0 {
-                tokio::time::sleep(Duration::from_secs(wait)).await;
+        let start = self.current.load(Ordering::Relaxed);
+        let result = llm_pool::failover(&self.st.pool, &self.keys, start, |c| async move {
+            let url = llm::agent_url(c.provider, c.endpoint.as_deref(), &c.model)
+                .ok_or(llm::Error { kind: llm::Failure::ModelNotFound, status: None, detail: "agent_unsupported".into() })?;
+            let http = llm::guarded_client(&url).await?;
+            llm::complete_tools(&http, &url, c.provider, &c.key, &c.model, system, steps, tools).await
+        })
+        .await;
+        match result {
+            Ok((i, turn)) => {
+                self.current.store(i, Ordering::Relaxed);
+                Ok(turn)
             }
-            match llm::complete_tools(&http, &url, c.provider, &c.key, &c.model, system, steps, tools).await {
-                Ok(t) => return Ok(t),
-                // Bo'sh javob (status 200) ham ba'zan vaqtincha bo'ladi: qayta urinamiz
-                Err(e)
-                    if matches!(e.kind, llm::Failure::Unavailable | llm::Failure::Network | llm::Failure::RateLimited)
-                        || (e.kind == llm::Failure::Provider && e.status == Some(200)) =>
-                {
-                    last = Some(e)
-                }
-                Err(e) => return Err(self.fail(e)),
+            Err(e) => {
+                tracing::warn!(status = ?e.status, detail = %e.detail, "agent: hamma AI kalit xato berdi");
+                *self.detail.lock().unwrap() = Some(clip(&e.detail, 240));
+                Err(llm_code(e))
             }
         }
-        Err(last.map(|e| self.fail(e)).unwrap_or("llm_other"))
     }
 }
 
@@ -964,7 +975,14 @@ async fn exec_call(cx: &Cx, io: &mut Io, call: &ToolCall) -> Result<String, Stop
         run_tool(cx, name, &call.args).await
     };
     let (ok, content) = match result {
-        Ok(v) => (true, shape(v)),
+        Ok(mut v) => {
+            // Login-parol faqat ekranga chiqadi: AI provayderga ham, suhbat tarixiga ham yozilmaydi
+            if let Some(c) = v.as_object_mut().and_then(|o| o.remove("credentials")) {
+                io.send(json!({ "type": "credentials", "login": c["login"], "password": c["password"] }));
+                v["credentials_shown_to_user"] = json!(true);
+            }
+            (true, shape(v))
+        }
         Err(e) => (false, json!({ "error": e }).to_string()),
     };
     io.send(json!({ "type": "tool_result", "id": call.id, "name": name, "ok": ok, "result": clip(&content, 1500) }));
@@ -1041,8 +1059,8 @@ enum Kind {
 
 fn tool_kind(name: &str) -> Option<Kind> {
     match name {
-        "get_dashboard" | "find_students" | "list_groups" | "list_debtors" | "get_student_billing" | "list_leads" | "get_attendance_summary" | "get_student_attendance" => Some(Kind::Read),
-        "enroll_students" | "record_payment" => Some(Kind::Write),
+        "get_dashboard" | "find_students" | "list_groups" | "list_debtors" | "get_student_billing" | "list_leads" | "get_attendance_summary" | "get_student_attendance" | "list_cases" => Some(Kind::Read),
+        "enroll_students" | "record_payment" | "update_lead" | "convert_lead" | "send_debt_reminders" | "send_case_message" => Some(Kind::Write),
         _ => None,
     }
 }
@@ -1110,7 +1128,7 @@ fn all_tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "list_leads",
-            description: "Applications (leads) from the landing page and chatbot. Optional status filter (new, contacted, converted, rejected).",
+            description: "Applications (leads) from the landing page and chatbot. Optional status filter (new, contacted, trial, enrolled, rejected).",
             parameters: obj(json!({ "status": { "type": "string" } }), json!([])),
         },
         ToolDef {
@@ -1134,6 +1152,38 @@ fn all_tool_defs() -> Vec<ToolDef> {
                 }),
                 json!(["student_id", "amount", "method"]),
             ),
+        },
+        ToolDef {
+            name: "update_lead",
+            description: "Change an application's status and/or note (the user confirms first).",
+            parameters: obj(
+                json!({
+                    "lead_id": id("lead uuid from list_leads"),
+                    "status": { "type": "string", "enum": ["new", "contacted", "trial", "rejected"] },
+                    "note": { "type": "string" },
+                }),
+                json!(["lead_id"]),
+            ),
+        },
+        ToolDef {
+            name: "convert_lead",
+            description: "Turn an application into a student (the user confirms first). A login and password are created and shown to the user on screen; you never see them.",
+            parameters: obj(json!({ "lead_id": id("lead uuid from list_leads") }), json!(["lead_id"])),
+        },
+        ToolDef {
+            name: "send_debt_reminders",
+            description: "Send overdue-payment reminders to parents via Telegram (the user confirms first). Without student_ids: all overdue students.",
+            parameters: obj(json!({ "student_ids": { "type": "array", "items": { "type": "string" } } }), json!([])),
+        },
+        ToolDef {
+            name: "list_cases",
+            description: "Attendance cases (repeated absences). Optional status: pending_approval, awaiting_reply, reply_review, closed, rejected.",
+            parameters: obj(json!({ "status": { "type": "string" } }), json!([])),
+        },
+        ToolDef {
+            name: "send_case_message",
+            description: "Send the parent message of an attendance case that is pending_approval (the user confirms first). Pass text only if the user asked to change the draft.",
+            parameters: obj(json!({ "case_id": id("case uuid from list_cases"), "text": { "type": "string" } }), json!(["case_id"])),
         },
     ]
 }
@@ -1225,8 +1275,69 @@ async fn prepare_write(cx: &Cx, name: &str, args: &Value) -> Result<Value, Strin
             }
             Ok(json!({ "group": gname, "students": names }))
         }
+        "update_lead" => {
+            let lead = uuid_arg(args, "lead_id")?;
+            let status = str_arg(args, "status");
+            if status.is_none() && str_arg(args, "note").is_none() {
+                return Err("status or note is required".into());
+            }
+            if status.as_deref().is_some_and(|s| !["new", "contacted", "trial", "rejected"].contains(&s)) {
+                return Err("status must be new, contacted, trial or rejected".into());
+            }
+            Ok(json!({ "lead": lead_label(cx, lead).await?, "status": status, "note": str_arg(args, "note") }))
+        }
+        "convert_lead" => Ok(json!({ "lead": lead_label(cx, uuid_arg(args, "lead_id")?).await? })),
+        "send_debt_reminders" => {
+            let p = remind(cx, args, false).await?;
+            if p.messages == 0 {
+                return Err(format!(
+                    "nothing to send: {} without parent contact, {} reminded recently",
+                    p.skipped_no_parent, p.skipped_recent
+                ));
+            }
+            let sample = p.sample.first().map(|s| s.text.clone());
+            Ok(json!({ "students": p.students, "messages": p.messages, "sample": sample }))
+        }
+        "send_case_message" => {
+            let case = uuid_arg(args, "case_id")?;
+            let row: Option<(String, String, String, String)> = sqlx::query_as(
+                "SELECT s.full_name, pc.full_name, c.draft_text, c.status FROM agent_cases c
+                 JOIN persons s ON s.id = c.student_id JOIN parent_contacts pc ON pc.id = c.parent_contact_id
+                 WHERE c.id = $1 AND ($2::uuid IS NULL OR c.tenant_id = $2)",
+            )
+            .bind(case)
+            .bind(cx.user.scope())
+            .fetch_optional(&cx.st.db)
+            .await
+            .map_err(|e| app_err(e.into()))?;
+            let (student, parent, draft, status) = row.ok_or_else(|| format!("case {case} not found"))?;
+            if status != "pending_approval" {
+                return Err(format!("case is {status}, only pending_approval can be sent"));
+            }
+            Ok(json!({ "student": student, "parent": parent, "text": str_arg(args, "text").unwrap_or(draft) }))
+        }
         _ => Err("unknown tool".into()),
     }
+}
+
+async fn lead_label(cx: &Cx, id: Uuid) -> Result<String, String> {
+    sqlx::query_scalar("SELECT full_name FROM leads WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&cx.st.db)
+        .await
+        .map_err(|e| app_err(e.into()))?
+        .ok_or_else(|| format!("lead {id} not found"))
+}
+
+async fn remind(cx: &Cx, args: &Value, confirm: bool) -> Result<payments::RemindResult, String> {
+    let student_ids = match args.get("student_ids").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+        Some(_) => Some(uuids_arg(args, "student_ids", 100)?),
+        None => None,
+    };
+    payments::remind(cx.user.clone(), State(cx.st.clone()), Json(payments::RemindReq { student_ids, confirm }))
+        .await
+        .map(|Json(r)| r)
+        .map_err(app_err)
 }
 
 fn date_arg(args: &Value, key: &str) -> Result<Option<NaiveDate>, String> {
@@ -1386,6 +1497,33 @@ async fn run_tool(cx: &Cx, name: &str, args: &Value) -> Result<Value, String> {
             val(payments::billing(user, State(st), Path(id)).await)
         }
         "list_leads" => val(leads::list(user, State(st), Query(leads::ListQuery { status: str_arg(args, "status"), source: None })).await),
+        "update_lead" => {
+            let id = uuid_arg(args, "lead_id")?;
+            let req = leads::UpdateLead {
+                status: str_arg(args, "status"),
+                note: str_arg(args, "note"),
+                assigned_manager_id: None,
+                group_id: None,
+            };
+            val(leads::update(user, State(st), Path(id), Json(req)).await)
+        }
+        "convert_lead" => val(leads::convert(user, State(st), Path(uuid_arg(args, "lead_id")?)).await),
+        "send_debt_reminders" => remind(cx, args, true).await.and_then(|r| serde_json::to_value(r).map_err(|_| "internal error".into())),
+        "list_cases" => {
+            let q = cases::ListQuery { status: str_arg(args, "status") };
+            let mut v = val(cases::list(user, State(st), Query(q)).await)?;
+            // Ota-ona telefoni AI provayderga yuborilmaydi
+            for c in v.as_array_mut().into_iter().flatten() {
+                if let Some(o) = c.as_object_mut() {
+                    o.remove("parent_phone");
+                }
+            }
+            Ok(v)
+        }
+        "send_case_message" => {
+            let id = uuid_arg(args, "case_id")?;
+            val(cases::send(user, State(st), Path(id), Json(cases::SendReq { text: str_arg(args, "text") })).await)
+        }
         "enroll_students" => {
             let group = uuid_arg(args, "group_id")?;
             let student_ids = uuids_arg(args, "student_ids", 20)?;
@@ -1643,6 +1781,33 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn converted_lead_password_never_reaches_the_model(db: sqlx::PgPool) {
+        let w = world(db.clone()).await;
+        let lead: Uuid = sqlx::query_scalar("INSERT INTO leads (full_name, phone) VALUES ('Yangi Talaba', '+998901112233') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let mut win = Win::open(&w);
+        let llm = Fake::new(vec![call("c1", "convert_lead", json!({ "lead_id": lead })), say("Tayyor")]);
+        go(&w, &w.agent, None, "o'quvchiga aylantir", &llm).await;
+        let ev = win.until("confirm").await;
+        assert_eq!(ev.last().unwrap()["labels"]["lead"], "Yangi Talaba");
+        reply(&w, Client::Approve { conversation: conv_of(&ev), id: "c1".into(), ok: true }).await;
+        let ev = win.until("done").await;
+        idle(&w).await;
+        let creds = ev.iter().find(|e| e["type"] == "credentials").expect("login-parol ekranga chiqadi");
+        let password = creds["password"].as_str().unwrap();
+        assert_eq!(creds["login"], "yangi.talaba");
+        // Parol LLM ko'rgan tarixda ham, bazadagi suhbatda ham yo'q
+        assert!(!format!("{:?}", llm.seen.lock().unwrap()).contains(password));
+        let stored: String = sqlx::query_scalar("SELECT COALESCE(string_agg(step::text, ''), '') FROM agent_messages")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert!(stored.contains("credentials_shown_to_user") && !stored.contains(password));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn agent_can_only_use_its_own_tools_and_own_tenant_data(db: sqlx::PgPool) {
         let w = world(db.clone()).await;
         let other = person_in(&db, Role::Admin, "agent.other", None).await;
@@ -1783,12 +1948,15 @@ mod tests {
         let a = person_in(&db, Role::Admin, "crud.admin", None).await;
         let b = person_in(&db, Role::Admin, "crud.other", None).await;
         let mgr = person_in(&db, Role::Manager, "crud.mgr", a.tenant).await;
-        assert!(matches!(agents(mgr.clone(), State(st.clone())).await, Err(AppError::Forbidden)));
+        // menejer ham agentlardan foydalanadi (o'zining tayyor agentlari), o'qituvchi — yo'q
+        assert_eq!(agents(mgr.clone(), State(st.clone())).await.unwrap().0.len(), 4);
+        let tch = person_in(&db, Role::Teacher, "crud.tch", a.tenant).await;
+        assert!(matches!(agents(tch, State(st.clone())).await, Err(AppError::Forbidden)));
 
         // birinchi ochilishda tayyor agentlar, ikkinchisida takrorlanmaydi
         let list = agents(a.clone(), State(st.clone())).await.unwrap().0;
         assert_eq!(list.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["Umumiy yordamchi", "Moliya", "Qabul", "Davomat nazoratchisi"]);
-        assert_eq!(list[1].tools, ["get_dashboard", "find_students", "list_debtors", "get_student_billing", "record_payment"]);
+        assert_eq!(list[1].tools, ["get_dashboard", "find_students", "list_debtors", "get_student_billing", "record_payment", "send_debt_reminders"]);
         assert!(list.iter().all(|x| !x.ready), "kalit yo'q");
         assert_eq!(agents(a.clone(), State(st.clone())).await.unwrap().0.len(), 4);
         assert_eq!(agents(b.clone(), State(st.clone())).await.unwrap().0.len(), 4, "har adminga o'zining nusxasi");
@@ -2041,7 +2209,10 @@ mod tests {
         let a = person_in(&db, Role::Admin, "mig.admin", None).await;
         let b = person_in(&db, Role::Admin, "mig.noagents", None).await;
         // eski holat: 8 ta vositali "Umumiy yordamchi", davomat agenti yo'q
-        let old: Vec<&str> = ALL_TOOLS.iter().copied().filter(|t| !t.contains("attendance")).collect();
+        let old = [
+            "get_dashboard", "find_students", "list_groups", "list_debtors",
+            "get_student_billing", "list_leads", "enroll_students", "record_payment",
+        ];
         make_agent(&db, a.id, "Umumiy yordamchi", &old).await;
         sqlx::query("DELETE FROM agents WHERE name = 'Davomat nazoratchisi'").execute(&db).await.unwrap();
         sqlx::raw_sql(include_str!("../../../../migrations/20261226000003_agent_attendance_tools.sql")).execute(&db).await.unwrap();
@@ -2085,7 +2256,7 @@ mod tests {
         assert!(t.len() >= 64);
         assert_eq!(w.st.agent.redeem(&t).map(|u| u.id), Some(w.admin.id));
         assert!(w.st.agent.redeem(&t).is_none(), "bilet bir marta");
-        let manager = person_in(&db, Role::Manager, "agent.mgr2", w.admin.tenant).await;
+        let manager = person_in(&db, Role::Teacher, "agent.tch2", w.admin.tenant).await;
         assert!(matches!(ticket(manager.clone(), State(w.st.clone())).await, Err(AppError::Forbidden)));
         assert!(matches!(notifications(manager, State(w.st.clone())).await, Err(AppError::Forbidden)));
     }
