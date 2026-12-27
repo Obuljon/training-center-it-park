@@ -57,12 +57,15 @@ impl<'a> CaseService<'a> {
             Some(t) => valid_text(&t)?,
             None => repo::draft_text(&self.st.db, id).await?,
         };
-        // Holatni avval o'zgartiramiz: ikki marta bosilsa ikkinchisi 0 qator topadi va xabar takror ketmaydi
-        if !repo::mark_sent(&self.st.db, id, &text).await? {
+        // Holat va navbat bitta tranzaksiyada: biri yozilmasa, ikkinchisi ham yozilmaydi.
+        // Holat avval o'zgaradi: ikki marta bosilsa ikkinchisi 0 qator topadi va xabar takror ketmaydi.
+        let mut tx = self.st.db.begin().await?;
+        if !repo::mark_sent(&mut *tx, id, &text).await? {
             return Err(wrong_status());
         }
-        let job = repo::queue_message(&self.st.db, &c, &text).await?;
-        repo::set_job(&self.st.db, id, job).await?;
+        let job = repo::queue_message(&mut *tx, &c, &text).await?;
+        repo::set_job(&mut *tx, id, job).await?;
+        tx.commit().await?;
         self.log("case_send", id, json!({ "student_id": c.student_id })).await;
         Ok(())
     }
@@ -96,10 +99,12 @@ impl<'a> CaseService<'a> {
     pub async fn answer(&self, id: Uuid, text: &str) -> AppResult<()> {
         let c = self.case_in(id, &["reply_review"]).await?;
         let text = valid_text(text)?;
-        if !repo::close_answered(&self.st.db, id, &text).await? {
+        let mut tx = self.st.db.begin().await?;
+        if !repo::close_answered(&mut *tx, id, &text).await? {
             return Err(wrong_status());
         }
-        repo::queue_message(&self.st.db, &c, &text).await?;
+        repo::queue_message(&mut *tx, &c, &text).await?;
+        tx.commit().await?;
         self.log("case_answer", id, json!({})).await;
         Ok(())
     }

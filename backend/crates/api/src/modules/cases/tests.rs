@@ -188,3 +188,27 @@ async fn reject_and_tenant_isolation(db: PgPool) {
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM notification_jobs").fetch_one(&db).await.unwrap(), 0);
     assert!(send(w.manager.clone(), State(w.st.clone()), Path(id), Json(SendReq { text: None })).await.is_err());
 }
+
+/// Navbatga qo'yish xato bersa, ish holati ham o'zgarmaydi: aks holda xabar ketmay "yuborildi" bo'lib qoladi
+#[sqlx::test(migrations = "../../migrations")]
+async fn failed_queue_keeps_the_case_status(db: PgPool) {
+    let w = world(&db, "w", &["absent", "absent"]).await;
+    scan(&w.st, None).await.unwrap();
+    let id = list(w.manager.clone(), State(w.st.clone()), Query(ListQuery { status: None })).await.unwrap().0[0].id;
+    let break_queue = "CREATE FUNCTION fail_job() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'navbat ishlamayapti'; END $$;
+                       CREATE TRIGGER fail_job BEFORE INSERT ON notification_jobs FOR EACH ROW EXECUTE FUNCTION fail_job();";
+    let repair_queue = "DROP TRIGGER fail_job ON notification_jobs; DROP FUNCTION fail_job();";
+    let status = || sqlx::query_scalar::<_, String>("SELECT status FROM agent_cases").fetch_one(&db);
+    let send_it = || send(w.manager.clone(), State(w.st.clone()), Path(id), Json(SendReq { text: None }));
+
+    sqlx::raw_sql(break_queue).execute(&db).await.unwrap();
+    assert!(send_it().await.is_err());
+    assert_eq!(status().await.unwrap(), "pending_approval", "qayta yuborish mumkin bo'lishi kerak");
+    sqlx::raw_sql(repair_queue).execute(&db).await.unwrap();
+    let _ = send_it().await.unwrap();
+
+    let _ = reply(w.manager.clone(), State(w.st.clone()), Path(id), Json(TextReq { text: "Kasal".into() })).await.unwrap();
+    sqlx::raw_sql(break_queue).execute(&db).await.unwrap();
+    assert!(answer(w.manager.clone(), State(w.st.clone()), Path(id), Json(TextReq { text: "Tuzaling".into() })).await.is_err());
+    assert_eq!(status().await.unwrap(), "reply_review");
+}

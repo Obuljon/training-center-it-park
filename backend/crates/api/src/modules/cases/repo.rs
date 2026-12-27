@@ -1,7 +1,7 @@
 //! `agent_cases` bilan ishlash. Qoida va ruxsat tekshiruvi yo'q.
 
 use chrono::NaiveDate;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::i18n::Lang;
@@ -174,7 +174,7 @@ pub(super) async fn set_draft(db: &PgPool, id: Uuid, text: &str) -> sqlx::Result
 }
 
 /// `pending_approval` → `awaiting_reply`. `false` — case allaqachon boshqa holatda (ikki marta bosilgan).
-pub(super) async fn mark_sent(db: &PgPool, id: Uuid, text: &str) -> sqlx::Result<bool> {
+pub(super) async fn mark_sent(db: impl PgExecutor<'_>, id: Uuid, text: &str) -> sqlx::Result<bool> {
     let r = sqlx::query(
         "UPDATE agent_cases SET status = 'awaiting_reply', draft_text = $2, sent_at = now(), updated_at = now()
          WHERE id = $1 AND status = 'pending_approval'",
@@ -186,13 +186,13 @@ pub(super) async fn mark_sent(db: &PgPool, id: Uuid, text: &str) -> sqlx::Result
     Ok(r.rows_affected() > 0)
 }
 
-pub(super) async fn set_job(db: &PgPool, id: Uuid, job: Uuid) -> sqlx::Result<()> {
+pub(super) async fn set_job(db: impl PgExecutor<'_>, id: Uuid, job: Uuid) -> sqlx::Result<()> {
     sqlx::query("UPDATE agent_cases SET job_id = $2 WHERE id = $1").bind(id).bind(job).execute(db).await?;
     Ok(())
 }
 
 /// Matnni ota-onaga yuborish navbatiga qo'yadi (notifier Telegram yoqilganda oladi)
-pub(super) async fn queue_message(db: &PgPool, c: &CaseCtx, text: &str) -> sqlx::Result<Uuid> {
+pub(super) async fn queue_message(db: impl PgExecutor<'_>, c: &CaseCtx, text: &str) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
         "INSERT INTO notification_jobs (kind, student_id, parent_contact_id, send_text, send_voice, text, send_after, language)
          VALUES ('agent_case', $1, $2, $3, $4, $5, now(), $6) RETURNING id",
@@ -238,7 +238,7 @@ pub(super) async fn save_reply(db: &PgPool, id: Uuid, text: &str, a: &Analysis, 
 }
 
 /// `reply_review` → `closed` (yuboriladigan javob bilan). `false` — case allaqachon boshqa holatda.
-pub(super) async fn close_answered(db: &PgPool, id: Uuid, reply: &str) -> sqlx::Result<bool> {
+pub(super) async fn close_answered(db: impl PgExecutor<'_>, id: Uuid, reply: &str) -> sqlx::Result<bool> {
     let r = sqlx::query("UPDATE agent_cases SET status = 'closed', suggested_reply = $2, updated_at = now() WHERE id = $1 AND status = 'reply_review'")
         .bind(id)
         .bind(reply)
