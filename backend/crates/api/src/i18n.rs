@@ -695,7 +695,10 @@ mod tests {
     fn all_messages_translated() {
         let src = [
             include_str!("error.rs"),
-            include_str!("modules/agent.rs"),
+            include_str!("modules/agent/crud.rs"),
+            include_str!("modules/agent/rest.rs"),
+            include_str!("modules/agent/run.rs"),
+            include_str!("modules/agent/socket.rs"),
             include_str!("modules/api_keys.rs"),
             include_str!("modules/auth.rs"),
             include_str!("modules/captcha.rs"),

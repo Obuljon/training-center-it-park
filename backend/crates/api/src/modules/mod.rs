@@ -22,6 +22,7 @@ pub mod leads;
 pub mod lesson_audio;
 pub mod lesson_plan;
 pub mod lessons;
+pub mod llm_keys;
 pub mod llm_pool;
 pub mod my;
 pub mod notifications;

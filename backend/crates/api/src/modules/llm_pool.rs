@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::llm::{self, Failure},
-    modules::chat::{self, ChatLlm},
+    modules::llm_keys::{self, ChatLlm},
     state::AppState,
 };
 
@@ -69,9 +69,9 @@ impl Pool {
 
 /// Shu doiradagi kalitlar navbat tartibida. Doirada kalit bo'lmasa — chatbot uchun tanlangan (yoki `.env`) kalit.
 pub async fn candidates(st: &AppState, scope: Option<Uuid>, preferred: Option<Uuid>) -> Vec<ChatLlm> {
-    let mut keys = chat::scope_llms(st, scope).await;
+    let mut keys = llm_keys::scope_llms(st, scope).await;
     if keys.is_empty() {
-        keys.extend(chat::chat_llm(st).await);
+        keys.extend(llm_keys::chat_llm(st).await);
     }
     st.pool.order(keys, preferred)
 }

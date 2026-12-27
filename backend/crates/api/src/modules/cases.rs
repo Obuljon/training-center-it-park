@@ -21,7 +21,7 @@ use crate::{
     },
     error::{AppError, AppResult},
     i18n::Lang,
-    modules::{audit, chat},
+    modules::{audit, chat, llm_keys},
     state::AppState,
 };
 
@@ -86,7 +86,7 @@ fn clip(s: &str, max: usize) -> String {
 // ---------- LLM ----------
 
 async fn ask(st: &AppState, system: &str, user: &str) -> Option<String> {
-    chat::chat_llm(st).await?;
+    llm_keys::chat_llm(st).await?;
     if !chat::reserve_llm_quota(st).await.ok()? {
         return None;
     }

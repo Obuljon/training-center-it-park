@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
+    modules::llm_keys::{self, ChatLlm},
     modules::llm_pool,
     auth::{AuthUser, STAFF},
     domain::{
@@ -45,8 +46,6 @@ pub const MAX_HISTORY: usize = 20;
 
 /// id, name, slug, level, price, total_lessons, short_desc, description
 type CourseRow = (Uuid, String, String, String, i64, i32, String, String);
-/// provider, secret, endpoint, model, label
-type ChatKeyRow = (Uuid, String, Vec<u8>, Option<String>, Option<String>, String);
 /// LLM kontekstiga kiradigan kurs ma'lumoti chegaralari (juda uzun tavsif so'rovni shishirmasin)
 const MAX_COURSE_DESC: usize = 1500;
 const MAX_MODULES: usize = 15;
@@ -160,20 +159,6 @@ impl ChatProvider for FaqProvider {
             .unwrap_or("");
         Ok(chatbot::faq_answer(ctx, last))
     }
-}
-
-/// Chatbot javob beradigan AI: saqlangan kalit (panelda "Chatbot uchun" tanlangan) yoki `.env` dagi Anthropic kaliti.
-#[derive(Clone)]
-pub struct ChatLlm {
-    /// Saqlangan kalit id'si (`.env` kaliti uchun — yo'q)
-    pub id: Option<Uuid>,
-    /// `secrets::PROVIDERS` dagi nom
-    pub provider: &'static str,
-    pub key: String,
-    pub endpoint: Option<String>,
-    pub model: String,
-    /// Panelda ko'rinadigan kalit nomi (`.env` kaliti uchun — `.env`)
-    pub label: String,
 }
 
 pub struct LlmProvider<'a> {
@@ -744,75 +729,6 @@ async fn stored_history(st: &AppState, session: Uuid) -> AppResult<Vec<Turn>> {
         .collect())
 }
 
-/// Saqlangan kalit qatoridan LLM sozlamasi: kalit ochiladi, model bo'sh bo'lsa provayderning standarti olinadi
-fn llm_from_row(st: &AppState, (id, provider, secret, endpoint, model, label): ChatKeyRow) -> Option<ChatLlm> {
-    let provider = crate::secrets::PROVIDERS.iter().copied().find(|p| *p == provider)?;
-    match crate::secrets::decrypt(&st.cfg.secrets_key, provider, &secret) {
-        Ok(key) => {
-            let model = model.unwrap_or_else(|| {
-                if provider == crate::secrets::ANTHROPIC {
-                    st.cfg.chat.model.clone()
-                } else {
-                    llm::default_model(provider).to_string()
-                }
-            });
-            Some(ChatLlm { id: Some(id), provider, key, endpoint, model, label })
-        }
-        Err(e) => {
-            tracing::warn!(error = %e, "kalit ochilmadi");
-            None
-        }
-    }
-}
-
-/// Doiraning hamma kaliti (admin markazi yoki `None` — owner'ning umumiy kalitlari)
-pub async fn scope_llms(st: &AppState, scope: Option<Uuid>) -> Vec<ChatLlm> {
-    let rows: Vec<ChatKeyRow> = sqlx::query_as(
-        "SELECT id, provider, secret, endpoint, model, label FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1
-         ORDER BY created_at, id",
-    )
-    .bind(scope)
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_default();
-    rows.into_iter().filter_map(|r| llm_from_row(st, r)).collect()
-}
-
-/// Chatbot qaysi AI bilan javob beradi: 1) panelda "Chatbot uchun" tanlangan kalit (owner yoki admin tanlaydi, tizimda bitta),
-/// 2) owner'ning umumiy Anthropic kaliti, 3) `.env` dagi `ANTHROPIC_API_KEY` (`CHAT_PROVIDER=anthropic`).
-/// Landing chati ommaviy va tenant'ga bog'lanmagan, shuning uchun tanlanmagan admin kalitlari bu yerda ishlatilmaydi.
-pub async fn chat_llm(st: &AppState) -> Option<ChatLlm> {
-    let row: Option<ChatKeyRow> = sqlx::query_as(
-        "SELECT id, provider, secret, endpoint, model, label FROM api_keys WHERE use_for_chat",
-    )
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten();
-    if let Some(row) = row {
-        // Tanlangan kalit ochilmasa — FAQ'ga o'tamiz (jimgina boshqa kalitga emas: egasi bilmay qolmasin)
-        return llm_from_row(st, row);
-    }
-    if let Some(r) = crate::secrets::resolve(st, None, crate::secrets::ANTHROPIC).await {
-        return Some(ChatLlm {
-            id: None,
-            provider: crate::secrets::ANTHROPIC,
-            key: r.key,
-            endpoint: None,
-            model: st.cfg.chat.model.clone(),
-            label: "Anthropic".into(),
-        });
-    }
-    st.cfg.chat.llm_enabled().then(|| st.cfg.chat.anthropic_api_key.clone()).flatten().map(|key| ChatLlm {
-        id: None,
-        provider: crate::secrets::ANTHROPIC,
-        key,
-        endpoint: None,
-        model: st.cfg.chat.model.clone(),
-        label: ".env".into(),
-    })
-}
-
 pub async fn chat(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -836,7 +752,7 @@ pub async fn chat(
 
     let mut provider = FaqProvider.name();
     let mut reply = None;
-    let chat_ai = chat_llm(&st).await;
+    let chat_ai = llm_keys::chat_llm(&st).await;
     // Chatbot yoqilgan bo'lsa, owner'ning hamma kaliti navbat bilan ishlaydi: biri javob bermasa keyingisi
     if chat_ai.is_some() && reserve_llm_quota(&st).await? {
         for ai in llm_pool::candidates(&st, None, None).await {
@@ -955,7 +871,7 @@ pub async fn overview(user: AuthUser, State(st): State<AppState>) -> AppResult<J
     .fetch_one(&st.db)
     .await?;
     let c = &st.cfg.chat;
-    let ai = chat_llm(&st).await;
+    let ai = llm_keys::chat_llm(&st).await;
     Ok(Json(json!({
         "provider": ai.as_ref().map_or("faq", |a| a.provider),
         "provider_configured": match c.provider { crate::config::ChatProviderKind::Faq => "faq", _ => "anthropic" },
@@ -1253,33 +1169,33 @@ mod tests {
         let st = AppState::for_test(db.clone());
         let owner = person(&db, crate::auth::Role::Owner, "own").await;
         let adm = person_in(&db, crate::auth::Role::Admin, "adm", None).await;
-        assert!(chat_llm(&st).await.is_none(), "kalit yo'q — FAQ");
+        assert!(llm_keys::chat_llm(&st).await.is_none(), "kalit yo'q — FAQ");
         let mk = |p: &str, l: &str, k: &str, model: Option<&str>| Json(KeyCreate {
             provider: p.into(), label: l.into(), key: k.into(), is_free: false, endpoint: None, model: model.map(Into::into),
         });
         let g = create(owner.clone(), State(st.clone()), mk("gemini", "G", "AIza-owner-key-1", None)).await.unwrap().0;
         let q = create(owner.clone(), State(st.clone()), mk("groq", "Q", "gsk_owner-key-2", Some("openai/gpt-oss-20b"))).await.unwrap().0;
         let a = create(adm.clone(), State(st.clone()), mk("groq", "A", "gsk_admin-key-3", None)).await.unwrap().0;
-        assert!(chat_llm(&st).await.is_none(), "tanlanmagan — FAQ");
+        assert!(llm_keys::chat_llm(&st).await.is_none(), "tanlanmagan — FAQ");
         let pick = |_id: Uuid, v: bool| Json(KeyPatch { use_for_chat: Some(v), ..Default::default() });
         // admin o'z kalitini tanlay oladi; boshqa admin uni tortib ola olmaydi, owner oladi
         let adm2 = person_in(&db, crate::auth::Role::Admin, "adm2", None).await;
         let a2 = create(adm2.clone(), State(st.clone()), mk("groq", "A2", "gsk_admin2-key-4", None)).await.unwrap().0;
         let _ = update(adm.clone(), State(st.clone()), Path(a.id), pick(a.id, true)).await.unwrap();
-        let ai = chat_llm(&st).await.unwrap();
+        let ai = llm_keys::chat_llm(&st).await.unwrap();
         assert_eq!((ai.provider, ai.key.as_str(), ai.label.as_str()), ("groq", "gsk_admin-key-3", "A"));
         assert!(update(adm2.clone(), State(st.clone()), Path(a2.id), pick(a2.id, true)).await.is_err(), "begona kalitni tortib olmaydi");
         let _ = update(owner.clone(), State(st.clone()), Path(g.id), pick(g.id, true)).await.unwrap();
-        let ai = chat_llm(&st).await.unwrap();
+        let ai = llm_keys::chat_llm(&st).await.unwrap();
         assert_eq!((ai.provider, ai.key.as_str(), ai.model.as_str()), ("gemini", "AIza-owner-key-1", "gemini-3.5-flash-lite"));
         let _ = update(owner.clone(), State(st.clone()), Path(q.id), pick(q.id, true)).await.unwrap();
-        let ai = chat_llm(&st).await.unwrap();
+        let ai = llm_keys::chat_llm(&st).await.unwrap();
         assert_eq!((ai.provider, ai.label.as_str(), ai.model.as_str()), ("groq", "Q", "openai/gpt-oss-20b"));
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM api_keys WHERE use_for_chat").fetch_one(&db).await.unwrap();
         assert_eq!(n, 1);
         // belgini olib tashlasa — yana FAQ
         let _ = update(owner.clone(), State(st.clone()), Path(q.id), pick(q.id, false)).await.unwrap();
-        assert!(chat_llm(&st).await.is_none());
+        assert!(llm_keys::chat_llm(&st).await.is_none());
     }
 
     #[sqlx::test(migrations = "../../migrations")]

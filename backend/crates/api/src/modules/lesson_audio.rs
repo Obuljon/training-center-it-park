@@ -25,7 +25,7 @@ use crate::{
         llm::{self, Failure, Msg},
     },
     error::{AppError, AppResult},
-    modules::{audit, chat, lesson_plan, llm_pool, voices},
+    modules::{audit, llm_keys, lesson_plan, llm_pool, voices},
     state::AppState,
 };
 
@@ -136,7 +136,7 @@ async fn build_overview(st: &AppState, group_id: Uuid) -> AppResult<Overview> {
         max_chars: st.cfg.audio.max_chars,
         daily_limit: st.cfg.audio.daily_limit,
         used_today: used_today(st, group_id).await?,
-        ai_ready: chat::chat_llm(st).await.is_some(),
+        ai_ready: llm_keys::chat_llm(st).await.is_some(),
         tts_ready: tts_ready(st).await,
         items: item_states(
             &plan_rows(st, group_id).await?,
@@ -269,7 +269,7 @@ pub async fn generate(
     lesson_plan::ensure_access(&st, &user, id).await?;
     let plan = plan_rows(&st, id).await?;
     let item = plan.iter().find(|p| p.0 == position).ok_or(AppError::NotFound("Dars"))?;
-    let ai_ready = chat::chat_llm(&st).await.is_some();
+    let ai_ready = llm_keys::chat_llm(&st).await.is_some();
     if let Queued::Started(job) = queue_item(&st, &user, id, item, req.force, ai_ready).await? {
         spawn_job(st.clone(), job);
     }
@@ -307,7 +307,7 @@ pub async fn request_by_student(
     .fetch_one(&st.db)
     .await?;
     if !failed_recently {
-        let ai_ready = chat::chat_llm(&st).await.is_some();
+        let ai_ready = llm_keys::chat_llm(&st).await.is_some();
         match queue_item(&st, &user, id, item, false, ai_ready).await {
             Ok(Queued::Started(job)) => spawn_job(st.clone(), job),
             Ok(_) => {}
@@ -329,7 +329,7 @@ pub async fn request_by_student(
 /// Audiosi yo'q (yoki xato bilan tugagan) hamma darslarni navbatga qo'yadi; limit/kalit tugasa to'xtaydi
 pub async fn generate_all(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<Overview>> {
     lesson_plan::ensure_access(&st, &user, id).await?;
-    let ai_ready = chat::chat_llm(&st).await.is_some();
+    let ai_ready = llm_keys::chat_llm(&st).await.is_some();
     let existing: Vec<AudioRow> =
         sqlx::query_as("SELECT id, text_hash, status, duration_ms, error FROM lesson_audio WHERE group_id = $1")
             .bind(id)
@@ -474,7 +474,7 @@ pub fn spawn_job(st: AppState, id: Uuid) {
     tokio::spawn(async move {
         let Ok(_permit) = st.audio_gate.clone().acquire_owned().await else { return };
         // Kalit har vazifa oldidan olinadi: navbatda kutganda almashtirilgan bo'lishi mumkin
-        match chat::chat_llm(&st).await {
+        match llm_keys::chat_llm(&st).await {
             Some(_) => run_job(&st, id, &LlmAnalyst(&st)).await,
             None => {
                 let _ = sqlx::query("UPDATE lesson_audio SET status = 'processing' WHERE id = $1 AND status = 'queued'")

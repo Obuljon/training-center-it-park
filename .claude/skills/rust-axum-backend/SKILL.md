@@ -52,3 +52,10 @@ cargo run -p api                  # .env kerak (backend/.env.example)
 ```
 
 Smoke test: `scripts/smoke.sh` (API ishlab turganda) owner→admin→manager→teacher, kurs, o'quvchi+ota-ona, guruh start, yo'qlama, xabar navbatini tekshiradi.
+
+## Kod tuzilishi (SOLID)
+
+- Modul bitta ish qiladi. Fayl ~500 qatordan (testsiz) oshsa yoki ikki mavzuni ushlasa — papka-modulga bo'ling (namuna: `modules/agent/`).
+- Kengaytiriladigan to'plam (vosita, provayder) — `match` zanjiri emas, trait + ro'yxat. Yangi agent vositasi: `modules/agent/tools/` da `Tool` impl + `REGISTRY` ga qator; paneldagi tasdiq matni `admin/src/lib/agent-confirm.ts` da.
+- Umumiy infratuzilma handler modulida yashamaydi (AI kalitlar: `llm_keys` — o'qish, `llm_pool` — navbat).
+- Refaktoring alohida commit: xatti-harakat o'zgarmaydi, testlar o'zgarishsiz o'tishi kerak.

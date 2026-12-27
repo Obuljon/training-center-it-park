@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useT } from "@/i18n"
+import { confirmMessage } from "@/lib/agent-confirm"
 import { useAgentLink, type AgentEvent } from "@/lib/agent-link"
 import { api, type AgentInfo, type AgentNotifications } from "@/lib/api"
 import { useFmt } from "@/lib/format"
@@ -224,25 +225,6 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
   if (agents.isLoading) return <Spinner />
   if (!agent) return null
 
-  const methodLabel = (m: unknown) => t.agent.methods[String(m)] ?? String(m)
-  const confirmText = (i: Extract<Item, { kind: "confirm" }>) => {
-    if (i.tool === "record_payment")
-      return t.agent.confirm.pay(String(i.labels.student ?? ""), money(Number(i.args.amount ?? 0)), methodLabel(i.args.method))
-    if (i.tool === "enroll_students")
-      return t.agent.confirm.enroll(((i.labels.students as string[] | undefined) ?? []).join(", "), String(i.labels.group ?? ""))
-    if (i.tool === "update_lead")
-      return t.agent.confirm.updateLead(
-        String(i.labels.lead ?? ""),
-        [t.agent.leadStatus[String(i.labels.status)], i.labels.note].filter(Boolean).join(" · "),
-      )
-    if (i.tool === "convert_lead") return t.agent.confirm.convertLead(String(i.labels.lead ?? ""))
-    if (i.tool === "send_debt_reminders")
-      return t.agent.confirm.remind(Number(i.labels.students ?? 0), Number(i.labels.messages ?? 0), String(i.labels.sample ?? ""))
-    if (i.tool === "send_case_message")
-      return t.agent.confirm.sendCase(String(i.labels.student ?? ""), String(i.labels.parent ?? ""), String(i.labels.text ?? ""))
-    return t.agent.confirm.generic
-  }
-
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3">
@@ -348,7 +330,7 @@ export function AgentChat({ agentId, conversationId, onNavigate }: Props) {
                       <InfoHint help={t.help.agentConfirm} />
                     </AlertTitle>
                     <AlertDescription className="flex flex-col gap-3">
-                      <span className="whitespace-pre-wrap">{confirmText(i)}</span>
+                      <span className="whitespace-pre-wrap">{confirmMessage(i, t, money)}</span>
                       {i.decision === undefined ? (
                         <div className="flex gap-2">
                           <Button type="button" size="sm" onClick={() => decide(i.id, true)}>
