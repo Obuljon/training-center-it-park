@@ -135,7 +135,36 @@ export interface StudentRow {
   groups: string[]
 }
 
+export interface Credentials {
+  login: string
+  password: string
+}
+
+/** GET /api/my/lessons */
+export interface MyLesson {
+  lesson_no: number
+  date: string
+  start_time: string
+  end_time: string
+  status: "scheduled" | "completed" | "cancelled"
+  attendance: "present" | "absent" | "late" | "excused" | null
+  title: string | null
+  content: string | null
+}
+
+export interface MyGroup {
+  id: string
+  name: string
+  course_name: string
+  teacher_name: string
+  enrollment_status: "active" | "finished"
+  missed: number
+  lessons: MyLesson[]
+}
+
 export interface StudentDetail extends Person {
+  /** Faqat yaratish javobida */
+  credentials?: Credentials
   parents: ParentContact[]
   groups: {
     group_id: string

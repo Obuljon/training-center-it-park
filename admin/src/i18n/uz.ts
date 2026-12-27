@@ -30,6 +30,7 @@ export const uz = {
     sum: "so'm",
   },
   nav: {
+    myLessons: "Darslarim",
     center: "O'quv markazi",
     groupLearning: "O'quv jarayoni",
     groupManage: "Boshqaruv",
@@ -83,6 +84,20 @@ export const uz = {
     bannerTitle: (h: number, m: number) => `Markazingiz ${h} soat ${m} daqiqadan keyin o'chiriladi`,
     bannerDesc: (at: string) => `O'chirish vaqti: ${at}. Ma'lumotlaringiz va dars jadvalini hozir tartibga keltiring yoki o'chirishni to'xtatish uchun tizim egasiga murojaat qiling.`,
     contact: (phone: string) => `Telefon: ${phone}`,
+  },
+  myLessons: {
+    title: "Darslarim",
+    desc: "Guruhlaringiz, dars vaqtlari, davomat va mavzular — mustaqil shug'ullanish uchun",
+    empty: "Hali guruhga biriktirilmagansiz",
+    emptyDesc: "Guruhga qo'shilganingizdan keyin darslar shu yerda ko'rinadi",
+    noLessons: "Guruh hali boshlanmagan: darslar start berilgach chiqadi",
+    missed: (n: number) => `Qoldirilgan darslar: ${n}`,
+    cancelled: "Bekor qilingan",
+    open: "Darsni ochish",
+    read: "O'qib ber",
+    preparing: "Ovoz tayyorlanmoqda…",
+    readFailed: "Ovoz tayyorlanmadi. Birozdan keyin urinib ko'ring yoki o'qituvchingizga ayting",
+    attendance: { present: "Qatnashdi", absent: "Qoldirdi", late: "Kechikdi", excused: "Sababli" },
   },
   notifStatus: { pending: "Navbatda", processing: "Yuborilmoqda", sent: "Yuborildi", failed: "Xato", cancelled: "Bekor qilindi", expired: "Eskirgan" },
   caseStatus: {
@@ -659,7 +674,7 @@ export const uz = {
     status: "Holat",
     convert: "O'quvchiga aylantirish",
     converted: "O'quvchi yaratildi",
-    convertedDesc: "Endi o'quvchi sahifasida ota-ona ma'lumotlarini kiriting",
+    convertedDesc: "Login va parol oynadan nusxalab o'quvchiga bering; ota-ona ma'lumotlarini o'quvchi sahifasida kiriting",
   },
 
   notifications: {
@@ -1201,7 +1216,7 @@ export const uz = {
     on: "Kirish ochilgan",
     off: "Kirish ochilmagan",
     desc: "O'quvchi login (yoki telefon) va parol bilan panelga kiradi: jadvali, davomati va guruhlarini ko'radi. Parol vaqtinchalik — birinchi kirishda o'zi almashtiradi",
-    newDesc: "Ixtiyoriy: o'quvchi o'z kabinetiga kirishi uchun login va vaqtinchalik parol bering. Keyinroq o'quvchi sahifasidagi «Kirish» bo'limidan ham berish mumkin",
+    newDesc: "Ixtiyoriy: bo'sh qoldirsangiz login va vaqtinchalik parol avtomatik yaratiladi va saqlangach bir marta ko'rsatiladi",
     login: "Login",
     password: "Vaqtinchalik parol",
     open: "Kirish ochish",
@@ -1215,8 +1230,6 @@ export const uz = {
     lastLogin: (d: string) => `Oxirgi kirish: ${d}`,
     v: {
       login: "Login 3–64 belgi: kichik lotin harflari, raqamlar va _ . @ -",
-      passwordNeeded: "Login kiritilsa, vaqtinchalik parol ham kerak",
-      loginOrPhone: "Parol berish uchun login kiriting yoki telefon raqam qo'shing",
     },
   },
   studentAudio: {
@@ -1292,11 +1305,11 @@ export const uz = {
     },
     accessLogin: {
       title: "O'quvchi logini",
-      body: "O'quvchi panelga shu login bilan kiradi. Login bo'sh qolsa, telefon raqami login vazifasini bajaradi (telefon kiritilgan bo'lsa).\n\n3–64 belgi: kichik lotin harflari, raqamlar va _ . @ - belgilari. Login butun tizimda yagona bo'lishi kerak: band bo'lsa, tizim xabar beradi.",
+      body: "O'quvchi panelga shu login bilan kiradi. Bo'sh qoldirsangiz, tizim ismidan login yaratadi (masalan, karimov.aziz; band bo'lsa raqam qo'shiladi).\n\n3–64 belgi: kichik lotin harflari, raqamlar va _ . @ - belgilari. Login butun tizimda yagona bo'lishi kerak.",
     },
     accessPassword: {
       title: "Vaqtinchalik parol",
-      body: "Parolni siz berasiz, o'quvchi birinchi kirishda uni o'zi almashtiradi. «Yaratish» tugmasi chalkash belgilarsiz tasodifiy parol tuzadi.\n\nParol faqat yaratilganda ko'rsatiladi va hech qayerda saqlanmaydi: nusxalab o'quvchiga bering. Yo'qolsa, o'quvchi sahifasidagi «Kirish» bo'limidan yangisini yarating.",
+      body: "Bo'sh qoldirsangiz, tizim o'zi vaqtinchalik parol yaratadi. O'quvchi birinchi kirishda uni almashtiradi.\n\nParol faqat saqlangandan keyin bir marta ko'rsatiladi: nusxalab o'quvchiga bering. Yo'qolsa, o'quvchi sahifasidagi «Kirish» bo'limidan yangisini yarating.",
     },
     assignStudent: {
       title: "Guruhga biriktirish",
@@ -1591,6 +1604,10 @@ export const uz = {
     adminDeletion: {
       title: "Adminni o'chirish",
       body: "Admin darhol o'chmaydi: 24 soat muhlat beriladi. Shu vaqt ichida admin va uning xodimlari har sahifada ogohlantirishni ko'radi va ishlashda davom etadi, owner esa \"O'chirishni to'xtatish\" bilan bekor qila oladi.\n\nMuhlat o'tgach admin va uning butun markazi arxivlanadi: hisoblar yopiladi, guruhlar va darslar bekor bo'ladi, kurslar landingdan olinadi. Ma'lumot bazadan o'chirilmaydi, lekin paneldan tiklab bo'lmaydi.",
+    },
+    studentRead: {
+      title: "Darsni o'qish va tinglash",
+      body: "O'qituvchi yuklagan dars matnini shu yerda o'qiysiz. «O'qib ber» bosilsa matn ovoz chiqarib o'qiladi: o'qilayotgan so'z belgilanadi, pauza qilish, tezlikni o'zgartirish va istalgan so'zdan davom etish mumkin.\n\nOvoz birinchi marta tayyorlanayotganda bir necha daqiqa kutish mumkin; keyin darhol ochiladi.",
     },
     notifRetry: {
       title: "Qayta yuborish",

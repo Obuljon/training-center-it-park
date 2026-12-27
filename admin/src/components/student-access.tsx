@@ -27,20 +27,20 @@ export function StudentAccess({ student }: { student: Person }) {
   const qc = useQueryClient()
   const [login, setLogin] = useState(student.username ?? "")
   const [creds, setCreds] = useState<{ login: string; password: string } | null>(null)
-  const hasPhone = (student.phone ?? "").replace(/\D/g, "").length >= 9
   const loginValue = login.trim().toLowerCase()
   const loginBad = loginValue !== "" && !LOGIN_RE.test(loginValue)
   const target = loginValue || student.username || student.phone || ""
-  const canIssue = !loginBad && (loginValue !== "" || !!student.username || hasPhone)
+  // Logini yo'q bo'lsa tizim o'zi yaratadi
+  const canIssue = !loginBad
 
   const issue = useMutation({
     mutationFn: async () => {
       // Avval login (o'zgargan bo'lsa), keyin yangi vaqtinchalik parol
       if (loginValue && loginValue !== (student.username ?? "")) await api.patch(`/persons/${student.id}`, { username: loginValue })
-      return api.post<{ temporary_password: string }>(`/persons/${student.id}/reset-password`).then((r) => r.data)
+      return api.post<{ temporary_password: string; login: string | null }>(`/persons/${student.id}/reset-password`).then((r) => r.data)
     },
     onSuccess: (r) => {
-      setCreds({ login: target, password: r.temporary_password })
+      setCreds({ login: r.login ?? target, password: r.temporary_password })
       qc.invalidateQueries({ queryKey: ["student", student.id] })
     },
     onError: (e) => toast.error(errorMessage(e)),

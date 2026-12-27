@@ -59,10 +59,10 @@ function NewStudent() {
           parents: v.parents.map((p) => ({ ...p, telegram_username: p.telegram_username || null })),
         })
         .then((r) => r.data),
-    onSuccess: (s, v) => {
+    onSuccess: (s) => {
       toast.success(t.students.created(s.full_name))
       // Kirish ma'lumoti berilgan bo'lsa — nusxalash oynasi, yopilgach o'quvchi sahifasiga o'tadi
-      if (v.password) setCreated({ id: s.id, login: v.username || s.phone || "", password: v.password })
+      if (s.credentials) setCreated({ id: s.id, ...s.credentials })
       else navigate({ to: "/students/$id", params: { id: s.id } })
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -70,12 +70,7 @@ function NewStudent() {
 
   return (
     <form
-      onSubmit={form.handleSubmit((v) => {
-        const phoneOk = v.phone.replace(/\D/g, "").length >= 9
-        if (v.username && !v.password) return form.setError("password", { message: t.access.v.passwordNeeded })
-        if (v.password && !v.username && !phoneOk) return form.setError("username", { message: t.access.v.loginOrPhone })
-        create.mutate(v)
-      })}
+      onSubmit={form.handleSubmit((v) => create.mutate(v))}
       className="flex max-w-3xl flex-col gap-6"
     >
       <PageHeader title={t.students.newTitle} description={t.students.newDesc} />

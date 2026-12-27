@@ -61,6 +61,7 @@ const WORK: Role[] = ["owner", "admin", "manager", "teacher"]
 
 const MAIN: Item[] = [
   { to: "/", label: "dashboard", icon: LayoutDashboardIcon },
+  { to: "/my-lessons", label: "myLessons", icon: BookOpenIcon, roles: ["student"] },
   { to: "/attendance", label: "attendance", icon: ClipboardCheckIcon, roles: WORK },
   { to: "/groups", label: "groups", icon: UsersRoundIcon, roles: WORK },
   { to: "/students", label: "students", icon: UsersIcon, roles: WORK },

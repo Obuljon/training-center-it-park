@@ -22,6 +22,7 @@ pub mod leads;
 pub mod lesson_audio;
 pub mod lesson_plan;
 pub mod lessons;
+pub mod my;
 pub mod notifications;
 pub mod payments;
 pub mod persons;
@@ -147,6 +148,9 @@ pub fn router() -> Router<AppState> {
         // adminni o'chirish (24 soat muhlat)
         .route("/persons/{id}/deletion", delete(deletion::cancel))
         .route("/auth/deletion", get(deletion::status))
+        // o'quvchi kabineti
+        .route("/my/lessons", get(my::lessons))
+        .route("/my/groups/{id}/lessons/{position}/audio", post(lesson_audio::request_by_student))
         // kirgan qurilmalar
         .route("/auth/logout", post(sessions::logout))
         .route("/auth/sessions", get(sessions::mine))

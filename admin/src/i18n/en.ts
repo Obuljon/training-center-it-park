@@ -26,6 +26,7 @@ export const en: Dict = {
     sum: "UZS",
   },
   nav: {
+    myLessons: "My lessons",
     center: "Training center",
     groupLearning: "Learning",
     groupManage: "Management",
@@ -79,6 +80,20 @@ export const en: Dict = {
     bannerTitle: (h: number, m: number) => `Your centre will be deleted in ${h}h ${m}m`,
     bannerDesc: (at: string) => `Deletion time: ${at}. Put your data and timetable in order now, or contact the system owner to cancel the deletion.`,
     contact: (phone: string) => `Phone: ${phone}`,
+  },
+  myLessons: {
+    title: "My lessons",
+    desc: "Your groups, lesson times, attendance and topics — for studying on your own",
+    empty: "You are not in a group yet",
+    emptyDesc: "Lessons appear here once you are added to a group",
+    noLessons: "The group has not started: lessons appear after the start",
+    missed: (n: number) => `Missed lessons: ${n}`,
+    cancelled: "Cancelled",
+    open: "Open lesson",
+    read: "Read aloud",
+    preparing: "Preparing audio…",
+    readFailed: "Could not prepare the audio. Try again later or tell your teacher",
+    attendance: { present: "Present", absent: "Missed", late: "Late", excused: "Excused" },
   },
   notifStatus: { pending: "Queued", processing: "Sending", sent: "Sent", failed: "Failed", cancelled: "Cancelled", expired: "Expired" },
   caseStatus: {
@@ -655,7 +670,7 @@ export const en: Dict = {
     status: "Status",
     convert: "Convert to student",
     converted: "Student created",
-    convertedDesc: "Now add the parent details on the student page",
+    convertedDesc: "Copy the login and password from the dialog for the student; add parent details on the student page",
   },
 
   notifications: {
@@ -1196,7 +1211,7 @@ export const en: Dict = {
     on: "Sign-in enabled",
     off: "Sign-in not enabled",
     desc: "The student signs in to the panel with a login (or phone) and a password and sees their own schedule, attendance and groups. The password is temporary — they change it at first sign-in",
-    newDesc: "Optional: give a login and a temporary password so the student can sign in to their own cabinet. You can also do this later in the «Sign-in» tab on the student's page",
+    newDesc: "Optional: leave empty and a login and temporary password are created automatically and shown once after saving",
     login: "Login",
     password: "Temporary password",
     open: "Enable sign-in",
@@ -1210,8 +1225,6 @@ export const en: Dict = {
     lastLogin: (d: string) => `Last sign-in: ${d}`,
     v: {
       login: "Login 3–64 characters: lowercase Latin letters, digits and _ . @ -",
-      passwordNeeded: "If a login is set, a temporary password is needed too",
-      loginOrPhone: "To set a password, enter a login or add a phone number",
     },
   },
   studentAudio: {
@@ -1287,11 +1300,11 @@ export const en: Dict = {
     },
     accessLogin: {
       title: "Student login",
-      body: "The student signs in to the panel with this login. If it is empty, the phone number acts as the login (when a phone is set).\n\n3–64 characters: lowercase Latin letters, digits and _ . @ -. The login must be unique across the whole system: if it is taken, the system tells you.",
+      body: "The student signs in to the panel with this login. Leave it empty and the system builds one from the name (e.g. karimov.aziz; a number is added if taken).\n\n3–64 characters: lowercase Latin letters, digits and _ . @ -. The login must be unique across the system.",
     },
     accessPassword: {
       title: "Temporary password",
-      body: "You set the password and the student changes it at first sign-in. The «Generate» button creates a random password without look-alike characters.\n\nThe password is shown only when created and is stored nowhere: copy it and give it to the student. If it is lost, create a new one in the «Sign-in» tab on the student's page.",
+      body: "Leave it empty and the system creates a temporary password. The student changes it on first sign-in.\n\nThe password is shown once after saving: copy it and give it to the student. If lost, create a new one in the Access section of the student page.",
     },
     assignStudent: {
       title: "Assigning to a group",
@@ -1583,6 +1596,10 @@ export const en: Dict = {
     adminDeletion: {
       title: "Deleting an admin",
       body: "An admin is not deleted at once: there is a 24-hour grace period. During it the admin and their staff see a warning on every page and keep working, and the owner can cancel the deletion.\n\nAfter that the admin and their whole centre are archived: accounts are closed, groups and lessons cancelled, courses removed from the landing page. Data is not erased from the database, but it cannot be restored from the panel.",
+    },
+    studentRead: {
+      title: "Reading and listening to a lesson",
+      body: "Here you read the lesson text your teacher uploaded. “Read aloud” speaks it: the current word is highlighted, and you can pause, change speed and continue from any word.\n\nThe first time, preparing may take a few minutes; after that it opens at once.",
     },
     notifRetry: {
       title: "Retry sending",

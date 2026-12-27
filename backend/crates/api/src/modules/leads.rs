@@ -16,6 +16,7 @@ use crate::{
     },
     state::AppState,
 };
+use crate::modules::persons::{generate_login, temporary_password};
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct Lead {
@@ -115,12 +116,13 @@ pub async fn convert(
         return Err(AppError::Conflict("Lid allaqachon o'quvchiga aylantirilgan".into()));
     }
     let mut tx = st.db.begin().await?;
-    let p = insert_person(
-        &mut tx,
-        &user,
-        &CreatePerson::basic(lead.full_name.clone(), Some(lead.phone.clone()), Role::Student),
-    )
-    .await?;
+    let password = temporary_password();
+    let req = CreatePerson {
+        username: Some(generate_login(&mut tx, &lead.full_name).await?),
+        password: Some(password.clone()),
+        ..CreatePerson::basic(lead.full_name.clone(), Some(lead.phone.clone()), Role::Student)
+    };
+    let p = insert_person(&mut tx, &user, &req).await?;
     if let Some(gid) = lead.group_id {
         crate::modules::groups::enroll_in_tx(&mut tx, gid, p.id).await?;
     }
@@ -131,5 +133,6 @@ pub async fn convert(
         .await?;
     audit::log(&mut *tx, user.id, "convert", "lead", id, json!({ "student": p.id })).await;
     tx.commit().await?;
-    Ok(Json(json!({ "ok": true, "student_id": p.id })))
+    let credentials = json!({ "login": p.username, "password": password });
+    Ok(Json(json!({ "ok": true, "student_id": p.id, "credentials": credentials })))
 }

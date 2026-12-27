@@ -5,6 +5,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { InfoHint } from "@/components/info-hint"
+import { CredentialsDialog } from "@/components/credentials-dialog"
 import { EmptyState, PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useT } from "@/i18n"
-import { api, errorMessage, type Lead } from "@/lib/api"
+import { api, type Credentials, errorMessage, type Lead } from "@/lib/api"
 import { useFmt } from "@/lib/format"
 
 const STATUSES: Lead["status"][] = ["new", "contacted", "trial", "enrolled", "rejected"]
@@ -39,9 +40,11 @@ function Leads() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["leads"] }),
     onError: (e) => toast.error(errorMessage(e)),
   })
+  const [creds, setCreds] = useState<Credentials | null>(null)
   const convert = useMutation({
-    mutationFn: (id: string) => api.post(`/leads/${id}/convert`),
-    onSuccess: () => {
+    mutationFn: (id: string) => api.post<{ credentials: Credentials }>(`/leads/${id}/convert`).then((r) => r.data),
+    onSuccess: (r) => {
+      setCreds(r.credentials)
       toast.success(t.leads.converted, { description: t.leads.convertedDesc })
       qc.invalidateQueries({ queryKey: ["leads"] })
       qc.invalidateQueries({ queryKey: ["students"] })
@@ -131,6 +134,7 @@ function Leads() {
           </CardContent>
         </Card>
       )}
+      <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />
     </>
   )
 }

@@ -178,6 +178,11 @@ const MESSAGES: &[(&str, &str, &str)] = &[
         "The text is too long (up to {} characters for audio)",
     ),
     (
+        "O'qib berish hozircha ishlamayapti, o'qituvchingizga ayting",
+        "Озвучка сейчас не работает, сообщите преподавателю",
+        "Read-aloud is not available right now, tell your teacher",
+    ),
+    (
         "Audio uchun AI kalit kerak: Sozlamalar → API kalitlar bo'limida kalitni \"Chatbot uchun\" deb belgilang",
         "Для аудио нужен AI-ключ: в разделе «Настройки → API-ключи» отметьте ключ «Для чат-бота»",
         "Audio needs an AI key: in Settings → API keys, mark a key \"For chatbot\"",

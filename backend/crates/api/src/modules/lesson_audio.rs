@@ -282,6 +282,50 @@ pub async fn generate(
     Ok(Json(item_states(std::slice::from_ref(item), &rows, st.cfg.audio.max_chars, sig.as_deref()).remove(0)))
 }
 
+/// Xato bilan tugagan audioni o'quvchi shuncha daqiqadan keyingina qayta so'ray oladi (AI kvotasi behuda ketmasin)
+const STUDENT_RETRY_MINUTES: i32 = 10;
+
+/// «O'qib ber»: faol o'quvchi o'z darsining audiosi tayyor bo'lmasa navbatga qo'yadi.
+/// Matnni faqat o'qituvchi yozadi; kunlik limit xodimlarniki bilan umumiy, qayta yaratish (`force`) yo'q.
+pub async fn request_by_student(
+    user: AuthUser,
+    State(st): State<AppState>,
+    Path((id, position)): Path<(Uuid, i32)>,
+) -> AppResult<Json<ItemState>> {
+    user.require(&[Role::Student])?;
+    ensure_listen(&st, &user, id).await?;
+    let plan = plan_rows(&st, id).await?;
+    let item = plan.iter().find(|p| p.0 == position).ok_or(AppError::NotFound("Dars"))?;
+    let sig = voices::for_group(&st, id).await?.signature();
+    let failed_recently: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM lesson_audio WHERE group_id = $1 AND text_hash = $2 AND status = 'failed'
+                        AND updated_at > now() - make_interval(mins => $3))",
+    )
+    .bind(id)
+    .bind(audio::content_hash_with(&item.1, &item.2, sig.as_deref()))
+    .bind(STUDENT_RETRY_MINUTES)
+    .fetch_one(&st.db)
+    .await?;
+    if !failed_recently {
+        let ai_ready = chat::chat_llm(&st).await.is_some();
+        match queue_item(&st, &user, id, item, false, ai_ready).await {
+            Ok(Queued::Started(job)) => spawn_job(st.clone(), job),
+            Ok(_) => {}
+            // O'quvchiga sozlama tafsiloti emas, tushunarli xabar
+            Err(AppError::Conflict(_)) => {
+                return Err(AppError::Conflict("O'qib berish hozircha ishlamayapti, o'qituvchingizga ayting".into()));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let rows: Vec<AudioRow> =
+        sqlx::query_as("SELECT id, text_hash, status, duration_ms, error FROM lesson_audio WHERE group_id = $1")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+    Ok(Json(item_states(std::slice::from_ref(item), &rows, st.cfg.audio.max_chars, sig.as_deref()).remove(0)))
+}
+
 /// Audiosi yo'q (yoki xato bilan tugagan) hamma darslarni navbatga qo'yadi; limit/kalit tugasa to'xtaydi
 pub async fn generate_all(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<Overview>> {
     lesson_plan::ensure_access(&st, &user, id).await?;
@@ -727,6 +771,26 @@ mod tests {
         let req = || Json(GenerateReq::default());
         assert!(matches!(generate(w.student.clone(), s(), Path((w.group, 1)), req()).await, Err(AppError::Forbidden)));
         assert!(matches!(generate_all(w.student, s(), Path(w.group)).await, Err(AppError::Forbidden)));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn student_can_request_only_own_group_audio(db: sqlx::PgPool) {
+        let (st, _) = state(db.clone(), "http://127.0.0.1:1");
+        let w = world(&db).await;
+        let item = add_item(&db, w.group, 1, "1-dars", "Matn.").await;
+        let ask = |u: &AuthUser| request_by_student(u.clone(), State(st.clone()), Path((w.group, 1)));
+
+        assert!(matches!(ask(&w.teacher).await, Err(AppError::Forbidden)));
+        let stranger = person_in(&db, Role::Student, "stud2", Some(w.admin.id)).await;
+        assert!(matches!(ask(&stranger).await, Err(AppError::Forbidden)));
+        assert!(matches!(ask(&w.student).await, Err(AppError::Conflict(m)) if m.contains("o'qituvchingizga")), "AI kalit yo'q");
+
+        // O'qituvchi navbatga qo'ygan audioni o'quvchi ikkinchi marta yaratmaydi
+        let Queued::Started(id) = queue_item(&st, &w.teacher, w.group, &item, false, true).await.unwrap() else { panic!() };
+        assert_eq!(ask(&w.student).await.unwrap().0.status, "queued");
+        // Yaqinda xato bilan tugagan — darrov qayta navbatga tushmaydi
+        fail(&st, id, "tts_down").await;
+        assert_eq!(ask(&w.student).await.unwrap().0.status, "failed");
     }
 
     #[sqlx::test(migrations = "../../migrations")]

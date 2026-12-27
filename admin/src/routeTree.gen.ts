@@ -19,6 +19,7 @@ import { Route as AppChatbotRouteImport } from './routes/_app/chatbot'
 import { Route as AppCoursesRouteImport } from './routes/_app/courses'
 import { Route as AppDebtorsRouteImport } from './routes/_app/debtors'
 import { Route as AppLeadsRouteImport } from './routes/_app/leads'
+import { Route as AppMyLessonsRouteImport } from './routes/_app/my-lessons'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppAdminsIndexRouteImport } from './routes/_app/admins/index'
@@ -80,6 +81,11 @@ const AppDebtorsRoute = AppDebtorsRouteImport.update({
 const AppLeadsRoute = AppLeadsRouteImport.update({
   id: '/leads',
   path: '/leads',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyLessonsRoute = AppMyLessonsRouteImport.update({
+  id: '/my-lessons',
+  path: '/my-lessons',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/courses': typeof AppCoursesRoute
   '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
+  '/my-lessons': typeof AppMyLessonsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
   '/attendance/$lessonId': typeof AppAttendanceLessonIdRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/courses': typeof AppCoursesRoute
   '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
+  '/my-lessons': typeof AppMyLessonsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/_app/courses': typeof AppCoursesRoute
   '/_app/debtors': typeof AppDebtorsRoute
   '/_app/leads': typeof AppLeadsRoute
+  '/_app/my-lessons': typeof AppMyLessonsRoute
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/courses'
     | '/debtors'
     | '/leads'
+    | '/my-lessons'
     | '/notifications'
     | '/settings'
     | '/attendance/$lessonId'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/courses'
     | '/debtors'
     | '/leads'
+    | '/my-lessons'
     | '/notifications'
     | '/settings'
     | '/'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/_app/courses'
     | '/_app/debtors'
     | '/_app/leads'
+    | '/_app/my-lessons'
     | '/_app/notifications'
     | '/_app/settings'
     | '/_app/'
@@ -373,6 +385,13 @@ declare module '@tanstack/react-router' {
       path: '/leads'
       fullPath: '/leads'
       preLoaderRoute: typeof AppLeadsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-lessons': {
+      id: '/_app/my-lessons'
+      path: '/my-lessons'
+      fullPath: '/my-lessons'
+      preLoaderRoute: typeof AppMyLessonsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notifications': {
@@ -477,6 +496,7 @@ interface AppRouteChildren {
   AppCoursesRoute: typeof AppCoursesRoute
   AppDebtorsRoute: typeof AppDebtorsRoute
   AppLeadsRoute: typeof AppLeadsRoute
+  AppMyLessonsRoute: typeof AppMyLessonsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -501,6 +521,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCoursesRoute: AppCoursesRoute,
   AppDebtorsRoute: AppDebtorsRoute,
   AppLeadsRoute: AppLeadsRoute,
+  AppMyLessonsRoute: AppMyLessonsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,

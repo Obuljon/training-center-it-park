@@ -546,6 +546,50 @@ pub async fn update(
     Ok(Json(new))
 }
 
+/// Ismdan login asosi: "Karimov Aziz O'g'li" → "karimov.aziz" (lotin/kirill, apostroflar tushib qoladi)
+fn login_base(full_name: &str) -> String {
+    const CYR: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяўқғҳ";
+    const LAT: [&str; 37] = [
+        "a", "b", "v", "g", "d", "e", "yo", "j", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f",
+        "x", "ts", "ch", "sh", "sh", "", "i", "", "e", "yu", "ya", "o", "q", "g", "h",
+    ];
+    let words: Vec<String> = full_name
+        .split_whitespace()
+        .map(|w| {
+            w.to_lowercase()
+                .chars()
+                .map(|c| match CYR.chars().position(|x| x == c) {
+                    Some(i) => LAT[i].to_string(),
+                    None if c.is_ascii_alphanumeric() => c.to_string(),
+                    None => String::new(),
+                })
+                .collect::<String>()
+        })
+        .filter(|w| !w.is_empty())
+        .take(2)
+        .collect();
+    let base: String = words.join(".").chars().take(40).collect();
+    if base.len() < 3 || base.chars().all(|c| c.is_ascii_digit() || c == '.') { "oquvchi".into() } else { base }
+}
+
+/// Band bo'lmagan login: asos, keyin asos2, asos3 ...; juda ko'p bo'lsa tasodifiy qo'shimcha
+pub async fn generate_login(db: &mut sqlx::PgConnection, full_name: &str) -> AppResult<String> {
+    let base = login_base(full_name);
+    for n in 1..=50 {
+        let login = if n == 1 { base.clone() } else { format!("{base}{n}") };
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM persons WHERE lower(username) = $1 AND deleted_at IS NULL)",
+        )
+        .bind(&login)
+        .fetch_one(&mut *db)
+        .await?;
+        if !taken {
+            return Ok(login);
+        }
+    }
+    Ok(format!("{base}.{}", &Uuid::new_v4().simple().to_string()[..6]))
+}
+
 // ───────────────────────────── parolni tiklash ─────────────────────────────
 
 /// 10 belgili vaqtinchalik parol: chalkash belgilarsiz (0/O, 1/l/I), kamida bitta harf va raqam
@@ -570,6 +614,14 @@ pub async fn reset_password(
     let target = load_managed(&st, &user, id).await?;
     let password = temporary_password();
     let hash = hash_password(&password)?;
+    // Logini yo'q o'quvchiga login ham shu yerda yaratiladi
+    let mut login = target.username.clone();
+    if login.is_none() && target.role == Role::Student {
+        let mut conn = st.db.acquire().await?;
+        let new = generate_login(&mut conn, &target.full_name).await?;
+        sqlx::query("UPDATE persons SET username = $2 WHERE id = $1").bind(id).bind(&new).execute(&mut *conn).await?;
+        login = Some(new);
+    }
     sqlx::query(
         "UPDATE persons SET password_hash = $2, must_change_password = TRUE, token_version = token_version + 1
          WHERE id = $1",
@@ -580,7 +632,7 @@ pub async fn reset_password(
     .await?;
     // Parolning o'zi audit'ga yozilmaydi
     audit::log(&st.db, user.id, "reset_password", "person", id, json!({ "role": target.role })).await;
-    Ok(Json(json!({ "temporary_password": password })))
+    Ok(Json(json!({ "temporary_password": password, "login": login })))
 }
 
 // ───────────────────────────── o'chirish ─────────────────────────────
@@ -648,6 +700,16 @@ pub fn normalize_phone(p: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logins_from_names() {
+        assert_eq!(login_base("Karimov Aziz O'g'li"), "karimov.aziz");
+        assert_eq!(login_base("Ғофурова  Шаҳло"), "gofurova.shahlo");
+        assert_eq!(login_base("Li"), "oquvchi");
+        for n in ["Karimov Aziz", "Ғофурова Шаҳло", "Li", "123 456"] {
+            assert!(crate::modules::auth::validate_login(&login_base(n)).is_ok(), "{n}");
+        }
+    }
 
     #[test]
     fn phones() {

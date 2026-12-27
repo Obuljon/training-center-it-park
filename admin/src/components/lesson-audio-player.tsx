@@ -38,7 +38,7 @@ function lastAtOrBefore<T>(arr: T[], x: number, key: (t: T) => number): number {
 const RATES = ["0.75", "1", "1.25", "1.5"]
 const storeKey = (id: string) => `lesson-audio:${id}`
 
-function PlayerBody({ audioId, detail, url }: { audioId: string; detail: AudioDetail; url: string }) {
+function PlayerBody({ audioId, detail, url, autoPlay }: { audioId: string; detail: AudioDetail; url: string; autoPlay?: boolean }) {
   const t = useT()
   const audioRef = useRef<HTMLAudioElement>(null)
   const readerRef = useRef<HTMLDivElement>(null)
@@ -200,6 +200,7 @@ function PlayerBody({ audioId, detail, url }: { audioId: string; detail: AudioDe
         ref={audioRef}
         src={url}
         preload="auto"
+        autoPlay={autoPlay}
         onPlay={() => {
           setPlaying(true)
           setResumeAt(null)
@@ -338,10 +339,13 @@ export function LessonAudioPlayer({
   audioId,
   title,
   onClose,
+  autoPlay,
 }: {
   audioId: string | null
   title: string
   onClose: () => void
+  /** Ochilishi bilan o'qib berish boshlanadi */
+  autoPlay?: boolean
 }) {
   const t = useT()
   // Oyna yopilayotganda (chiqish animatsiyasi) kontent o'zgarib ketmasin: oxirgi audio saqlanadi
@@ -393,7 +397,7 @@ export function LessonAudioPlayer({
             {t.audio.player.loading}
           </div>
         ) : (
-          <PlayerBody key={shownId} audioId={shownId} detail={detail.data} url={url} />
+          <PlayerBody key={shownId} audioId={shownId} detail={detail.data} url={url} autoPlay={autoPlay} />
         )}
       </DialogContent>
     </Dialog>
