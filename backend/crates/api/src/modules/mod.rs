@@ -17,6 +17,7 @@ pub mod captcha;
 pub mod chat;
 pub mod courses;
 pub mod faq;
+pub mod files;
 pub mod groups;
 pub mod leads;
 pub mod lesson_audio;
@@ -146,6 +147,12 @@ pub fn router() -> Router<AppState> {
         .route("/chat/sessions/{id}", get(chat::session_messages))
         .route("/faq", get(faq::list).post(faq::create))
         .route("/faq/{id}", put(faq::update).delete(faq::remove))
+        // surat yuklash (STAFF) va berish (ochiq, tasodifiy nom)
+        .route(
+            "/files/images",
+            post(files::upload_image).layer(axum::extract::DefaultBodyLimit::max(files::MAX_IMAGE_BYTES + 64 * 1024)),
+        )
+        .route("/public/files/{name}", get(files::public_image))
         // ommaviy (landing) — auth talab qilinmaydi
         // adminni o'chirish (24 soat muhlat)
         .route("/persons/{id}/deletion", delete(deletion::cancel))

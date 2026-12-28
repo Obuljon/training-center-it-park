@@ -12,6 +12,7 @@ mod limits;
 mod modules;
 mod secrets;
 mod state;
+mod storage;
 mod tenant;
 #[cfg(test)]
 mod test_support;
@@ -43,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
 
     let state = AppState::new(db, cfg).await?;
     bootstrap_owner(&state).await?;
+    modules::lesson_audio::import_local(&state).await;
     jobs::spawn(state.clone());
     modules::lesson_audio::resume(&state).await;
 

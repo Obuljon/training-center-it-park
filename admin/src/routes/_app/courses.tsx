@@ -4,6 +4,7 @@ import { BookOpenIcon, GlobeIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucid
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { ImageUpload } from "@/components/image-upload"
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { EmptyState, PageHeader, TableSkeleton } from "@/components/page"
 import { Badge } from "@/components/ui/badge"
@@ -264,13 +265,15 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
                   />
                 </Field>
               </div>
-              <Field>
-                <LabelInfo htmlFor="c-img" help={t.help.courseImage}>
-                  {t.courses.image}
-                </LabelInfo>
-                <Input id="c-img" value={f.image_url} onChange={(e) => set("image_url", e.target.value)} />
-                <FieldDescription>{t.courses.imageDesc}</FieldDescription>
-              </Field>
+              <ImageUpload
+                id="c-img"
+                purpose="course"
+                label={t.courses.image}
+                help={t.help.courseImage}
+                hint={t.courses.imageDesc}
+                value={f.image_url}
+                onChange={(url) => set("image_url", url)}
+              />
               <Field orientation="horizontal" className="rounded-lg border p-3">
                 <FieldContent>
                   <div className="flex items-center gap-1">

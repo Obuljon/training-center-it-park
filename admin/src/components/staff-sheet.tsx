@@ -6,6 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { ImageUpload } from "@/components/image-upload"
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { Button } from "@/components/ui/button"
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -52,6 +53,7 @@ function makeSchema(mode: "create" | "edit", t: Dict) {
       password: z.string(),
       language: z.enum(["uz", "ru", "en"]),
       bio: z.string(),
+      photo_url: z.string(),
       show_on_landing: z.boolean(),
     })
     .superRefine((x, ctx) => {
@@ -115,6 +117,7 @@ export function StaffSheet({
     password: mode === "create" ? generatePassword() : "",
     language: person?.language ?? lang,
     bio: person?.bio ?? "",
+    photo_url: person?.photo_url ?? "",
     show_on_landing: person?.show_on_landing ?? false,
   })
   const form = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched", defaultValues: defaults() })
@@ -136,6 +139,8 @@ export function StaffSheet({
         language: v.language,
         bio: v.role === "teacher" ? v.bio || null : null,
         show_on_landing: v.role === "teacher" ? v.show_on_landing : false,
+        // tahrirlashda bo'sh qator suratni olib tashlaydi (null — "o'zgartirma")
+        photo_url: v.role === "teacher" && (v.photo_url || mode === "edit") ? v.photo_url : null,
       }
       return mode === "create"
         ? api.post<Person>("/persons", { ...common, role: v.role, password: v.password }).then((r) => r.data)
@@ -265,6 +270,23 @@ export function StaffSheet({
                 )}
               />
             </Field>
+            {role === "teacher" && (
+              <Controller
+                control={form.control}
+                name="photo_url"
+                render={({ field }) => (
+                  <ImageUpload
+                    id="s-photo"
+                    purpose="teacher"
+                    label={t.staff.photo}
+                    help={t.help.staffPhoto}
+                    hint={t.staff.photoDesc}
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+            )}
             {role === "teacher" && (
               <>
                 <Field>

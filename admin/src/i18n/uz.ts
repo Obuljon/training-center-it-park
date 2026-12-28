@@ -497,8 +497,8 @@ export const uz = {
     level: "Daraja",
     price: "Oylik narx (so'm)",
     lessons: "Darslar soni",
-    image: "Rasm URL",
-    imageDesc: "Bo'sh bo'lsa, kurs nomiga mos rasm avtomatik qo'yiladi",
+    image: "Kurs rasmi",
+    imageDesc: "JPG, PNG yoki WEBP, 5 MB gacha. Rasm bo'lmasa, kurs nomiga mos rasm avtomatik qo'yiladi",
     publish: "Landingda ko'rsatish",
     publishDesc: "O'qishga kirmoqchi bo'lganlar ko'radi",
     modules: "Kurs dasturi (modullar)",
@@ -530,6 +530,8 @@ export const uz = {
 
 
   staff: {
+    photo: "Surat",
+    photoDesc: "JPG, PNG yoki WEBP, 5 MB gacha",
     title: "Xodimlar",
     desc: "Menejerlar. Ularni faqat admin yaratadi va faqat o'zi yaratganlarni boshqaradi; menejer kurs yaratadi, o'quvchi qo'shadi va o'qituvchini guruhga biriktiradi (o'qituvchilar — alohida \"O'qituvchilar\" bo'limida)",
     add: "Xodim qo'shish",
@@ -1268,6 +1270,9 @@ export const uz = {
     students: "O'quvchilar",
     status: "Holat",
   },
+  upload: {
+    remove: "Suratni olib tashlash",
+  },
   help: {
     payFee: {
       title: "Oylik summa",
@@ -1511,7 +1516,8 @@ export const uz = {
       title: "Darslar soni",
       body: "Kursning standart darslar soni. Yangi guruh ochilganda default sifatida olinadi (guruhda o'zgartirish mumkin).",
     },
-    courseImage: { title: "Kurs rasmi (ixtiyoriy)", body: "Landing'dagi kurs kartasining orqa fon rasmi uchun havola (https://...).\n\nBo'sh qoldirsangiz, rasm kurs nomiga qarab avtomatik qo'yiladi: dizayn — ijodiy shakllar, backend — raqamlar va kod, frontend — brauzer oynasi, ingliz tili — bayroq, video montaj — kadrlar tasmasi, SMM — chat va like, kompyuter — monitor va klaviatura.\n\nO'zingizning rasmingizni qo'ysangiz, u avtomatik rasmning o'rniga chiqadi (matn o'qilishi uchun ustidan to'q qatlam qo'yiladi). Gorizontal, yorqin bo'lmagan rasm yaxshi ko'rinadi." },
+    courseImage: { title: "Kurs rasmi (ixtiyoriy)", body: "Landing'dagi kurs kartasining orqa fon rasmi. Fayl tanlasangiz darrov yuklanadi, lekin kursga faqat «Saqlash» bosilganda bog'lanadi.\n\nRasm bo'lmasa, kurs nomiga qarab avtomatik rasm chiqadi. Gorizontal, yorqin bo'lmagan rasm yaxshi ko'rinadi (matn o'qilishi uchun ustidan to'q qatlam qo'yiladi)." },
+    staffPhoto: { title: "O'qituvchi surati (ixtiyoriy)", body: "«Landingda ko'rsatish» yoqilgan bo'lsa, surat ommaviy sahifadagi o'qituvchilar qatorida hammaga ko'rinadi — o'qituvchining roziligini oling.\n\nFayl tanlasangiz darrov yuklanadi, profilga esa «Saqlash» bosilganda bog'lanadi. Surat avtomatik kichraytiriladi, ichidagi joylashuv ma'lumoti o'chiriladi. Yuzi markazda, kvadratga yaqin surat yaxshi ko'rinadi." },
     coursePublish: {
       title: "Landingda ko'rsatish",
       body: "Yoqilsa, kurs ommaviy landing sahifada (kurslar ro'yxati, alohida sahifa, ariza formasi) ko'rinadi.\n\nO'chirilsa, kurs faqat panelda qoladi — mavjud guruhlar ishlashda davom etadi.",

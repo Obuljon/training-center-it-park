@@ -277,6 +277,10 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("Faylni qabul qilib bo'lmadi", "Не удалось принять файл", "The file could not be received"),
     ("Fayl juda katta (10 MB gacha)", "Файл слишком большой (до 10 МБ)", "The file is too large (up to 10 MB)"),
     ("Fayl tanlanmagan", "Файл не выбран", "No file selected"),
+    ("Rasm juda katta (5 MB gacha)", "Изображение слишком большое (до 5 МБ)", "The image is too large (up to 5 MB)"),
+    ("Faqat JPG, PNG yoki WEBP rasm yuklang", "Загрузите изображение JPG, PNG или WEBP", "Upload a JPG, PNG or WEBP image"),
+    ("Rasm o'lchami juda katta (8000 pikselgacha)", "Слишком большое разрешение (до 8000 пикселей)", "The image dimensions are too large (up to 8000 pixels)"),
+    ("Fayl omboriga ulanib bo'lmadi, birozdan keyin urinib ko'ring", "Не удалось подключиться к хранилищу файлов, попробуйте чуть позже", "Couldn't reach file storage, please try again shortly"),
     (
         "Bu format qo'llab-quvvatlanmaydi. PDF, Word (.docx) yoki matn (.txt) yuklang",
         "Этот формат не поддерживается. Загрузите PDF, Word (.docx) или текст (.txt)",
@@ -592,6 +596,7 @@ const FRAGMENTS: &[(&str, &str, &str)] = &[
     ("O'quvchi", "Ученик", "Student"),
     ("Odam", "Человек", "Person"),
     ("Kurs", "Курс", "Course"),
+    ("Rasm", "Изображение", "Image"),
     ("Case", "Кейс", "Case"),
     ("Sessiya", "Сессия", "Session"),
     ("Rejalashtirilgan o'chirish", "Запланированное удаление", "Scheduled deletion"),

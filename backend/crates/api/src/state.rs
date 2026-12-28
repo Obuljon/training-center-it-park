@@ -14,6 +14,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Audio yaratish: bir vaqtda bitta vazifa (ovoz servisini va AI limitini bosmaslik uchun)
     pub audio_gate: Arc<tokio::sync::Semaphore>,
+    /// Fayllar (lokal papka yoki S3/R2)
+    pub storage: crate::storage::Storage,
     /// Admin agent chati: WebSocket biletlari va faol ulanishlar
     pub agent: Arc<crate::modules::agent::AgentHub>,
     /// AI kalitlar navbati (yuk taqsimlash va zaxira)
@@ -23,8 +25,10 @@ pub struct AppState {
 impl AppState {
     pub async fn new(db: PgPool, cfg: Config) -> anyhow::Result<Self> {
         let limits = Limits::connect(&cfg.redis_url, cfg.chat.rate_limit_per_minute).await;
+        let storage = crate::storage::Storage::new(&cfg.storage)?;
         Ok(Self {
             db,
+            storage,
             cfg: Arc::new(cfg),
             limits: Arc::new(limits),
             http: reqwest::Client::builder()
@@ -53,9 +57,11 @@ impl AppState {
 impl AppState {
     /// Haqiqiy (test) baza + xotiradagi limitlar
     pub fn for_test(db: PgPool) -> Self {
+        let cfg = Config::for_test();
         Self {
             db,
-            cfg: Arc::new(Config::for_test()),
+            storage: crate::storage::Storage::new(&cfg.storage).unwrap(),
+            cfg: Arc::new(cfg),
             limits: Arc::new(Limits::in_memory(100)),
             http: reqwest::Client::new(),
             audio_gate: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -66,6 +72,6 @@ impl AppState {
 
     /// Sozlamasi o'zgartirilgan test holati (masalan, soxta ovoz servisi manzili)
     pub fn for_test_with(db: PgPool, cfg: Config) -> Self {
-        Self { cfg: Arc::new(cfg), ..Self::for_test(db) }
+        Self { storage: crate::storage::Storage::new(&cfg.storage).unwrap(), cfg: Arc::new(cfg), ..Self::for_test(db) }
     }
 }

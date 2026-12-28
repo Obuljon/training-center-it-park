@@ -5,7 +5,7 @@
 //! Tinglash AI ham, ovoz servisi ham ishlatmaydi: faqat tayyor faylni oladi. Audio matn mazmuniga (`text_hash`)
 //! bog'langan: matn o'zgarsa eskirgan hisoblanadi, o'zgarmasa (hatto boshqa guruhda bo'lsa ham) qayta yaratilmaydi.
 
-use std::{collections::HashMap, path::Path as FsPath};
+use std::collections::HashMap;
 
 use axum::{
     Json,
@@ -27,6 +27,7 @@ use crate::{
     error::{AppError, AppResult},
     modules::{audit, llm_keys, lesson_plan, llm_pool, voices},
     state::AppState,
+    storage::Space,
 };
 
 // ---------------------------------------------------------------- ruxsat
@@ -198,7 +199,7 @@ pub async fn queue_item(
     }
 
     // Boshqa guruhda shu matnning tayyor audiosi bormi (fayl ham joyida)? Unda AI va ovoz servisi kerak emas.
-    if !force && st.cfg.audio.dir.join(format!("{hash}.mp3")).is_file() {
+    if !force && st.storage.exists(Space::Private, &audio_key(&hash)).await.map_err(storage_error)? {
         let src: Option<(i32, Value)> = sqlx::query_as(
             "SELECT duration_ms, timeline FROM lesson_audio WHERE text_hash = $1 AND status = 'ready' LIMIT 1",
         )
@@ -419,7 +420,7 @@ async fn synthesize(st: &AppState, hash: &str, text: &str, an: &Analysis, voices
     }
     let v: Value = res.json().await.map_err(|_| "tts_failed")?;
     let dur = v["duration_ms"].as_i64().filter(|d| *d > 0 && *d < i32::MAX as i64).ok_or("tts_failed")? as i32;
-    if !v["sentences"].is_array() || !st.cfg.audio.dir.join(format!("{hash}.mp3")).is_file() {
+    if !v["sentences"].is_array() || !store_rendered(st, hash).await? {
         return Err("tts_failed");
     }
     Ok((dur, json!({ "sentences": v["sentences"], "notes": v["notes"] })))
@@ -511,24 +512,91 @@ pub async fn cleanup(st: &AppState) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM lesson_audio WHERE status = 'failed' AND updated_at < now() - interval '7 days'")
         .execute(&st.db)
         .await?;
-    let Ok(mut dir) = tokio::fs::read_dir(&st.cfg.audio.dir).await else { return Ok(()) };
-    let used: std::collections::HashSet<String> =
-        sqlx::query_scalar::<_, String>("SELECT DISTINCT text_hash FROM lesson_audio").fetch_all(&st.db).await?.into_iter().collect();
-    while let Some(entry) = dir.next_entry().await? {
-        let name = entry.file_name().to_string_lossy().to_string();
-        let is_audio = name.strip_suffix(".mp3").is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()));
-        let stale = entry
-            .metadata()
-            .await
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age > std::time::Duration::from_secs(3600));
-        if is_audio && stale && !used.contains(name.trim_end_matches(".mp3")) {
-            let _ = tokio::fs::remove_file(entry.path()).await;
+    let used: std::collections::HashSet<String> = sqlx::query_scalar::<_, String>("SELECT DISTINCT text_hash FROM lesson_audio")
+        .fetch_all(&st.db)
+        .await?
+        .into_iter()
+        .map(|h| audio_key(&h))
+        .collect();
+    let old = chrono::Utc::now() - chrono::Duration::hours(1);
+    for (key, modified) in st.storage.list(Space::Private, AUDIO_PREFIX).await? {
+        if modified < old && is_audio_key(&key) && !used.contains(&key) {
+            st.storage.delete(Space::Private, &key).await?;
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- saqlash
+
+const AUDIO_PREFIX: &str = "audio";
+
+fn audio_key(hash: &str) -> String {
+    format!("{AUDIO_PREFIX}/{hash}.mp3")
+}
+
+fn is_audio_name(name: &str) -> bool {
+    name.strip_suffix(".mp3").is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn is_audio_key(key: &str) -> bool {
+    key.strip_prefix("audio/").is_some_and(is_audio_name)
+}
+
+fn storage_error(e: anyhow::Error) -> AppError {
+    tracing::error!("fayl saqlash xatosi: {e:#}");
+    AppError::Conflict("Fayl omboriga ulanib bo'lmadi, birozdan keyin urinib ko'ring".into())
+}
+
+/// Ovoz servisi `AUDIO_DIR` ga yozgan mp3 ni omborga ko'chiradi. Fayl bo'lmasa `false`.
+/// Lokal nusxa faqat yozish muvaffaqiyatli tugagandan keyin o'chiriladi.
+async fn store_rendered(st: &AppState, hash: &str) -> Result<bool, &'static str> {
+    let path = st.cfg.audio.dir.join(format!("{hash}.mp3"));
+    let Ok(bytes) = tokio::fs::read(&path).await else { return Ok(false) };
+    st.storage.put(Space::Private, &audio_key(hash), bytes, "audio/mpeg").await.map_err(|e| {
+        tracing::error!("audio saqlanmadi: {e:#}");
+        "internal"
+    })?;
+    let _ = tokio::fs::remove_file(&path).await;
+    Ok(true)
+}
+
+/// API ishga tushganda `AUDIO_DIR` da qolgan (eski) mp3 fayllarni omborga ko'chiradi.
+/// Bulutga o'tilganda lokal ombordagi audiolar ham nusxalanadi.
+pub async fn import_local(st: &AppState) {
+    let mut moved = 0;
+    let mut sources = vec![(st.cfg.audio.dir.clone(), true)];
+    if st.storage.remote {
+        sources.push((st.cfg.storage.dir.join("private").join(AUDIO_PREFIX), false));
+    }
+    for (dir, remove) in sources {
+        let Ok(mut entries) = tokio::fs::read_dir(&dir).await else { continue };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !is_audio_name(&name) {
+                continue;
+            }
+            let key = format!("{AUDIO_PREFIX}/{name}");
+            let result = async {
+                if !st.storage.exists(Space::Private, &key).await? {
+                    let bytes = tokio::fs::read(entry.path()).await?;
+                    st.storage.put(Space::Private, &key, bytes, "audio/mpeg").await?;
+                    moved += 1;
+                }
+                if remove {
+                    tokio::fs::remove_file(entry.path()).await?;
+                }
+                anyhow::Ok(())
+            }
+            .await;
+            if let Err(e) = result {
+                tracing::warn!("audio ko'chirilmadi ({name}): {e:#}");
+            }
+        }
+    }
+    if moved > 0 {
+        tracing::info!(count = moved, "audio fayllar omborga ko'chirildi");
+    }
 }
 
 // ---------------------------------------------------------------- tinglash
@@ -566,18 +634,18 @@ pub async fn detail(user: AuthUser, State(st): State<AppState>, Path(id): Path<U
 /// Mp3 fayl. Panel uni Authorization sarlavhasi bilan yuklab, blob sifatida ijro etadi (havolada token yo'q).
 pub async fn file(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Response> {
     let (_, hash, _) = audio_group(&st, &user, id).await?;
-    let path = st.cfg.audio.dir.join(format!("{hash}.mp3"));
-    let bytes = read_audio(&path).await?;
+    let bytes = st
+        .storage
+        .get(Space::Private, &audio_key(&hash))
+        .await
+        .map_err(storage_error)?
+        .ok_or(AppError::NotFound("Audio fayl"))?;
     let mut res = (StatusCode::OK, bytes).into_response();
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mpeg"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     Ok(res)
-}
-
-async fn read_audio(path: &FsPath) -> AppResult<Vec<u8>> {
-    tokio::fs::read(path).await.map_err(|_| AppError::NotFound("Audio fayl"))
 }
 
 #[cfg(test)]
@@ -934,7 +1002,7 @@ mod tests {
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn resume_fails_orphans_and_cleanup_removes_only_unused_old_files(db: sqlx::PgPool) {
-        let (st, dir) = state(db.clone(), "http://127.0.0.1:1");
+        let (st, work) = state(db.clone(), "http://127.0.0.1:1");
         let w = world(&db).await;
         let h = |c: char| c.to_string().repeat(64);
         sqlx::query("INSERT INTO lesson_audio (group_id, text_hash, chars, status) VALUES ($1, $2, 5, 'processing')")
@@ -947,7 +1015,8 @@ mod tests {
         let (s, e): (String, Option<String>) = sqlx::query_as("SELECT status, error FROM lesson_audio").fetch_one(&db).await.unwrap();
         assert_eq!((s.as_str(), e.as_deref()), ("failed", Some("internal")), "nusxasi yo'q — davom ettirib bo'lmaydi");
 
-        // fayllar: bog'langan (eski), bog'lanmagan eski, bog'lanmagan yangi, begona nom
+        // ombordagi fayllar: bog'langan (eski), bog'lanmagan eski, bog'lanmagan yangi, begona nom
+        let dir = st.cfg.storage.dir.join("private/audio");
         std::fs::create_dir_all(&dir).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
         for (name, age) in [(format!("{}.mp3", h('a')), Some(old)), (format!("{}.mp3", h('b')), Some(old)), (format!("{}.mp3", h('c')), None), ("eslatma.txt".into(), Some(old))] {
@@ -960,6 +1029,14 @@ mod tests {
         let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         left.sort();
         assert_eq!(left, vec![format!("{}.mp3", h('a')), format!("{}.mp3", h('c')), "eslatma.txt".to_string()]);
+
+        // eski `AUDIO_DIR` dagi fayl ishga tushishda omborga ko'chadi; boshqa fayllarga tegilmaydi
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::write(work.join(format!("{}.mp3", h('d'))), b"ID3").unwrap();
+        std::fs::write(work.join("boshqa.txt"), b"x").unwrap();
+        import_local(&st).await;
+        assert!(!work.join(format!("{}.mp3", h('d'))).exists() && work.join("boshqa.txt").exists());
+        assert_eq!(st.storage.get(Space::Private, &audio_key(&h('d'))).await.unwrap().unwrap(), b"ID3");
     }
 
     /// Haqiqiy HTTP orqali: marshrutlar, auth va huquqlar

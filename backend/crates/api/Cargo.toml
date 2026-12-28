@@ -31,6 +31,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 regex = "1"
 pdf-extract = "0.9"
+object_store = { version = "0.14.3", features = ["aws"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"

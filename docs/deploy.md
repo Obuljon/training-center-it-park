@@ -168,6 +168,18 @@ Kunlik baza nusxasi (`sudo crontab -u postgres -e`):
 Bazadan tashqari `backend/.env` (ayniqsa `SECRETS_KEY`) va `backend/data/` (Telegram sessiyasi, audio fayllar) ni ham
 boshqa joyga nusxalab qo'ying.
 
+`STORAGE_DRIVER=local` bo'lsa, suratlar va audio `backend/data/storage/` da turadi — zaxiraga albatta kiradi.
+
+## Fayl ombori: Cloudflare R2 (ixtiyoriy)
+
+1. Cloudflare'da **R2 Object Storage** ni yoqing, ikkita bucket yarating: `tc-public`, `tc-private`.
+2. **Manage R2 API Tokens** → **Object Read & Write**, faqat shu ikki bucket uchun.
+3. `backend/.env`: `STORAGE_DRIVER=s3`, `S3_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`,
+   `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (namuna: `backend/.env.example`).
+4. API'ni qayta ishga tushiring. Lokal ombordagi **audio** avtomatik nusxalanadi. Suratlar nusxalanmaydi:
+   `backend/data/storage/public/img/` ni `tc-public` ga `img/` papkasi bilan qo'lda yuklang.
+5. `S3_PUBLIC_URL` — faqat `tc-public` ga o'z domeningizni ulagandan keyin. `tc-private` ni hech qachon ochiq qilmang.
+
 ## Tekshirish va xatolar
 
 ```bash

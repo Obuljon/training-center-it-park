@@ -493,8 +493,8 @@ export const en: Dict = {
     level: "Level",
     price: "Monthly price (UZS)",
     lessons: "Number of lessons",
-    image: "Image URL",
-    imageDesc: "If empty, a matching image is chosen automatically",
+    image: "Course image",
+    imageDesc: "JPG, PNG or WEBP, up to 5 MB. Without an image, one is chosen automatically from the course name",
     publish: "Show on landing",
     publishDesc: "Visible to prospective students",
     modules: "Syllabus (modules)",
@@ -526,6 +526,8 @@ export const en: Dict = {
 
 
   staff: {
+    photo: "Photo",
+    photoDesc: "JPG, PNG or WEBP, up to 5 MB",
     title: "Staff",
     desc: "Managers. Only an admin creates them and manages only their own; a manager creates courses, adds students and assigns a teacher to a group (teachers have their own \"Teachers\" section)",
     add: "Add staff member",
@@ -1263,6 +1265,9 @@ export const en: Dict = {
     students: "Students",
     status: "Status",
   },
+  upload: {
+    remove: "Remove picture",
+  },
   help: {
     payFee: {
       title: "Monthly amount",
@@ -1503,7 +1508,8 @@ export const en: Dict = {
       title: "Number of lessons",
       body: "The course's standard number of lessons. Used as the default when opening a new group (can be changed per group).",
     },
-    courseImage: { title: "Course image (optional)", body: "Link to the background image of the course card on the landing page (https://...).\n\nIf left empty, an image is chosen automatically from the course name: design — creative shapes, backend — numbers and code, frontend — browser window, English — flag, video editing — film strip, SMM — chat and likes, computer — monitor and keyboard.\n\nYour own image replaces the automatic one (a dark layer is added on top so the text stays readable). A horizontal, not too bright image works best." },
+    courseImage: { title: "Course image (optional)", body: "Background image of the course card on the landing page. The file uploads as soon as you choose it, but it is attached to the course only when you press Save.\n\nWithout an image, one is chosen from the course name. A horizontal, not too bright picture works best (a dark layer is added so the text stays readable)." },
+    staffPhoto: { title: "Teacher photo (optional)", body: "If “Show on landing” is on, the photo is visible to everyone in the teachers row of the public page — get the teacher's consent.\n\nThe file uploads as soon as you choose it and is attached to the profile when you press Save. It is resized automatically and location data is removed. A roughly square photo with the face centred works best." },
     coursePublish: {
       title: "Show on landing",
       body: "If enabled, the course is visible on the public landing page (course list, its own page, application form).\n\nIf disabled, the course stays only in the panel — existing groups keep working.",

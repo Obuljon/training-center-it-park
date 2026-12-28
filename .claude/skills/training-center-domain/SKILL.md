@@ -143,7 +143,14 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
   (edge-tts, `127.0.0.1:8090`) ovozlaydi. Limit: matn ≤ 20 000 belgi, kuniga 30 ta (markaz bo'yicha), bir vaqtda 1 ta.
 - Raqam/tinish: raqam o'zbekcha gap ichida o'zbekcha, ingliz atamadan keyin (Python 3) inglizcha, `15-martda` — tartib son; kod bloklari o'qilmaydi.
 - Ruxsat: yaratish — owner/admin/manager va guruh o'qituvchisi; tinglash — shular + faol o'quvchi (o'quvchi sahifasi hali yo'q).
-- Fayl `AUDIO_DIR` da (API va `tts/` uchun bir xil papka); panel faylni Authorization bilan blob qilib yuklaydi.
+- `tts/` mp3 ni `AUDIO_DIR` ga yozadi (API bilan bir xil papka), API uni fayl omborining yopiq qismiga (`audio/<hash>.mp3`) ko'chiradi; panel faylni API orqali Authorization bilan blob qilib yuklaydi.
+
+## Fayllar (`storage.rs`, `modules/files.rs`)
+
+- Ombor: `STORAGE_DRIVER=local` (standart, `data/storage`) yoki `s3` (Cloudflare R2). Ochiq (suratlar) va yopiq (audio) joylar alohida.
+- Surat yuklash: `POST /files/images?purpose=course|teacher` (STAFF, ≤5 MB, JPG/PNG/WEBP; JPEG qilib qayta yoziladi, EXIF o'chadi) → `/api/public/files/<uuid>.jpg`, forma uni `image_url`/`photo_url` ga saqlaydi.
+- Ochiq suratga faqat xodim va kurs rasmi kiradi — **o'quvchi surati yoki hujjat bu yerga qo'yilmaydi**.
+- Hali yo'q: Word/PDF saqlash, ishlatilmay qolgan suratlarni tozalash.
 
 ## To'lovlar (`modules/payments.rs`)
 

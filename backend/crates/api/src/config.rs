@@ -30,6 +30,7 @@ pub struct Config {
     /// API kalitlarni shifrlash kaliti (SECRETS_KEY, bo'lmasa JWT_SECRET) — SHA-256
     pub secrets_key: [u8; 32],
     pub audio: AudioConfig,
+    pub storage: StorageConfig,
 }
 
 /// Dars audiosi: ovoz servisi (`tts/`) va tayyor fayllar joyi
@@ -44,6 +45,52 @@ pub struct AudioConfig {
     pub max_chars: usize,
     /// Bitta markaz (tenant) uchun kuniga nechta yangi audio yaratish mumkin
     pub daily_limit: i64,
+}
+
+/// Fayl saqlash: `STORAGE_DRIVER=local` (standart) yoki `s3` (Cloudflare R2)
+#[derive(Clone, Debug)]
+pub struct StorageConfig {
+    /// Lokal rejimda fayllar papkasi
+    pub dir: std::path::PathBuf,
+    /// `None` — lokal papka
+    pub s3: Option<S3Config>,
+}
+
+#[derive(Clone)]
+pub struct S3Config {
+    pub endpoint: String,
+    pub region: String,
+    pub access_key: String,
+    pub secret_key: String,
+    pub public_bucket: String,
+    pub private_bucket: String,
+    /// Ochiq bucket'ning tashqi manzili (domen). Bo'sh bo'lsa suratlarni API o'zi uzatadi.
+    pub public_url: Option<String>,
+}
+
+/// Kalitlar log'ga tushib qolmasin
+impl std::fmt::Debug for S3Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("S3Config").field("endpoint", &self.endpoint).finish_non_exhaustive()
+    }
+}
+
+fn storage_config(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<StorageConfig> {
+    let need = |k: &str| get(k).ok_or_else(|| anyhow::anyhow!("STORAGE_DRIVER=s3 uchun {k} kerak"));
+    let s3 = match get("STORAGE_DRIVER").as_deref() {
+        None | Some("local") => None,
+        Some("s3") => Some(S3Config {
+            endpoint: need("S3_ENDPOINT")?,
+            region: get("S3_REGION").unwrap_or_else(|| "auto".into()),
+            access_key: need("S3_ACCESS_KEY_ID")?,
+            secret_key: need("S3_SECRET_ACCESS_KEY")?,
+            public_bucket: need("S3_PUBLIC_BUCKET")?,
+            private_bucket: need("S3_PRIVATE_BUCKET")?,
+            public_url: get("S3_PUBLIC_URL").map(|u| u.trim_end_matches('/').to_string()),
+        }),
+        Some(o) => anyhow::bail!("STORAGE_DRIVER noto'g'ri: {o} (local | s3)"),
+    };
+    Ok(StorageConfig { dir: get("STORAGE_DIR").unwrap_or_else(|| "./data/storage".into()).into(), s3 })
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -107,6 +154,7 @@ impl Config {
         let secrets_key = crate::secrets::master_key(&get("SECRETS_KEY").unwrap_or_else(|| jwt_secret.clone()));
         Ok(Self {
             secrets_key,
+            storage: storage_config(get)?,
             audio: AudioConfig {
                 tts_url: get("TTS_URL").unwrap_or_else(|| "http://127.0.0.1:8090".into()).trim_end_matches('/').to_string(),
                 tts_token: get("TTS_TOKEN"),
@@ -192,6 +240,10 @@ impl Config {
             telegram_enabled: false,
             redis_url: String::new(),
             secrets_key: crate::secrets::master_key("test-secret"),
+            storage: StorageConfig {
+                dir: std::env::temp_dir().join(format!("tc-storage-{}", uuid::Uuid::new_v4())),
+                s3: None,
+            },
             audio: AudioConfig {
                 tts_url: "http://127.0.0.1:1".into(),
                 tts_token: None,
