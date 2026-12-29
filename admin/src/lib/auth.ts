@@ -38,6 +38,32 @@ export const auth = {
 export const STAFF: Role[] = ["owner", "admin", "manager"]
 export const isStaff = (r?: Role) => !!r && STAFF.includes(r)
 
+/** Ish bo'limlari: o'quvchidan boshqa hamma */
+const WORK: Role[] = [...STAFF, "teacher"]
+
+/**
+ * Manzilni qo'lda yozib kirishdan himoya (menyu bilan bir xil: app-sidebar.tsx). Haqiqiy ruxsatni backend tekshiradi.
+ * `/staff`, `/admins` va `/agent` o'z `beforeLoad` tekshiruviga ega.
+ */
+const SECTION_ROLES: Record<string, Role[]> = {
+  attendance: WORK,
+  groups: WORK,
+  students: WORK,
+  teachers: STAFF,
+  courses: STAFF,
+  leads: STAFF,
+  chatbot: STAFF,
+  debtors: STAFF,
+  cases: STAFF,
+  notifications: STAFF,
+  settings: STAFF,
+}
+
+export function canOpen(pathname: string, r?: Role): boolean {
+  const roles = SECTION_ROLES[pathname.split("/")[1]]
+  return !roles || (!!r && roles.includes(r))
+}
+
 /**
  * Backend'dagi Role::can_create bilan bir xil (xodim yaratish formasi uchun; o'quvchini hamma STAFF "O'quvchilar" sahifasidan qo'shadi):
  * owner → faqat admin; admin → menejer va o'qituvchi; menejer — xodim yaratmaydi.

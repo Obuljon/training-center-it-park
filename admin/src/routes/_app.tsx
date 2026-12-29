@@ -8,13 +8,14 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { useT } from "@/i18n"
 import { AgentLinkProvider } from "@/lib/agent-link"
-import { auth } from "@/lib/auth"
+import { auth, canOpen } from "@/lib/auth"
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: ({ location }) => {
     if (!auth.getToken()) throw redirect({ to: "/login" })
     // Default owner: login va parol yangilanmaguncha faqat profil sahifasi ochiq
     if (auth.getUser()?.must_change_password && location.pathname !== "/account") throw redirect({ to: "/account" })
+    if (!canOpen(location.pathname, auth.getUser()?.role)) throw redirect({ to: "/" })
   },
   component: AppLayout,
 })
