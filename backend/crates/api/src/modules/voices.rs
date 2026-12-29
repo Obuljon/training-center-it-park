@@ -64,11 +64,13 @@ pub struct VoicesInput {
     pub uz: Option<String>,
     pub en: Option<String>,
     pub ru: Option<String>,
+    pub tr: Option<String>,
+    pub ko: Option<String>,
 }
 
 pub async fn put(user: AuthUser, State(st): State<AppState>, Json(req): Json<VoicesInput>) -> AppResult<Json<VoiceSettings>> {
     manage(&user)?;
-    let wanted = [("uz", req.uz), ("en", req.en), ("ru", req.ru)];
+    let wanted = [("uz", req.uz), ("en", req.en), ("ru", req.ru), ("tr", req.tr), ("ko", req.ko)];
     for (lang, voice) in &wanted {
         if let Some(v) = voice
             && !voices::is_valid(lang, v)
@@ -91,7 +93,7 @@ pub async fn put(user: AuthUser, State(st): State<AppState>, Json(req): Json<Voi
         .execute(&mut *tx)
         .await?;
     }
-    audit::log(&mut *tx, user.id, "update", "tts_voices", user.scope().unwrap_or(user.id), json!({ "uz": wanted[0].1, "en": wanted[1].1, "ru": wanted[2].1 })).await;
+    audit::log(&mut *tx, user.id, "update", "tts_voices", user.scope().unwrap_or(user.id), json!(wanted.iter().cloned().collect::<std::collections::HashMap<_, _>>())).await;
     tx.commit().await?;
     get(user, State(st)).await
 }

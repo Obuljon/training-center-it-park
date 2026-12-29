@@ -131,6 +131,21 @@ pub async fn complete_with(
     system: Option<&str>,
     messages: &[Msg],
 ) -> Result<String, Error> {
+    complete_sized(http, url, provider, key, model, system, messages, 1024).await
+}
+
+/// Javob uzunligi (`max_tokens`) tanlanadigan variant; uzun javobga ko'proq vaqt ham beriladi
+#[allow(clippy::too_many_arguments)]
+pub async fn complete_sized(
+    http: &Client,
+    url: &str,
+    provider: &str,
+    key: &str,
+    model: &str,
+    system: Option<&str>,
+    messages: &[Msg],
+    max_tokens: u32,
+) -> Result<String, Error> {
     let chat_msgs = || messages.iter().map(|m| json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>();
     // OpenAI uslubidagi formatlarda tizim ko'rsatmasi — birinchi "system" xabar
     let with_system = || {
@@ -141,7 +156,7 @@ pub async fn complete_with(
     let w = wire(provider, url);
     let req = match w {
         Wire::Anthropic => {
-            let mut body = json!({ "model": model, "max_tokens": 1024, "messages": chat_msgs() });
+            let mut body = json!({ "model": model, "max_tokens": max_tokens, "messages": chat_msgs() });
             if let Some(sys) = system {
                 body["system"] = json!(sys);
             }
@@ -153,7 +168,7 @@ pub async fn complete_with(
                     "role": if m.role == "assistant" { "model" } else { "user" },
                     "parts": [{ "text": m.content }],
                 })).collect::<Vec<_>>(),
-                "generationConfig": { "maxOutputTokens": 1024 },
+                "generationConfig": { "maxOutputTokens": max_tokens },
             });
             if let Some(sys) = system {
                 body["system_instruction"] = json!({ "parts": [{ "text": sys }] });
@@ -170,7 +185,7 @@ pub async fn complete_with(
                     "content": [{ "type": "text", "text": m.content }],
                 })).collect::<Vec<_>>()),
             };
-            let mut body = json!({ "model": model, "input": input, "generation_config": { "max_output_tokens": 1024 } });
+            let mut body = json!({ "model": model, "input": input, "generation_config": { "max_output_tokens": max_tokens } });
             if let Some(sys) = system {
                 body["system_instruction"] = json!(sys);
             }
@@ -180,13 +195,14 @@ pub async fn complete_with(
         Wire::Responses => http
             .post(url)
             .bearer_auth(key)
-            .json(&json!({ "model": model, "input": with_system(), "max_output_tokens": 1024 })),
+            .json(&json!({ "model": model, "input": with_system(), "max_output_tokens": max_tokens })),
         // OpenAI chat/completions formati: openai, mistral, deepseek, groq
         Wire::Chat => {
             let limit = if provider == "openai" { "max_completion_tokens" } else { "max_tokens" };
-            http.post(url).bearer_auth(key).json(&json!({ "model": model, limit: 1024, "messages": with_system() }))
+            http.post(url).bearer_auth(key).json(&json!({ "model": model, limit: max_tokens, "messages": with_system() }))
         }
     };
+    let req = if max_tokens > 1024 { req.timeout(std::time::Duration::from_secs(120)) } else { req };
     let res = req.send().await.map_err(|e| Error {
         kind: Failure::Network,
         status: None,

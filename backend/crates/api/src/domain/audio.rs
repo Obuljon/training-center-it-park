@@ -13,10 +13,21 @@ pub const CHUNK_CHARS: usize = 3500;
 const MAX_OTHERS: usize = 3000;
 const MAX_PHRASE_CHARS: usize = 300;
 
-pub const LANGS: [&str; 3] = ["uz", "en", "ru"];
+pub const LANGS: [&str; 5] = ["uz", "en", "ru", "tr", "ko"];
+
+/// Kursda o'rgatiladigan tillar (o'zbekchadan tashqari)
+pub const STUDY_LANGS: [(&str, &str); 4] = [("en", "English"), ("ru", "Russian"), ("tr", "Turkish"), ("ko", "Korean")];
+
+/// AI ko'rsatmasiga qo'shiladigan kurs tili haqida qator (til kursi bo'lmasa — bo'sh)
+pub fn course_hint(study: Option<&str>) -> String {
+    let name = STUDY_LANGS.iter().find(|(code, _)| Some(*code) == study).map(|(code, name)| (*code, *name));
+    name.map_or_else(String::new, |(code, name)| {
+        format!("\nThis is a {name} language course for Uzbek speakers: the foreign words and examples in its lessons are {name} ({{{code}:...}}).")
+    })
+}
 
 pub const ANALYST_SYSTEM: &str = "You prepare lesson text for a text-to-speech system that reads each language with a native voice.\n\
-Decide the MAIN language of the text (the language most of it is written in): \"uz\" (Uzbek, written in Latin script), \"en\" or \"ru\".\n\
+Decide the MAIN language of the text (the language most of it is written in): \"uz\" (Uzbek, written in Latin script), \"en\", \"ru\", \"tr\" (Turkish) or \"ko\" (Korean).\n\
 Then list every word or phrase that is written in a language DIFFERENT from the main one, so it can be read with the right voice.\n\
 Rules:\n\
 - Copy each phrase EXACTLY as it appears in the text (same letters, case, punctuation inside the phrase). Never translate, fix or invent.\n\
@@ -24,7 +35,7 @@ Rules:\n\
 - Join neighbouring words of the same language into ONE phrase (\"JavaScript environment\", not two entries). Leave out punctuation at the edges, and leave out Uzbek suffixes (for \"Node.js'da\" list \"Node.js\").\n\
 - Do not list plain numbers, and do not list words that are in the main language.\n\
 - Each phrase must be at most 300 characters.\n\
-Answer with JSON only, no explanations: {\"main\":\"uz|en|ru\",\"others\":[{\"t\":\"<phrase>\",\"l\":\"en|uz|ru\"}]}";
+Answer with JSON only, no explanations: {\"main\":\"uz|en|ru|tr|ko\",\"others\":[{\"t\":\"<phrase>\",\"l\":\"en|uz|ru|tr|ko\"}]}";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Other {
@@ -36,6 +47,45 @@ pub struct Other {
 pub struct Analysis {
     pub main: String,
     pub others: Vec<Other>,
+}
+
+/// Til belgisi: `{en:Good morning}`. Belgilangan joy shu tilda, qolgan matn o'zbekcha o'qiladi.
+static MARK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\{(uz|en|ru|tr|ko):([^{}]*)\}").unwrap());
+
+pub fn has_marks(text: &str) -> bool {
+    MARK.is_match(text)
+}
+
+/// Belgilarsiz matn (o'quvchiga ko'rsatiladi)
+pub fn strip_marks(text: &str) -> String {
+    MARK.replace_all(text, "$2").into_owned()
+}
+
+/// Matnda belgilangan iboralar sarlavhada ham uchrasa, u yerda ham belgilanadi
+pub fn mark_title(title: &str, content: &str) -> String {
+    let mut marks: Vec<(String, &str)> = MARK
+        .captures_iter(content)
+        .map(|c| (c.get(2).map_or("", |m| m.as_str()).trim().trim_matches(|x: char| !x.is_alphanumeric()).to_string(), c.get(1).map_or("en", |m| m.as_str())))
+        .filter(|(p, _)| !p.is_empty())
+        .collect();
+    marks.sort_by_key(|(p, _)| std::cmp::Reverse(p.chars().count()));
+    if marks.is_empty() || has_marks(title) {
+        return title.to_string();
+    }
+    let pattern = marks.iter().map(|(p, _)| regex::escape(p)).collect::<Vec<_>>().join("|");
+    let Ok(re) = regex::Regex::new(&format!(r"(?i)\b(?:{pattern})\b")) else { return title.to_string() };
+    re.replace_all(title, |c: &regex::Captures| {
+        let found = &c[0];
+        let lang = marks.iter().find(|(p, _)| p.to_lowercase() == found.to_lowercase()).map_or("en", |m| m.1);
+        format!("{{{lang}:{found}}}")
+    })
+    .into_owned()
+}
+
+/// AI javobi faqat belgi qo'ygan bo'lsa `true`: so'zlar va ularning tartibi o'zgarmagan
+pub fn same_words(original: &str, marked: &str) -> bool {
+    let words = |s: &str| strip_marks(s).split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    words(original) == words(marked)
 }
 
 /// O'qiladigan matn: sarlavha alohida abzats + dars matni (qator oxiridagi bo'sh joylar va ortiqcha bo'sh qatorlarsiz)
@@ -173,7 +223,7 @@ fn squash(s: &str) -> String {
 /// Bo'laklar natijasini birlashtiradi: asosiy til — belgilar bo'yicha ko'pchilik; iboralar — takrorlarsiz,
 /// matnda haqiqatan bor va asosiy tilga teng emas.
 pub fn merge(parts: &[(usize, Analysis)], full_text: &str) -> Analysis {
-    let mut weight = [0usize; 3];
+    let mut weight = [0usize; LANGS.len()];
     for (chars, a) in parts {
         if let Some(i) = LANGS.iter().position(|l| *l == a.main) {
             weight[i] += chars;
@@ -184,7 +234,7 @@ pub fn merge(parts: &[(usize, Analysis)], full_text: &str) -> Analysis {
     } else {
         // teng bo'lsa — uz (tartib: uz, en, ru)
         let mut best = 0;
-        for i in 1..3 {
+        for i in 1..LANGS.len() {
             if weight[i] > weight[best] {
                 best = i;
             }
@@ -219,6 +269,23 @@ pub fn merge(parts: &[(usize, Analysis)], full_text: &str) -> Analysis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_marks() {
+        let t = "{en:Good morning} — xayrli tong. {en:Node.js}'da yozamiz.";
+        assert!(has_marks(t) && !has_marks("oddiy {matn}"));
+        assert_eq!(strip_marks(t), "Good morning — xayrli tong. Node.js'da yozamiz.");
+        assert_eq!(mark_title("Good morning darsi, node.js", t), "{en:Good morning} darsi, {en:node.js}");
+        assert_eq!(mark_title("Salom", t), "Salom");
+        assert!(same_words("Good morning — xayrli tong.", "{en:Good morning} — xayrli tong."));
+        assert!(!same_words("Good morning — xayrli tong.", "{en:Good evening} — xayrli tong."));
+    }
+
+    #[test]
+    fn course_hint_and_new_languages() {
+        assert!(course_hint(Some("tr")).contains("{tr:...}") && course_hint(None).is_empty() && course_hint(Some("uz")).is_empty());
+        assert_eq!(strip_marks("{ko:안녕} — salom, {tr:merhaba}."), "안녕 — salom, merhaba.");
+    }
 
     #[test]
     fn prepare_text_puts_title_first_and_tidies_lines() {

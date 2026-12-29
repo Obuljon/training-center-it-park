@@ -18,7 +18,8 @@ from typing import Protocol
 import audio_io as aio
 from textplan import CodeBlock, Sentence
 
-DEFAULT_VOICES = {"uz": "uz-UZ-MadinaNeural", "en": "en-US-AriaNeural", "ru": "ru-RU-SvetlanaNeural"}
+DEFAULT_VOICES = {"uz": "uz-UZ-MadinaNeural", "en": "en-US-AriaNeural", "ru": "ru-RU-SvetlanaNeural",
+                  "tr": "tr-TR-EmelNeural", "ko": "ko-KR-SunHiNeural"}
 GAP_SENTENCE_MS = 450
 GAP_PARAGRAPH_MS = 900
 MS = aio.RATE / 1000

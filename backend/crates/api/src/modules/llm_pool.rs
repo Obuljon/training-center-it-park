@@ -113,10 +113,26 @@ where
 /// Oddiy (vositasiz) so'rov, owner kalitlari navbati bilan — fon vazifalari uchun
 pub async fn complete(st: &AppState, system: &str, msgs: &[llm::Msg]) -> Result<String, llm::Error> {
     let keys = candidates(st, None, None).await;
-    failover(&st.pool, &keys, 0, |k| async move {
+    complete_with_keys(st, &keys, system, msgs).await
+}
+
+/// Berilgan kalitlar (masalan, bitta markazniki) navbati bilan
+pub async fn complete_with_keys(st: &AppState, keys: &[ChatLlm], system: &str, msgs: &[llm::Msg]) -> Result<String, llm::Error> {
+    complete_sized(st, keys, system, msgs, 1024).await
+}
+
+/// Xuddi shunday, javob uzunligi tanlanadi (dars matnini yozish kabi uzun javoblar uchun)
+pub async fn complete_sized(
+    st: &AppState,
+    keys: &[ChatLlm],
+    system: &str,
+    msgs: &[llm::Msg],
+    max_tokens: u32,
+) -> Result<String, llm::Error> {
+    failover(&st.pool, keys, 0, |k| async move {
         let url = llm::endpoint_url(k.provider, k.endpoint.as_deref(), &k.model);
         let http = llm::guarded_client(&url).await?;
-        llm::complete_with(&http, &url, k.provider, &k.key, &k.model, Some(system), msgs).await
+        llm::complete_sized(&http, &url, k.provider, &k.key, &k.model, Some(system), msgs, max_tokens).await
     })
     .await
     .map(|(_, t)| t)

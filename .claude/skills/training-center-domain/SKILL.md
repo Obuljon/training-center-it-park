@@ -158,6 +158,12 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 - Ochiq suratga faqat xodim va kurs rasmi kiradi — **o'quvchi surati yoki hujjat bu yerga qo'yilmaydi**.
 - Hali yo'q: Word/PDF saqlash, ishlatilmay qolgan suratlarni tozalash.
 
+- **Til belgilari:** matnda `{en:...}` / `{ru:...}` bo'lsa AI tahlili ishlatilmaydi — belgilangan joy shu tilda, qolgani o'zbekcha o'qiladi (`domain/audio.rs`, `tts/textplan.py`); o'quvchiga belgisiz matn beriladi. «AI yordamchi» (`POST /groups/{id}/plan/assist`, `modules/lesson_assist.rs`) belgilarni markaz (tenant) kalitlari bilan qo'yadi; so'zlar o'zgargan javob rad etiladi.
+
+- **Dars yozuvchi chat** (`modules/lesson_chat.rs`, `GET/POST /groups/{id}/plan/{position}/chat`): o'qituvchi matn ostida so'rov yozadi, AI faqat joriy dars nomi+matnini ko'radi va yangi matn qaytaradi (bazaga o'zi yozmaydi — o'qituvchi saqlaydi; panelda "Qaytarish"). Tarix `lesson_chat_messages` da har dars uchun; reja qayta saqlanganda darsga ergashadi (`moved`).
+
+- **Til kurslari:** `courses.study_language` (en, ru, tr, ko yoki bo'sh) — chat va talaffuz yordamchisi shu tilni biladi (`domain/audio.rs::course_hint`). Audio tillari: uz, en, ru, tr, ko; koreys va kirill belgisiz ham yozuvidan taniladi, turkcha faqat `{tr:...}` yoki AI tahlili bilan. Turk/koreys gapida raqamni ovozning o'zi o'qiydi.
+
 ## To'lovlar (`modules/payments.rs`)
 
 - Faqat owner/admin/manager (`STAFF`); o'qituvchi va o'quvchi ko'rmaydi. Alohida "kassir" roli yo'q.

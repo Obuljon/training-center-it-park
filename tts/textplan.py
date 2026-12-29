@@ -11,10 +11,11 @@ from dataclasses import dataclass, field
 
 from numwords import PERCENT, number_words, uz_ordinal
 
-LANGS = ("uz", "en", "ru")
+LANGS = ("uz", "en", "ru", "tr", "ko")
 YEAR_SUFFIXES = {"yil", "yilda", "yilgi", "yildan", "yilning"}
 APOS = "'ʻ’`"
 _CYR = re.compile(r"[а-яёА-ЯЁўқғҳЎҚҒҲ]")
+_HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]")
 _DIGIT = re.compile(r"\d")
 _WORD = re.compile(r"\w")
 
@@ -44,6 +45,32 @@ class Sentence:
 class CodeBlock:
     text: str
     para: int
+
+
+# Til belgisi: {en:Good morning}. Har so'z boshiga til, oxiriga tugash belgisi qo'yiladi —
+# shunda gaplarga bo'lish belgini uzib yubormaydi.
+_MARK = re.compile(r"\{(uz|en|ru|tr|ko):([^{}]*)\}")
+_OPEN = {"uz": "\ue001", "en": "\ue002", "ru": "\ue003", "tr": "\ue004", "ko": "\ue005"}
+_LANG_OF = {v: k for k, v in _OPEN.items()}
+_CLOSE = "\ue000"
+_MARKED = re.compile("([\ue001-\ue005])(.*?)\ue000")
+
+
+def encode_marks(text: str) -> str:
+    return _MARK.sub(lambda m: re.sub(r"\S+", lambda w: _OPEN[m.group(1)] + w.group() + _CLOSE, m.group(2)), text)
+
+
+def marked_token(tok: str) -> Token:
+    """Belgilangan so'z; belgidan keyingi qo'shimcha (Node.js'da) o'zbekcha o'qiladi"""
+    m = _MARKED.search(tok)
+    lang, inner = _LANG_OF[m.group(1)], m.group(2)
+    pre, post = tok[: m.start()], tok[m.end() :]
+    clean = pre + inner + post
+    say = _speak_inline(pre + inner, lang) if _DIGIT.search(inner) else pre + inner
+    suffix = post.lstrip(APOS)
+    if _WORD.search(suffix):
+        return Token(clean, [Part(lang, say), Part("uz", suffix)], why="belgilangan")
+    return Token(clean, [Part(lang, say + post)], why="belgilangan")
 
 
 def normalize(text: str) -> str:
@@ -105,7 +132,7 @@ def _lines_to_units(par: str) -> list[str]:
 def split_sentences(par: str) -> list[str]:
     out: list[str] = []
     for unit in _lines_to_units(par):
-        out += [s.strip() for s in re.split(r"(?<=[.!?…])\s+(?=[A-ZА-ЯЁŎ\d\"«(])", unit) if s.strip()]
+        out += [s.strip() for s in re.split(r"(?<=[.!?…])\s+(?=[A-ZА-ЯЁŎÇĞİÖŞÜ\uac00-\ud7a3\d\"«(\ue001-\ue005])", unit) if s.strip()]
     return out
 
 
@@ -164,8 +191,14 @@ class Matcher:
 
 # ---------------------------------------------------------------- raqamlar
 
+# Turk va koreys ovozlari raqamni o'zi to'g'ri o'qiydi (koreyschada ikki xil sanoq tizimi bor)
+NATIVE_DIGITS = ("tr", "ko")
+
+
 def _speak_inline(tok: str, lang: str) -> str:
     """ES6, HTTP/2 kabi aralash token: raqam guruhlarini so'zga aylantiradi"""
+    if lang in NATIVE_DIGITS:
+        return tok
     out = re.sub(r"\d+(?:[.,]\d+)?", lambda m: " " + number_words(m.group(), lang) + " ", tok)
     return re.sub(r"\s+([.,:;!?])", r"\1", out).strip()
 
@@ -174,6 +207,8 @@ _NUM = re.compile(r"^(\d+(?:[.,]\d+)?)(%?)(?:-([A-Za-z'ʻ’]+))?([.,:;!?]*)$")
 
 
 def speak_number(tok: str, lang: str) -> str:
+    if lang in NATIVE_DIGITS:
+        return tok
     m = _NUM.match(tok)
     if not m:
         return _speak_inline(tok, lang)
@@ -191,12 +226,23 @@ def speak_number(tok: str, lang: str) -> str:
 
 # ---------------------------------------------------------------- gap
 
+def _script_lang(tok: str, latin: str) -> str:
+    """Belgisiz so'z tili: yozuvidan (koreys, kirill) yoki lotin yozuvidagi asosiy til"""
+    if _HANGUL.search(tok):
+        return "ko"
+    return "ru" if _CYR.search(tok) else latin
+
+
 def build_sentence(text: str, matcher: Matcher, main: str, para: int) -> Sentence:
-    latin = main if main in ("uz", "en") else "uz"
+    latin = main if main in ("uz", "en", "tr") else "uz"
     toks = text.split()
     marks = matcher.mark(toks)
     tokens: list[Token] = []
     for t, mk in zip(toks, marks):
+        if _MARKED.search(t):
+            tokens.append(marked_token(t))
+            continue
+        t = re.sub("[\ue000-\ue005]", "", t)
         if not _WORD.search(t):
             tokens.append(Token(t))  # "—", "=", "..." : ekranda bor, ovozda yo'q
         elif _DIGIT.search(t):
@@ -213,14 +259,14 @@ def build_sentence(text: str, matcher: Matcher, main: str, para: int) -> Sentenc
             else:
                 tokens.append(Token(t, [Part(lang, t)]))
         else:
-            tokens.append(Token(t, [Part("ru" if _CYR.search(t) else latin, t)]))
+            tokens.append(Token(t, [Part(_script_lang(t, latin), t)]))
     base = _base_lang(tokens, latin)
     _resolve_numbers(tokens, base)
     return Sentence(tokens, base, para)
 
 
 def _base_lang(tokens: list[Token], default: str) -> str:
-    c = {"uz": 0, "en": 0, "ru": 0}
+    c = dict.fromkeys(LANGS, 0)
     for tk in tokens:
         if not tk.num:
             for p in tk.parts:
@@ -253,6 +299,8 @@ def plan(text: str, others: list[Other], main: str = "uz") -> list[Sentence | Co
     out: list[Sentence | CodeBlock] = []
     para = 0
     for kind, body in split_blocks(normalize(text)):
+        if kind == "text":
+            body = encode_marks(body)
         if kind == "code":
             if body.strip():
                 out.append(CodeBlock(body, para))

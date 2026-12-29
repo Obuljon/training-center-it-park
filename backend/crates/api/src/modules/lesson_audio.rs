@@ -408,7 +408,7 @@ async fn synthesize(st: &AppState, hash: &str, text: &str, an: &Analysis, voices
         .post(format!("{}/synthesize", st.cfg.audio.tts_url))
         .json(&json!({
             "job": hash, "text": text, "main": an.main, "others": others,
-            "voices": { "uz": voices.uz, "en": voices.en, "ru": voices.ru },
+            "voices": voices,
         }));
     if let Some(t) = &st.cfg.audio.tts_token {
         rq = rq.header("X-TTS-Token", t);
@@ -450,7 +450,17 @@ pub async fn run_job<A: Analyst>(st: &AppState, id: Uuid, analyst: &A) {
     let Some(text) = input else { return fail(st, id, "internal").await };
     let result = async {
         let chosen = voices::for_group(st, group_id).await.map_err(|_| "internal")?;
-        let an = analyse_text(analyst, &text).await?;
+        // Belgilangan matnda tillar aniq: AI tahlili kerak emas (va adashmaydi)
+        let (text, an) = if audio::has_marks(&text) {
+            let text = match text.split_once("\n\n") {
+                Some((title, body)) => format!("{}\n\n{body}", audio::mark_title(title, body)),
+                None => text.clone(),
+            };
+            (text, Analysis { main: "uz".into(), others: vec![] })
+        } else {
+            let an = analyse_text(analyst, &text).await?;
+            (text, an)
+        };
         synthesize(st, &hash, &text, &an, &chosen).await
     }
     .await;
@@ -686,12 +696,12 @@ mod tests {
         // tanlanmagan — standart ovozlar, hash eskicha
         let Queued::Started(id) = queue_item(&st, &w.teacher, w.group, &it, false, true).await.unwrap() else { panic!() };
         run_job(&st, id, &FakeAnalyst(Ok(GOOD.into()))).await;
-        assert_eq!(seen.lock().unwrap()[0]["voices"], json!({ "uz": "uz-UZ-MadinaNeural", "en": "en-US-AriaNeural", "ru": "ru-RU-SvetlanaNeural" }));
+        assert_eq!(seen.lock().unwrap()[0]["voices"], json!({ "uz": "uz-UZ-MadinaNeural", "en": "en-US-AriaNeural", "ru": "ru-RU-SvetlanaNeural", "tr": "tr-TR-EmelNeural", "ko": "ko-KR-SunHiNeural" }));
         let (_, hash): (String, String) = sqlx::query_as("SELECT status, text_hash FROM lesson_audio WHERE id = $1").bind(id).fetch_one(&db).await.unwrap();
         assert_eq!(hash, audio::content_hash("1-dars", "JavaScript dasturlash tilida 2 ta modul bor."));
 
         // faqat owner/admin tanlaydi; noto'g'ri yoki tilga mos kelmaydigan ovoz rad etiladi
-        let pick = |en: &str| VoicesInput { uz: None, en: Some(en.into()), ru: None };
+        let pick = |en: &str| VoicesInput { uz: None, en: Some(en.into()), ru: None, tr: None, ko: None };
         for u in [&w.teacher, &w.manager, &w.student] {
             assert!(matches!(voices::put(u.clone(), State(st.clone()), Json(pick("en-US-EmmaNeural"))).await, Err(AppError::Forbidden)));
             assert!(matches!(voices::get(u.clone(), State(st.clone())).await, Err(AppError::Forbidden)));

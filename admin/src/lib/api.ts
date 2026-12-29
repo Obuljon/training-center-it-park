@@ -216,6 +216,7 @@ export interface Course {
   total_lessons: number
   image_url: string | null
   is_published: boolean
+  study_language: StudyLang | null
   created_at: string
 }
 
@@ -363,7 +364,7 @@ export interface AudioOverview {
 
 export interface AudioWord {
   w: string
-  lang: "uz" | "en" | "ru"
+  lang: VoiceLang
   /** boshlanish / tugash, millisekund */
   s: number
   e: number
@@ -754,7 +755,9 @@ export interface NotificationsStatus {
 }
 
 /** Dars audiosi ovozlari (backend `domain::voices`) */
-export type VoiceLang = "uz" | "en" | "ru"
+export type VoiceLang = "uz" | "en" | "ru" | "tr" | "ko"
+/** Kursda o'rgatiladigan til */
+export type StudyLang = Exclude<VoiceLang, "uz">
 export interface TtsVoice {
   id: string
   lang: VoiceLang

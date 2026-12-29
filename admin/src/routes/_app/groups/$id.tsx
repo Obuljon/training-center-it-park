@@ -50,12 +50,15 @@ import { useT } from "@/i18n"
 import { auth, isStaff } from "@/lib/auth"
 import { hhmm, useFmt } from "@/lib/format"
 
-export const Route = createFileRoute("/_app/groups/$id")({ component: GroupPage })
+export const Route = createFileRoute("/_app/groups/$id")({
+  validateSearch: (s: Record<string, unknown>): { tab?: "plan" } => (s.tab === "plan" ? { tab: "plan" } : {}),
+ component: GroupPage })
 
 function GroupPage() {
   const t = useT()
   const { date, weekDays } = useFmt()
   const { id } = Route.useParams()
+  const { tab } = Route.useSearch()
   const qc = useQueryClient()
   const staff = isStaff(auth.getUser()?.role)
   const group = useQuery({ queryKey: ["group", id], queryFn: () => api.get<Group>(`/groups/${id}`).then((r) => r.data) })
@@ -204,7 +207,7 @@ function GroupPage() {
         </Field>
       )}
 
-      <Tabs defaultValue="students">
+      <Tabs defaultValue={tab ?? "students"}>
         <TabsList>
           <TabsTrigger value="students">{t.groups.tabStudents}</TabsTrigger>
           <TabsTrigger value="lessons">{t.groups.tabLessons(lessons.data?.length ?? 0)}</TabsTrigger>

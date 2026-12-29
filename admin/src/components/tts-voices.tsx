@@ -13,8 +13,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { api, errorMessage, type TtsVoice, type VoiceLang, type VoiceSettings } from "@/lib/api"
 
-const LANGS: VoiceLang[] = ["uz", "en", "ru"]
-const HELP = { uz: "voiceUz", en: "voiceEn", ru: "voiceRu" } as const
+const LANGS: VoiceLang[] = ["uz", "en", "ru", "tr", "ko"]
+const HELP = { uz: "voiceUz", en: "voiceEn", ru: "voiceRu", tr: "voiceTr", ko: "voiceKo" } as const
 
 /** "en-GB-OliverNeural" -> "Oliver (GB)" */
 function voiceName(id: string): string {

@@ -35,7 +35,11 @@ SAMPLE_TEXT = {
     "uz": "Assalomu alaykum! Bugungi darsimizga xush kelibsiz. Keling, birga o'rganamiz.",
     "en": "Hello! Welcome to today's lesson. Let's learn something new together.",
     "ru": "Здравствуйте! Добро пожаловать на сегодняшний урок. Давайте учиться вместе.",
+    "tr": "Merhaba! Bugünkü dersimize hoş geldiniz. Haydi birlikte öğrenelim.",
+    "ko": "안녕하세요! 오늘 수업에 오신 것을 환영합니다. 함께 배워 봅시다.",
 }
+
+Lang = Literal["uz", "en", "ru", "tr", "ko"]
 
 
 def _auth(x_tts_token: str = Header(default="")) -> None:
@@ -45,25 +49,27 @@ def _auth(x_tts_token: str = Header(default="")) -> None:
 
 class OtherIn(BaseModel):
     text: str = Field(min_length=1, max_length=300)
-    lang: Literal["uz", "en", "ru"]
+    lang: Lang
 
 
 class Voices(BaseModel):
     uz: str | None = Field(default=None, pattern=VOICE_RE)
     en: str | None = Field(default=None, pattern=VOICE_RE)
     ru: str | None = Field(default=None, pattern=VOICE_RE)
+    tr: str | None = Field(default=None, pattern=VOICE_RE)
+    ko: str | None = Field(default=None, pattern=VOICE_RE)
 
 
 class SynthIn(BaseModel):
     job: str = Field(pattern=r"^[a-f0-9]{64}$")
     text: str = Field(min_length=1)
-    main: Literal["uz", "en", "ru"] = "uz"
+    main: Lang = "uz"
     others: list[OtherIn] = Field(default_factory=list, max_length=3000)
     voices: Voices = Field(default_factory=Voices)
 
 
 class SampleIn(BaseModel):
-    lang: Literal["uz", "en", "ru"]
+    lang: Lang
     voice: str = Field(pattern=VOICE_RE)
 
 

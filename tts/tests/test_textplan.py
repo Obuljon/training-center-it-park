@@ -152,3 +152,24 @@ def test_paragraph_index_changes():
 def test_matcher_ignores_empty_and_bad_lang():
     m = Matcher([Other("", "en"), Other("x", "zz")])
     assert m.phrases == []
+
+
+def test_language_marks_win_and_are_hidden():
+    text = "{en:Good morning. How are you?} — xayrli tong. {en:Node.js}'da ishlaymiz, on kishi."
+    words = [(t.text, [(p.lang, p.say) for p in t.parts]) for s in plan(text, []) for t in s.tokens]
+    assert [w for w, _ in words][:3] == ["Good", "morning.", "How"]
+    d = dict(words)
+    assert d["morning."] == [("en", "morning.")]
+    assert d["tong."] == [("uz", "tong.")]
+    assert d["Node.js'da"] == [("en", "Node.js"), ("uz", "da")]
+    assert d["on"] == [("uz", "on")]
+    assert not any(ch in w for w in d for ch in "{}\ue000\ue002")
+
+
+def test_turkish_and_korean():
+    text = "{tr:Kaç yaşındasın?} — yoshing nechada. 안녕하세요 — salom. {ko:3개} bor."
+    d = {t.text: [(p.lang, p.say) for p in t.parts] for s in plan(text, []) for t in s.tokens}
+    assert d["Kaç"] == [("tr", "Kaç")]
+    assert d["안녕하세요"] == [("ko", "안녕하세요")]
+    assert d["3개"] == [("ko", "3개")]
+    assert d["salom."] == [("uz", "salom.")]

@@ -20,7 +20,9 @@ pub mod faq;
 pub mod files;
 pub mod groups;
 pub mod leads;
+pub mod lesson_assist;
 pub mod lesson_audio;
+pub mod lesson_chat;
 pub mod lesson_plan;
 pub mod lessons;
 pub mod llm_keys;
@@ -116,6 +118,9 @@ pub fn router() -> Router<AppState> {
             post(lesson_plan::extract).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         // dars audiosi: yaratish (staff/o'qituvchi) va tinglash (o'quvchi ham)
+        // AI yordamchi: talaffuz uchun til belgilarini qo'yadi
+        .route("/groups/{id}/plan/assist", post(lesson_assist::assist))
+        .route("/groups/{id}/plan/{position}/chat", get(lesson_chat::history).post(lesson_chat::send))
         .route("/groups/{id}/plan/audio", get(lesson_audio::overview).post(lesson_audio::generate_all))
         .route("/groups/{id}/plan/{position}/audio", post(lesson_audio::generate))
         .route("/lesson-audio/{id}", get(lesson_audio::detail))

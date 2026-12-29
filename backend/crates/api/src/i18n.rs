@@ -73,6 +73,16 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    ("O'rgatiladigan til ro'yxatda yo'q", "Изучаемый язык не из списка", "The studied language is not in the list"),
+    ("Dars raqami noto'g'ri", "Неверный номер урока", "Invalid lesson number"),
+    ("AI javobi uzilib qoldi. So'rovni qisqaroq qismlarga bo'ling", "Ответ ИИ оборвался. Разделите запрос на части", "The AI answer was cut off. Split your request into smaller parts"),
+    ("So'rovni yozing (2000 belgigacha)", "Напишите запрос (до 2000 символов)", "Write your request (up to 2000 characters)"),
+    ("AI matnni o'zgartirib yubordi. Qayta urinib ko'ring", "ИИ изменил текст. Попробуйте ещё раз", "The AI changed the text. Try again"),
+    ("Dars matni bo'sh", "Текст урока пуст", "The lesson text is empty"),
+    ("Matn juda uzun. Darsni ikki qismga bo'ling", "Текст слишком длинный. Разделите урок на две части", "The text is too long. Split the lesson in two"),
+    ("Juda ko'p so'rov. Bir daqiqadan so'ng urinib ko'ring", "Слишком много запросов. Повторите через минуту", "Too many requests. Try again in a minute"),
+    ("AI kalit sozlanmagan. Menejer yoki admin Sozlamalarda API kalit qo'shishi kerak", "ИИ-ключ не настроен. Менеджер или админ должен добавить API-ключ в настройках", "No AI key is set up. A manager or admin must add an API key in Settings"),
+    ("AI javob bermadi. Birozdan so'ng qayta urinib ko'ring", "ИИ не ответил. Попробуйте чуть позже", "The AI did not respond. Try again shortly"),
     ("Davom etishdan oldin emailingizni tasdiqlang", "Прежде чем продолжить, подтвердите email", "Confirm your email before continuing"),
     ("Kod noto'g'ri", "Неверный код", "Wrong code"),
     ("Kod muddati tugagan. Qaytadan urinib ko'ring", "Срок действия кода истёк. Попробуйте ещё раз", "The code has expired. Try again"),
@@ -727,6 +737,8 @@ mod tests {
             include_str!("modules/groups.rs"),
             include_str!("modules/leads.rs"),
             include_str!("modules/lesson_audio.rs"),
+            include_str!("modules/lesson_assist.rs"),
+            include_str!("modules/lesson_chat.rs"),
             include_str!("modules/lesson_plan.rs"),
             include_str!("modules/lessons.rs"),
             include_str!("modules/notifications.rs"),

@@ -334,25 +334,8 @@ function PlayerBody({ audioId, detail, url, autoPlay }: { audioId: string; detai
   )
 }
 
-/** Dars audiosini tinglash oynasi: matn, o'qilayotgan so'z belgilanadi, pauza va davom ettirish */
-export function LessonAudioPlayer({
-  audioId,
-  title,
-  onClose,
-  autoPlay,
-}: {
-  audioId: string | null
-  title: string
-  onClose: () => void
-  /** Ochilishi bilan o'qib berish boshlanadi */
-  autoPlay?: boolean
-}) {
-  const t = useT()
-  // Oyna yopilayotganda (chiqish animatsiyasi) kontent o'zgarib ketmasin: oxirgi audio saqlanadi
-  const last = useRef<{ id: string; title: string } | null>(null)
-  if (audioId) last.current = { id: audioId, title }
-  const shownId = audioId ?? last.current?.id ?? null
-  const shownTitle = audioId ? title : (last.current?.title ?? "")
+/** Audio matni va faylini yuklaydi */
+function useAudioData(shownId: string | null) {
   const enabled = shownId != null
   const detail = useQuery({
     queryKey: ["audio-detail", shownId],
@@ -376,7 +359,57 @@ export function LessonAudioPlayer({
     return () => URL.revokeObjectURL(u)
   }, [file.data])
 
-  const failed = detail.isError || file.isError
+  return { detail: detail.data, url, failed: detail.isError || file.isError }
+}
+
+function AudioContent({ audioId, data, autoPlay }: { audioId: string | null; data: ReturnType<typeof useAudioData>; autoPlay?: boolean }) {
+  const t = useT()
+  if (data.failed)
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{t.audio.player.loadFailed}</AlertDescription>
+      </Alert>
+    )
+  if (!data.detail || !data.url || !audioId)
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner />
+        {t.audio.player.loading}
+      </div>
+    )
+  return <PlayerBody key={audioId} audioId={audioId} detail={data.detail} url={data.url} autoPlay={autoPlay} />
+}
+
+/** Sahifa ichidagi pleer: matn katta maydonda, o'qilayotgan so'z belgilanadi */
+export function LessonAudioInline({ audioId, autoPlay }: { audioId: string; autoPlay?: boolean }) {
+  const data = useAudioData(audioId)
+  return (
+    <div className="flex h-[75svh] flex-col gap-4">
+      <AudioContent audioId={audioId} data={data} autoPlay={autoPlay} />
+    </div>
+  )
+}
+
+/** Dars audiosini tinglash oynasi: matn, o'qilayotgan so'z belgilanadi, pauza va davom ettirish */
+export function LessonAudioPlayer({
+  audioId,
+  title,
+  onClose,
+  autoPlay,
+}: {
+  audioId: string | null
+  title: string
+  onClose: () => void
+  /** Ochilishi bilan o'qib berish boshlanadi */
+  autoPlay?: boolean
+}) {
+  const t = useT()
+  // Oyna yopilayotganda (chiqish animatsiyasi) kontent o'zgarib ketmasin: oxirgi audio saqlanadi
+  const last = useRef<{ id: string; title: string } | null>(null)
+  if (audioId) last.current = { id: audioId, title }
+  const shownId = audioId ?? last.current?.id ?? null
+  const shownTitle = audioId ? title : (last.current?.title ?? "")
+  const data = useAudioData(shownId)
   return (
     <Dialog open={audioId != null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-3xl">
@@ -387,18 +420,7 @@ export function LessonAudioPlayer({
           </DialogTitle>
           <DialogDescription>{t.audio.player.desc}</DialogDescription>
         </DialogHeader>
-        {failed ? (
-          <Alert variant="destructive">
-            <AlertDescription>{t.audio.player.loadFailed}</AlertDescription>
-          </Alert>
-        ) : !detail.data || !url || !shownId ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner />
-            {t.audio.player.loading}
-          </div>
-        ) : (
-          <PlayerBody key={shownId} audioId={shownId} detail={detail.data} url={url} autoPlay={autoPlay} />
-        )}
+        <AudioContent audioId={shownId} data={data} autoPlay={autoPlay} />
       </DialogContent>
     </Dialog>
   )

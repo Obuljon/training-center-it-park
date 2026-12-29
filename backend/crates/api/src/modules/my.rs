@@ -66,7 +66,9 @@ pub async fn lessons(user: AuthUser, State(st): State<AppState>) -> AppResult<Js
     .bind(&ids)
     .fetch_all(&st.db)
     .await?;
-    for l in all {
+    for mut l in all {
+        // Til belgilari ({en:...}) faqat ovoz uchun — o'quvchiga toza matn
+        l.content = l.content.map(|c| crate::domain::audio::strip_marks(&c));
         if let Some(g) = groups.iter_mut().find(|g| g.id == l.group_id) {
             g.missed += usize::from(l.attendance.as_deref() == Some("absent"));
             g.lessons.push(l);

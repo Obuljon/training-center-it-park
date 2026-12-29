@@ -5,11 +5,16 @@
 
 use serde::Serialize;
 
-pub const LANGS: [&str; 3] = ["uz", "en", "ru"];
+pub const LANGS: [&str; 5] = ["uz", "en", "ru", "tr", "ko"];
 
 /// Standart ovozlar (`tts/render.py` dagi `DEFAULT_VOICES` bilan bir xil)
-pub const DEFAULTS: [(&str, &str); 3] =
-    [("uz", "uz-UZ-MadinaNeural"), ("en", "en-US-AriaNeural"), ("ru", "ru-RU-SvetlanaNeural")];
+pub const DEFAULTS: [(&str, &str); 5] = [
+    ("uz", "uz-UZ-MadinaNeural"),
+    ("en", "en-US-AriaNeural"),
+    ("ru", "ru-RU-SvetlanaNeural"),
+    ("tr", "tr-TR-EmelNeural"),
+    ("ko", "ko-KR-SunHiNeural"),
+];
 
 #[derive(Debug, Serialize)]
 pub struct Voice {
@@ -43,6 +48,10 @@ pub const CATALOG: &[Voice] = &[
     v("en-GB-OliverNeural", "en", "male", &["friendly", "positive", "british"]),
     v("ru-RU-SvetlanaNeural", "ru", "female", &["friendly", "positive"]),
     v("ru-RU-DmitryNeural", "ru", "male", &["friendly", "positive"]),
+    v("tr-TR-EmelNeural", "tr", "female", &["friendly", "positive"]),
+    v("tr-TR-AhmetNeural", "tr", "male", &["friendly", "positive"]),
+    v("ko-KR-SunHiNeural", "ko", "female", &["friendly", "positive"]),
+    v("ko-KR-InJoonNeural", "ko", "male", &["friendly", "positive"]),
 ];
 
 pub fn is_valid(lang: &str, voice: &str) -> bool {
@@ -59,11 +68,13 @@ pub struct Voices {
     pub uz: String,
     pub en: String,
     pub ru: String,
+    pub tr: String,
+    pub ko: String,
 }
 
 impl Default for Voices {
     fn default() -> Self {
-        Self { uz: default_for("uz").into(), en: default_for("en").into(), ru: default_for("ru").into() }
+        Self { uz: default_for("uz").into(), en: default_for("en").into(), ru: default_for("ru").into(), tr: default_for("tr").into(), ko: default_for("ko").into() }
     }
 }
 
@@ -79,6 +90,8 @@ impl Voices {
                 "uz" => out.uz = voice.clone(),
                 "en" => out.en = voice.clone(),
                 "ru" => out.ru = voice.clone(),
+                "tr" => out.tr = voice.clone(),
+                "ko" => out.ko = voice.clone(),
                 _ => {}
             }
         }
@@ -87,7 +100,16 @@ impl Voices {
 
     /// Audio hash'iga qo'shiladigan imzo. Hammasi standart bo'lsa — `None` (eski audiolar o'zgarmaydi).
     pub fn signature(&self) -> Option<String> {
-        (*self != Self::default()).then(|| format!("uz={};en={};ru={}", self.uz, self.en, self.ru))
+        (*self != Self::default()).then(|| {
+            let mut sig = format!("uz={};en={};ru={}", self.uz, self.en, self.ru);
+            // Turk va koreys faqat o'zgartirilgan bo'lsa qo'shiladi: avval yaratilgan audiolar eskirmasin
+            for (lang, voice) in [("tr", &self.tr), ("ko", &self.ko)] {
+                if voice != default_for(lang) {
+                    sig.push_str(&format!(";{lang}={voice}"));
+                }
+            }
+            sig
+        })
     }
 }
 

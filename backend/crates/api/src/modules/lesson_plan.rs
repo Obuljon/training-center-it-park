@@ -50,6 +50,14 @@ pub struct PlanInput {
     pub items: Vec<PlanItemInput>,
 }
 
+/// Guruh kursida o'rgatiladigan til
+pub(crate) async fn study_language(st: &AppState, group_id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT c.study_language FROM groups g JOIN courses c ON c.id = g.course_id WHERE g.id = $1")
+        .bind(group_id)
+        .fetch_one(&st.db)
+        .await?)
+}
+
 /// Guruhga kirish huquqi: tenant tekshiruvi + o'qituvchi faqat o'z guruhiga
 pub(crate) async fn ensure_access(st: &AppState, user: &AuthUser, group_id: Uuid) -> AppResult<()> {
     user.require(&[Role::Owner, Role::Admin, Role::Manager, Role::Teacher])?;
@@ -109,6 +117,13 @@ pub async fn put(
         rows.push((title.to_string(), it.content.trim().to_string(), source, file_name));
     }
     let mut tx = st.db.begin().await?;
+    let old: Vec<(String, String)> =
+        sqlx::query_as("SELECT title, content FROM lesson_plan_items WHERE group_id = $1 ORDER BY position")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
+    let new: Vec<(String, String)> = rows.iter().map(|(title, content, ..)| (title.clone(), content.clone())).collect();
+    crate::modules::lesson_chat::follow_plan(&mut tx, id, &crate::modules::lesson_chat::moved(&old, &new)).await?;
     sqlx::query("DELETE FROM lesson_plan_items WHERE group_id = $1")
         .bind(id)
         .execute(&mut *tx)

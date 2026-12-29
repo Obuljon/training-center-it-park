@@ -24,6 +24,7 @@ import { useFmt } from "@/lib/format"
 export const Route = createFileRoute("/_app/courses")({ component: Courses })
 
 const LEVELS = ["beginner", "intermediate", "advanced"] as const
+const STUDY_LANGS = ["none", "en", "ru", "tr", "ko"] as const
 
 function Courses() {
   const t = useT()
@@ -70,6 +71,7 @@ function Courses() {
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2 text-sm">
                 <Badge variant="secondary">{t.levels[c.level]}</Badge>
+                {c.study_language && <Badge variant="secondary">{t.courses.studyLangs[c.study_language]}</Badge>}
                 <Badge variant="secondary">{t.common.lessons(c.total_lessons)}</Badge>
                 <Badge variant="secondary">
                   {money(c.price)} / {t.common.perMonth}
@@ -101,6 +103,7 @@ type Form = {
   image_url: string
   is_published: boolean
   modules: { title: string; topics: string }[]
+  study_language: (typeof STUDY_LANGS)[number]
 }
 
 const empty: Form = {
@@ -114,6 +117,7 @@ const empty: Form = {
   image_url: "",
   is_published: false,
   modules: [{ title: "", topics: "" }],
+  study_language: "none",
 }
 
 function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
@@ -137,6 +141,7 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
         total_lessons: String(c.total_lessons),
         image_url: c.image_url ?? "",
         is_published: c.is_published,
+        study_language: c.study_language ?? "none",
         modules: c.modules.map((m) => ({ title: m.title, topics: m.topics.join(", ") })),
       })
       return c
@@ -150,6 +155,7 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
         price: Number(f!.price),
         total_lessons: Number(f!.total_lessons),
         image_url: f!.image_url || null,
+        study_language: f!.study_language === "none" ? null : f!.study_language,
         modules: f!.modules
           .filter((m) => m.title.trim())
           .map<CourseModule>((m) => ({
@@ -241,6 +247,22 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
                   {LEVELS.map((k) => (
                     <ToggleGroupItem key={k} value={k}>
                       {t.levels[k]}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </Field>
+              <Field>
+                <LabelInfo help={t.help.courseStudyLang}>{t.courses.studyLang}</LabelInfo>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  className="flex-wrap"
+                  value={f.study_language}
+                  onValueChange={(v) => v && set("study_language", v as Form["study_language"])}
+                >
+                  {STUDY_LANGS.map((k) => (
+                    <ToggleGroupItem key={k} value={k}>
+                      {t.courses.studyLangs[k]}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>

@@ -2,27 +2,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  FileTextIcon,
   PlusIcon,
   SaveIcon,
   Trash2Icon,
   UploadIcon,
+  Volume2Icon,
 } from "lucide-react"
+import { Link } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { InfoHint, LabelInfo } from "@/components/info-hint"
-import { AudioRow, AudioSummary, useLessonAudio } from "@/components/lesson-audio"
-import { LessonAudioPlayer } from "@/components/lesson-audio-player"
+import { InfoHint } from "@/components/info-hint"
+import { AudioSummary, useLessonAudio } from "@/components/lesson-audio"
 import { TableSkeleton } from "@/components/page"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldGroup } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import { useT } from "@/i18n"
 import { api, errorMessage, type PlanExtract, type PlanItem } from "@/lib/api"
 
@@ -51,10 +48,7 @@ export function LessonPlan({ groupId, totalLessons, canEdit }: { groupId: string
   const [items, setItems] = useState<Draft[]>([])
   const [dirty, setDirty] = useState(false)
   const importRef = useRef<HTMLInputElement>(null)
-  const attachRef = useRef<HTMLInputElement>(null)
-  const attachTo = useRef<string | null>(null)
-  const { overview, generate, generateAll } = useLessonAudio(groupId, true)
-  const [listening, setListening] = useState<{ id: string; title: string } | null>(null)
+  const { overview, generateAll } = useLessonAudio(groupId, true)
 
   useEffect(() => {
     if (data && !dirty) setItems(data.map(toDraft))
@@ -64,7 +58,6 @@ export function LessonPlan({ groupId, totalLessons, canEdit }: { groupId: string
     setItems(fn)
     setDirty(true)
   }
-  const patch = (key: string, p: Partial<Draft>) => change((cur) => cur.map((d) => (d.key === key ? { ...d, ...p } : d)))
   const move = (i: number, dir: -1 | 1) =>
     change((cur) => {
       const next = [...cur]
@@ -107,27 +100,6 @@ export function LessonPlan({ groupId, totalLessons, canEdit }: { groupId: string
     toast.success(t.plan.imported(r.lessons.length))
   }
 
-  /** Bitta darsga fayl matni: mavjud matn o'chmaydi, ostiga qo'shiladi */
-  const onAttach = async (file?: File) => {
-    const key = attachTo.current
-    if (!file || !key) return
-    const r = await extract.mutateAsync(file).catch(() => null)
-    if (!r) return
-    change((cur) =>
-      cur.map((d) =>
-        d.key === key
-          ? { ...d, content: d.content.trim() ? `${d.content.trim()}\n\n${r.text}` : r.text, source: r.source, file_name: r.file_name }
-          : d,
-      ),
-    )
-    toast.success(t.plan.attached(r.file_name))
-  }
-
-  const pickFile = (ref: React.RefObject<HTMLInputElement | null>, key?: string) => {
-    attachTo.current = key ?? null
-    ref.current?.click()
-  }
-
   if (isLoading) return <TableSkeleton rows={3} />
 
   return (
@@ -150,29 +122,24 @@ export function LessonPlan({ groupId, totalLessons, canEdit }: { groupId: string
                 e.target.value = ""
               }}
             />
-            <input
-              ref={attachRef}
-              type="file"
-              accept={ACCEPT}
-              className="hidden"
-              onChange={(e) => {
-                onAttach(e.target.files?.[0])
-                e.target.value = ""
-              }}
-            />
-            <Button type="button" variant="outline" disabled={extract.isPending} onClick={() => pickFile(importRef)}>
+            <Button type="button" variant="outline" disabled={extract.isPending} onClick={() => importRef.current?.click()}>
               {extract.isPending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}
               {t.plan.importFile}
             </Button>
             <InfoHint help={t.help.planImport} />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => change((cur) => [...cur, { key: newKey(), title: "", content: "", source: "manual", file_name: null }])}
-            >
-              <PlusIcon data-icon="inline-start" />
-              {t.plan.add}
-            </Button>
+            {dirty ? (
+              <Button type="button" variant="outline" disabled>
+                <PlusIcon data-icon="inline-start" />
+                {t.plan.add}
+              </Button>
+            ) : (
+              <Button variant="outline" asChild>
+                <Link to="/groups/$id/lessons/$position" params={{ id: groupId, position: String(items.length + 1) }}>
+                  <PlusIcon data-icon="inline-start" />
+                  {t.plan.add}
+                </Link>
+              </Button>
+            )}
             <Button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
               {save.isPending ? <Spinner data-icon="inline-start" /> : <SaveIcon data-icon="inline-start" />}
               {t.plan.save}
@@ -197,100 +164,47 @@ export function LessonPlan({ groupId, totalLessons, canEdit }: { groupId: string
           />
         )}
         {items.map((d, i) => (
-          <div key={d.key} className="flex flex-col gap-3 rounded-lg border p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">{t.plan.lessonNo(i + 1)}</Badge>
-              {d.file_name && (
-                <Badge variant="outline">
-                  <FileTextIcon data-icon="inline-start" />
-                  {d.file_name}
-                </Badge>
-              )}
-              {canEdit && (
-                <div className="ml-auto flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={extract.isPending}
-                    onClick={() => pickFile(attachRef, d.key)}
-                  >
-                    <UploadIcon data-icon="inline-start" />
-                    {t.plan.attachFile}
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={t.plan.moveUp} disabled={i === 0} onClick={() => move(i, -1)}>
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.plan.moveDown}
-                    disabled={i === items.length - 1}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.plan.remove}
-                    onClick={() => change((cur) => cur.filter((x) => x.key !== d.key))}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              )}
+          <div key={d.key} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
+            <Badge variant="secondary">{t.plan.lessonNo(i + 1)}</Badge>
+            <div className="min-w-40 flex-1">
+              <p className="text-sm font-medium">{d.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {t.plan.chars(d.content.length)}
+                {d.file_name && ` · ${d.file_name}`}
+              </p>
             </div>
-            <FieldGroup>
-              <Field>
-                <LabelInfo htmlFor={`pt-${d.key}`} help={t.help.planTitle}>
-                  {t.plan.titleLabel}
-                </LabelInfo>
-                <Input
-                  id={`pt-${d.key}`}
-                  maxLength={120}
-                  placeholder={t.plan.titlePlaceholder}
-                  value={d.title}
-                  disabled={!canEdit}
-                  onChange={(e) => patch(d.key, { title: e.target.value })}
-                />
-              </Field>
-              <Field>
-                <LabelInfo htmlFor={`pc-${d.key}`} help={t.help.planContent}>
-                  {t.plan.contentLabel}
-                </LabelInfo>
-                <Textarea
-                  id={`pc-${d.key}`}
-                  rows={5}
-                  placeholder={t.plan.contentPlaceholder}
-                  value={d.content}
-                  disabled={!canEdit}
-                  onChange={(e) => patch(d.key, { content: e.target.value })}
-                />
-              </Field>
-            </FieldGroup>
+            {!dirty && overview?.items[i]?.position === i + 1 && (
+              <Badge variant="outline">
+                <Volume2Icon data-icon="inline-start" />
+                {t.audio.status[overview.items[i].status]}
+              </Badge>
+            )}
             {dirty ? (
-              d.content.trim() && <p className="text-sm text-muted-foreground">{t.audio.saveFirst}</p>
+              <Button type="button" variant="outline" size="sm" disabled>
+                {t.plan.open}
+              </Button>
             ) : (
-              overview?.items[i]?.position === i + 1 && (
-                <AudioRow
-                  state={overview.items[i]}
-                  max={overview.max_chars}
-                  canEdit={canEdit}
-                  pending={generate.isPending && generate.variables?.position === i + 1}
-                  onGenerate={(force) => generate.mutate({ position: i + 1, force })}
-                  onListen={() => {
-                    const id = overview.items[i].audio_id
-                    if (id) setListening({ id, title: d.title || t.plan.lessonNo(i + 1) })
-                  }}
-                />
-              )
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/groups/$id/lessons/$position" params={{ id: groupId, position: String(i + 1) }}>
+                  {t.plan.open}
+                </Link>
+              </Button>
+            )}
+            {canEdit && (
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="ghost" size="icon" aria-label={t.plan.moveUp} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <ArrowUpIcon />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={t.plan.moveDown} disabled={i === items.length - 1} onClick={() => move(i, 1)}>
+                  <ArrowDownIcon />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={t.plan.remove} onClick={() => change((cur) => cur.filter((x) => x.key !== d.key))}>
+                  <Trash2Icon />
+                </Button>
+              </div>
             )}
           </div>
         ))}
-        <LessonAudioPlayer audioId={listening?.id ?? null} title={listening?.title ?? ""} onClose={() => setListening(null)} />
       </CardContent>
     </Card>
   )
