@@ -34,6 +34,7 @@ import { Route as AppStudentsIdRouteImport } from './routes/_app/students/$id'
 import { Route as AppStudentsNewRouteImport } from './routes/_app/students/new'
 import { Route as AppTeachersIndexRouteImport } from './routes/_app/teachers/index'
 import { Route as AppMyLessonsGroupIdLessonRouteImport } from './routes/_app/my-lessons/$groupId.$lesson'
+import { Route as AppSettingsApiKeysNewRouteImport } from './routes/_app/settings_.api-keys.new'
 import { Route as AppGroupsIdLessonsPositionRouteImport } from './routes/_app/groups/$id_.lessons.$position'
 
 const AppRoute = AppRouteImport.update({
@@ -161,6 +162,11 @@ const AppMyLessonsGroupIdLessonRoute =
     path: '/my-lessons/$groupId/$lesson',
     getParentRoute: () => AppRoute,
   } as any)
+const AppSettingsApiKeysNewRoute = AppSettingsApiKeysNewRouteImport.update({
+  id: '/settings_/api-keys/new',
+  path: '/settings/api-keys/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppGroupsIdLessonsPositionRoute =
   AppGroupsIdLessonsPositionRouteImport.update({
     id: '/groups/$id_/lessons/$position',
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/students/': typeof AppStudentsIndexRoute
   '/teachers/': typeof AppTeachersIndexRoute
   '/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/settings/api-keys/new': typeof AppSettingsApiKeysNewRoute
   '/groups/$id/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRoutesByTo {
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/students': typeof AppStudentsIndexRoute
   '/teachers': typeof AppTeachersIndexRoute
   '/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/settings/api-keys/new': typeof AppSettingsApiKeysNewRoute
   '/groups/$id/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRoutesById {
@@ -249,6 +257,7 @@ export interface FileRoutesById {
   '/_app/students/': typeof AppStudentsIndexRoute
   '/_app/teachers/': typeof AppTeachersIndexRoute
   '/_app/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/_app/settings_/api-keys/new': typeof AppSettingsApiKeysNewRoute
   '/_app/groups/$id_/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRouteTypes {
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/students/'
     | '/teachers/'
     | '/my-lessons/$groupId/$lesson'
+    | '/settings/api-keys/new'
     | '/groups/$id/lessons/$position'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/students'
     | '/teachers'
     | '/my-lessons/$groupId/$lesson'
+    | '/settings/api-keys/new'
     | '/groups/$id/lessons/$position'
   id:
     | '__root__'
@@ -333,6 +344,7 @@ export interface FileRouteTypes {
     | '/_app/students/'
     | '/_app/teachers/'
     | '/_app/my-lessons/$groupId/$lesson'
+    | '/_app/settings_/api-keys/new'
     | '/_app/groups/$id_/lessons/$position'
   fileRoutesById: FileRoutesById
 }
@@ -518,6 +530,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyLessonsGroupIdLessonRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/api-keys/new': {
+      id: '/_app/settings_/api-keys/new'
+      path: '/settings/api-keys/new'
+      fullPath: '/settings/api-keys/new'
+      preLoaderRoute: typeof AppSettingsApiKeysNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/groups/$id_/lessons/$position': {
       id: '/_app/groups/$id_/lessons/$position'
       path: '/groups/$id/lessons/$position'
@@ -552,6 +571,7 @@ interface AppRouteChildren {
   AppStudentsIndexRoute: typeof AppStudentsIndexRoute
   AppTeachersIndexRoute: typeof AppTeachersIndexRoute
   AppMyLessonsGroupIdLessonRoute: typeof AppMyLessonsGroupIdLessonRoute
+  AppSettingsApiKeysNewRoute: typeof AppSettingsApiKeysNewRoute
   AppGroupsIdLessonsPositionRoute: typeof AppGroupsIdLessonsPositionRoute
 }
 
@@ -579,6 +599,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStudentsIndexRoute: AppStudentsIndexRoute,
   AppTeachersIndexRoute: AppTeachersIndexRoute,
   AppMyLessonsGroupIdLessonRoute: AppMyLessonsGroupIdLessonRoute,
+  AppSettingsApiKeysNewRoute: AppSettingsApiKeysNewRoute,
   AppGroupsIdLessonsPositionRoute: AppGroupsIdLessonsPositionRoute,
 }
 

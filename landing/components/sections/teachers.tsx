@@ -52,12 +52,12 @@ export function Teachers({ t, teachers }: { t: Content["teachers"]; teachers: Te
         <p className="muted mt-3 text-lg">{t.lead}</p>
       </div>
       <div
-        className="marquee mt-10 pb-16 [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)] md:pb-20"
+        className="marquee mt-5 flow-root pb-16 [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)] md:pb-20"
         tabIndex={0}
         role="region"
         aria-label={t.title}
       >
-        <div className="marquee-track flex w-max animate-marquee gap-6 pr-6" style={{ animationDuration: duration }}>
+        <div className="marquee-track mt-5 flex w-max animate-marquee gap-6 pr-6" style={{ animationDuration: duration }}>
           <ul className="flex gap-6">
             {set.map((tc, i) => (
               <Card key={`${tc.id}-${i}`} tc={tc} role={t.role} />

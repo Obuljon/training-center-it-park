@@ -144,12 +144,50 @@ pub async fn list(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<
     user.require(MANAGERS)?;
     Ok(Json(
         sqlx::query_as(&format!(
-            "SELECT {COLS} FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1 ORDER BY provider, created_at"
+            "SELECT {COLS} FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1 ORDER BY priority, created_at, id"
         ))
         .bind(user.scope())
         .fetch_all(&st.db)
         .await?,
     ))
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Move {
+    Top,
+    Up,
+    Down,
+}
+
+#[derive(Deserialize)]
+pub struct MoveReq {
+    pub to: Move,
+}
+
+/// Kalitning navbatdagi o'rnini o'zgartiradi (o'z doirasi ichida)
+pub async fn reorder(user: AuthUser, State(st): State<AppState>, Path(id): Path<Uuid>, Json(r): Json<MoveReq>) -> AppResult<Json<Vec<KeyRow>>> {
+    user.require(MANAGERS)?;
+    let mut tx = st.db.begin().await?;
+    let mut ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1 ORDER BY priority, created_at, id FOR UPDATE",
+    )
+    .bind(user.scope())
+    .fetch_all(&mut *tx)
+    .await?;
+    let from = ids.iter().position(|x| *x == id).ok_or(AppError::NotFound("Kalit"))?;
+    let to = match r.to {
+        Move::Top => 0,
+        Move::Up => from.saturating_sub(1),
+        Move::Down => (from + 1).min(ids.len() - 1),
+    };
+    let moved = ids.remove(from);
+    ids.insert(to, moved);
+    for (n, key) in ids.iter().enumerate() {
+        sqlx::query("UPDATE api_keys SET priority = $2 WHERE id = $1").bind(key).bind(n as i32 + 1).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    list(user, State(st)).await
 }
 
 pub async fn create(user: AuthUser, State(st): State<AppState>, Json(r): Json<KeyCreate>) -> AppResult<Json<KeyRow>> {
@@ -171,9 +209,10 @@ pub async fn create(user: AuthUser, State(st): State<AppState>, Json(r): Json<Ke
     }
     // Provayderdagi birinchi kalit avtomatik default bo'ladi
     let row: KeyRow = sqlx::query_as(&format!(
-        "INSERT INTO api_keys (tenant_id, provider, label, secret, hint, is_default, is_free, updated_by, endpoint, model)
+        "INSERT INTO api_keys (tenant_id, provider, label, secret, hint, is_default, is_free, updated_by, endpoint, model, priority)
          VALUES ($1, $2, $3, $4, $5,
-                 NOT EXISTS (SELECT 1 FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1 AND provider = $2), $6, $7, $8, $9)
+                 NOT EXISTS (SELECT 1 FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1 AND provider = $2), $6, $7, $8, $9,
+                 (SELECT COALESCE(MAX(priority), 0) + 1 FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1))
          RETURNING {COLS}"
     ))
     .bind(user.scope())
@@ -592,5 +631,37 @@ mod tests {
         assert_eq!(left.key, "sk-ant-secret-1111");
         let l = list(a1, s()).await.unwrap().0;
         assert!(l.iter().find(|k| k.id == k1.id).unwrap().is_default);
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+    use crate::test_support as ts;
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn keys_move_within_own_scope(db: sqlx::PgPool) {
+        let admin = ts::person(&db, crate::auth::Role::Admin, "adm1").await;
+        let other = ts::person(&db, crate::auth::Role::Admin, "adm2").await;
+        let mut ids = Vec::new();
+        for (n, label) in ["a", "b", "c"].iter().enumerate() {
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO api_keys (tenant_id, provider, label, secret, hint, priority) VALUES ($1, 'groq', $2, 'x', '1234', $3) RETURNING id",
+            )
+            .bind(admin.id)
+            .bind(label)
+            .bind(n as i32 + 1)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+            ids.push(id);
+        }
+        let st = State(AppState::for_test_with(db, crate::config::Config::for_test()));
+        let move_to = |id: Uuid, to: Move| reorder(admin.clone(), st.clone(), Path(id), Json(MoveReq { to }));
+        let labels = |v: Json<Vec<KeyRow>>| v.0.into_iter().map(|k| k.label).collect::<Vec<_>>();
+        assert_eq!(labels(move_to(ids[2], Move::Top).await.unwrap()), ["c", "a", "b"]);
+        assert_eq!(labels(move_to(ids[2], Move::Down).await.unwrap()), ["a", "c", "b"]);
+        assert_eq!(labels(move_to(ids[0], Move::Up).await.unwrap()), ["a", "c", "b"], "birinchisi yuqoriga chiqmaydi");
+        assert!(reorder(other.clone(), st.clone(), Path(ids[0]), Json(MoveReq { to: Move::Top })).await.is_err(), "begona kalit");
     }
 }

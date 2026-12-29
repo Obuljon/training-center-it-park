@@ -152,6 +152,7 @@ pub fn router() -> Router<AppState> {
         // API kalitlar (owner/admin)
         .route("/api-keys", get(api_keys::list).post(api_keys::create))
         .route("/api-keys/{id}", patch(api_keys::update).delete(api_keys::remove))
+        .route("/api-keys/{id}/move", post(api_keys::reorder))
         .route("/api-keys/{id}/chat", post(api_keys::chat_test))
         // statistika
         .route("/dashboard", get(dashboard::get))

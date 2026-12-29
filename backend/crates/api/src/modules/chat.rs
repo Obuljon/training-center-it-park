@@ -757,6 +757,7 @@ pub async fn chat(
     if chat_ai.is_some() && reserve_llm_quota(&st).await? {
         for ai in llm_pool::candidates(&st, None, None).await {
             let llm = LlmProvider { http: &st.http, llm: &ai };
+            let _busy = st.pool.lease(&ai);
             match llm.reply(&ctx, &history).await {
                 Ok(r) => {
                     st.pool.recovered(&ai);

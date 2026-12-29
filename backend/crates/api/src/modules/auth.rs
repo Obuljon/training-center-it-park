@@ -49,6 +49,9 @@ fn login_key(raw: &str) -> (String, Option<String>) {
     (raw.to_lowercase(), phone)
 }
 
+/// Kirish uchun: id, rol, parol xeshi, holat, parol almashtirish shartligi, token versiyasi, himoya emaili
+type LoginRow = (uuid::Uuid, Role, Option<String>, String, bool, i32, Option<String>);
+
 pub async fn login(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -66,7 +69,7 @@ pub async fn login(
     }
     // Captcha parol tekshiruvidan OLDIN: har bir parol urinishi yangi captcha talab qiladi
     captcha::verify(&st, req.captcha_id, req.captcha.as_deref()).await?;
-    let row: Option<(uuid::Uuid, Role, Option<String>, String, bool, i32, Option<String>)> = sqlx::query_as(
+    let row: Option<LoginRow> = sqlx::query_as(
         "SELECT id, role, password_hash, status, must_change_password, token_version, two_factor_email FROM persons
          WHERE deleted_at IS NULL AND (lower(username) = $1 OR ($2::text IS NOT NULL AND phone = $2))
          LIMIT 1",

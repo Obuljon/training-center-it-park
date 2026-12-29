@@ -199,7 +199,7 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 
 ## AI kalitlar navbati va agent vazifalari
 
-- `modules/llm_pool.rs`: doiradagi (admin tenant yoki owner umumiy) hamma kalit round-robin; xatoda keyingisiga o'tadi, xato bergan kalit dam oladi (limit 60 s, yaroqsiz 1 soat). Agent, landing chat, davomat ishlari va audio tahlili shu navbatdan foydalanadi. Ommaviy chat admin kalitlarini ishlatmaydi.
+- `modules/llm_pool.rs`: doiradagi (admin tenant yoki owner umumiy) hamma kalit; har so'rov eng bo'sh (ustida eng kam so'rov turgan) kalitga boradi, teng bo'lsa paneldagi tartibda birinchisiga (`api_keys.priority`, `POST /api-keys/{id}/move`); xatoda keyingisiga o'tadi, xato bergan kalit dam oladi (limit 60 s, yaroqsiz 1 soat). Agent, landing chat, davomat ishlari va audio tahlili shu navbatdan foydalanadi. Ommaviy chat admin kalitlarini ishlatmaydi.
 - Agentlar owner, admin va menejerga. Yozuvchi vositalar (`update_lead`, `convert_lead`, `send_debt_reminders`, `send_case_message`, ...) har doim tasdiq so'raydi. Yaratilgan login-parol LLM'ga va suhbat tarixiga yozilmaydi (`credentials` hodisasi).
 
 ## Keyingi bosqichlar (hali yo'q)

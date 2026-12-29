@@ -6,6 +6,8 @@
 #
 #  start.sh (API, panel, ovoz, notifier) + landing + Nginx "darvoza" + ngrok.
 #  Tashqi manzil: /uz /ru /en → landing, qolgani → boshqaruv paneli.
+#  O'zgarmas manzil: backend/.env ga `NGROK_DOMAIN=nom.ngrok-free.app` yozing
+#  (domen: https://dashboard.ngrok.com/domains — bepul akkauntga bitta beriladi).
 #  To'xtatish: Ctrl+C (hammasi birga to'xtaydi). Loglar: ./logs/
 #
 #  Bir marta kerak: ngrok o'rnatilgan va `ngrok config add-authtoken ...` qilingan bo'lishi.
@@ -15,6 +17,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$(pwd)
 PORT=18080
+DOMAIN=${NGROK_DOMAIN:-$(sed -n 's/^NGROK_DOMAIN=//p' backend/.env 2>/dev/null | tail -1 | tr -d '"'"'"' \r')}
+DOMAIN=${DOMAIN#https://}
+DOMAIN=${DOMAIN%/}
 
 die() { echo "✗ $*" >&2; exit 1; }
 busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -101,4 +106,8 @@ busy $PORT || die "Nginx ishga tushmadi — logs/gateway/error.log"
 
 echo "▶ ngrok — manzil \"Forwarding\" qatorida. Landing: <manzil>/uz, panel: <manzil>/login"
 sleep 3
-"$NGROK" http $PORT
+if [ -n "$DOMAIN" ]; then
+  "$NGROK" http --url="https://$DOMAIN" $PORT
+else
+  "$NGROK" http $PORT
+fi

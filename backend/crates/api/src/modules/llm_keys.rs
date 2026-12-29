@@ -47,7 +47,7 @@ fn llm_from_row(st: &AppState, (id, provider, secret, endpoint, model, label): C
 pub async fn scope_llms(st: &AppState, scope: Option<Uuid>) -> Vec<ChatLlm> {
     let rows: Vec<ChatKeyRow> = sqlx::query_as(
         "SELECT id, provider, secret, endpoint, model, label FROM api_keys WHERE tenant_id IS NOT DISTINCT FROM $1
-         ORDER BY created_at, id",
+         ORDER BY priority, created_at, id",
     )
     .bind(scope)
     .fetch_all(&st.db)

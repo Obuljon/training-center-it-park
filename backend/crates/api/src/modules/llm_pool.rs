@@ -1,6 +1,7 @@
 //! AI kalitlar navbati: kiritilgan hamma kalit bir barakaga ishlaydi.
 //!
-//! - har murojaat navbatdagi kalitdan boshlanadi (round-robin), shuning uchun yuk teng taqsimlanadi;
+//! - har murojaat eng bo'sh (ustida eng kam so'rov turgan) kalitga boradi; teng bo'lsa paneldagi tartibda birinchisiga.
+//!   Shunda parallel so'rovlar hamma kalitga bo'linadi, yakka so'rov esa egasi birinchi qo'ygan kalitga tushadi;
 //! - kalit xato bersa (limit, uzilish, yaroqsiz kalit) so'rov darhol keyingisiga o'tadi;
 //! - xato bergan kalit bir muddat "dam oladi" — navbat oxiriga tushadi, lekin boshqasi bo'lmasa baribir sinaladi.
 //!
@@ -11,7 +12,6 @@ use std::{
     collections::HashMap,
     sync::{
         Mutex,
-        atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -26,8 +26,28 @@ use crate::{
 
 #[derive(Default)]
 pub struct Pool {
-    cursor: AtomicUsize,
     resting: Mutex<HashMap<Uuid, Instant>>,
+    /// Kalit ustida hozir bajarilayotgan so'rovlar soni
+    busy: Mutex<HashMap<Uuid, usize>>,
+}
+
+/// Kalit band ekanining belgisi: tashlanganda (so'rov tugasa yoki bekor qilinsa) kalit bo'shaydi
+pub struct Lease<'a> {
+    pool: &'a Pool,
+    id: Option<Uuid>,
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        let Some(id) = self.id else { return };
+        let mut busy = self.pool.busy.lock().unwrap();
+        if let Some(n) = busy.get_mut(&id) {
+            *n -= 1;
+            if *n == 0 {
+                busy.remove(&id);
+            }
+        }
+    }
 }
 
 fn rest_time(kind: Failure) -> Duration {
@@ -39,19 +59,43 @@ fn rest_time(kind: Failure) -> Duration {
 }
 
 impl Pool {
-    /// Navbat tartibi: tanlangan kalit (bo'lsa) birinchi, qolganlari aylanib; dam olayotganlari oxirida
+    /// Navbat tartibi: bo'shlari oldinda, teng bandlikda tanlangan kalit (bo'lsa) birinchi; dam olayotganlari oxirida
     fn order(&self, mut keys: Vec<ChatLlm>, preferred: Option<Uuid>) -> Vec<ChatLlm> {
-        if keys.len() > 1 {
-            let n = self.cursor.fetch_add(1, Ordering::Relaxed) % keys.len();
-            keys.rotate_left(n);
-        }
         let resting = self.resting.lock().unwrap();
+        let busy = self.busy.lock().unwrap();
         let now = Instant::now();
         keys.sort_by_key(|k| {
             let rests = k.id.is_some_and(|id| resting.get(&id).is_some_and(|until| *until > now));
-            (rests, preferred.is_some() && k.id != preferred)
+            let load = k.id.and_then(|id| busy.get(&id).copied()).unwrap_or(0);
+            (rests, load, preferred.is_some() && k.id != preferred)
         });
         keys
+    }
+
+    /// Sinalmaganlar ichidan eng bo'shini tanlab, band deb belgilaydi (bitta qulf ostida — ikki so'rov
+    /// bir vaqtda bitta bo'sh kalitni olib qo'ymaydi). Teng bo'lsa `start` dan keyingisi.
+    fn take(&self, keys: &[ChatLlm], start: usize, tried: &[bool]) -> Option<(usize, Lease<'_>)> {
+        let resting = self.resting.lock().unwrap();
+        let mut busy = self.busy.lock().unwrap();
+        let now = Instant::now();
+        let i = (0..keys.len()).filter(|i| !tried[*i]).min_by_key(|&i| {
+            let id = keys[i].id;
+            let rests = id.is_some_and(|id| resting.get(&id).is_some_and(|until| *until > now));
+            let load = id.and_then(|id| busy.get(&id).copied()).unwrap_or(0);
+            (rests, load, (i + keys.len() - start % keys.len()) % keys.len())
+        })?;
+        if let Some(id) = keys[i].id {
+            *busy.entry(id).or_default() += 1;
+        }
+        Some((i, Lease { pool: self, id: keys[i].id }))
+    }
+
+    /// `failover`siz o'zi so'rov yuboradigan joylar uchun
+    pub fn lease(&self, key: &ChatLlm) -> Lease<'_> {
+        if let Some(id) = key.id {
+            *self.busy.lock().unwrap().entry(id).or_default() += 1;
+        }
+        Lease { pool: self, id: key.id }
     }
 
     pub fn penalize(&self, key: &ChatLlm, kind: Failure) {
@@ -76,7 +120,7 @@ pub async fn candidates(st: &AppState, scope: Option<Uuid>, preferred: Option<Uu
     st.pool.order(keys, preferred)
 }
 
-/// `start`-kalitdan boshlab hammasini sinaydi; hammasi vaqtinchalik xato bersa 3 soniyadan keyin yana bir aylanadi.
+/// Har urinishda eng bo'sh kalitni oladi (teng bo'lsa `start` dan boshlab) va hammasini sinaydi; hammasi vaqtinchalik xato bersa 3 soniyadan keyin yana bir aylanadi.
 /// Muvaffaqiyatli kalitning indeksini ham qaytaradi.
 pub async fn failover<T, F, Fut>(pool: &Pool, keys: &[ChatLlm], start: usize, call: F) -> Result<(usize, T), llm::Error>
 where
@@ -86,8 +130,9 @@ where
     let mut last = llm::Error { kind: Failure::InvalidKey, status: None, detail: "AI kaliti yo'q".into() };
     for round in 0..2 {
         let mut transient = false;
-        for step in 0..keys.len() {
-            let i = (start + step) % keys.len();
+        let mut tried = vec![false; keys.len()];
+        while let Some((i, _lease)) = pool.take(keys, start, &tried) {
+            tried[i] = true;
             match call(keys[i].clone()).await {
                 Ok(v) => {
                     pool.recovered(&keys[i]);
@@ -151,17 +196,38 @@ mod tests {
     }
 
     #[test]
-    fn rotates_prefers_and_rests() {
+    fn keeps_priority_prefers_and_rests() {
         let pool = Pool::default();
         let keys = vec![key("a"), key("b"), key("c")];
-        let firsts: Vec<String> = (0..6).map(|_| pool.order(keys.clone(), None)[0].label.clone()).collect();
-        assert_eq!(firsts, ["a", "b", "c", "a", "b", "c"], "yuk teng taqsimlanadi");
+        assert_eq!(labels(&pool.order(keys.clone(), None)), ["a", "b", "c"], "bo'sh paytda paneldagi tartib");
         assert_eq!(pool.order(keys.clone(), keys[2].id)[0].label, "c");
         pool.penalize(&keys[2], Failure::RateLimited);
         let o = pool.order(keys.clone(), keys[2].id);
         assert_eq!(labels(&o)[2], "c", "dam olayotgan kalit oxirida");
         pool.recovered(&keys[2]);
         assert_eq!(pool.order(keys.clone(), keys[2].id)[0].label, "c");
+    }
+
+    #[tokio::test]
+    async fn parallel_requests_spread_over_free_keys() {
+        let pool = Pool::default();
+        let keys = vec![key("a"), key("b"), key("c")];
+        // Uch parallel so'rov, hammasi bitta `start` bilan — baribir uch xil kalit
+        let call = |k: ChatLlm| async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            Ok::<_, llm::Error>(k.label)
+        };
+        let (a, b, c) = tokio::join!(failover(&pool, &keys, 0, call), failover(&pool, &keys, 0, call), failover(&pool, &keys, 0, call));
+        let got = [a.unwrap().1, b.unwrap().1, c.unwrap().1];
+        assert_eq!(got, ["a", "b", "c"]);
+        assert!(pool.busy.lock().unwrap().is_empty(), "so'rov tugagach kalitlar bo'shaydi");
+
+        // Band kalit navbatda orqaga o'tadi, tanlangan (afzal) bo'lsa ham
+        let held = pool.lease(&keys[0]);
+        assert_ne!(pool.order(keys.clone(), keys[0].id)[0].label, "a");
+        assert_eq!(failover(&pool, &keys, 0, |k| async move { Ok::<_, llm::Error>(k.label) }).await.unwrap().1, "b");
+        drop(held);
+        assert_eq!(pool.order(keys.clone(), keys[0].id)[0].label, "a");
     }
 
     #[tokio::test]

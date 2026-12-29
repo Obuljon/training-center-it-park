@@ -9,7 +9,7 @@ use crate::config::MailConfig;
 
 #[derive(Clone)]
 pub enum Mailer {
-    Smtp { transport: AsyncSmtpTransport<Tokio1Executor>, from: Mailbox, log_codes: bool },
+    Smtp { transport: Box<AsyncSmtpTransport<Tokio1Executor>>, from: Mailbox, log_codes: bool },
     /// Testlar uchun: xatlar xotirada yig'iladi
     #[cfg(test)]
     Memory(std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>),
@@ -28,7 +28,7 @@ impl Mailer {
             .credentials(Credentials::new(c.user.clone(), c.password.clone()))
             .timeout(Some(Duration::from_secs(15)))
             .build();
-        Ok(Self::Smtp { transport, from: Mailbox::new(Some(name.to_string()), c.user.parse()?), log_codes: c.log_codes })
+        Ok(Self::Smtp { transport: Box::new(transport), from: Mailbox::new(Some(name.to_string()), c.user.parse()?), log_codes: c.log_codes })
     }
 
     /// Muvaffaqiyatsiz bo'lsa `false` — sababi jurnalda
