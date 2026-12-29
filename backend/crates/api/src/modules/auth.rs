@@ -19,7 +19,7 @@ use crate::{
     auth::{AuthUser, Role, hash_password, issue_token, verify_password},
     error::{AppError, AppResult},
     modules::{
-        audit, captcha, sessions,
+        audit, captcha, two_factor,
         persons::{PERSON_COLS, Person, normalize_phone},
     },
     state::AppState,
@@ -66,8 +66,8 @@ pub async fn login(
     }
     // Captcha parol tekshiruvidan OLDIN: har bir parol urinishi yangi captcha talab qiladi
     captcha::verify(&st, req.captcha_id, req.captcha.as_deref()).await?;
-    let row: Option<(uuid::Uuid, Role, Option<String>, String, bool, i32)> = sqlx::query_as(
-        "SELECT id, role, password_hash, status, must_change_password, token_version FROM persons
+    let row: Option<(uuid::Uuid, Role, Option<String>, String, bool, i32, Option<String>)> = sqlx::query_as(
+        "SELECT id, role, password_hash, status, must_change_password, token_version, two_factor_email FROM persons
          WHERE deleted_at IS NULL AND (lower(username) = $1 OR ($2::text IS NOT NULL AND phone = $2))
          LIMIT 1",
     )
@@ -76,23 +76,17 @@ pub async fn login(
     .fetch_optional(&st.db)
     .await?;
 
-    let Some((id, role, Some(hash), status, must_change, ver)) = row else {
+    let Some((id, role, Some(hash), status, must_change, ver, email)) = row else {
         return Err(AppError::bad(BAD_CREDENTIALS));
     };
     if status != "active" || !verify_password(&req.password, &hash) {
         return Err(AppError::bad(BAD_CREDENTIALS));
     }
-    sqlx::query("UPDATE persons SET last_login_at = now() WHERE id = $1")
-        .bind(id)
-        .execute(&st.db)
-        .await?;
-    let sid = sessions::open(&st, id, ver, req.device_id, &ip, &headers).await?;
-    let token = issue_token(&st, id, role, sid, must_change, ver)?;
-    let person: Person = sqlx::query_as(&format!("SELECT {PERSON_COLS} FROM persons WHERE id = $1"))
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
-    Ok(Json(json!({ "token": token, "user": person })))
+    // Email himoyasi yoqilgan: token faqat kod kiritilgandan keyin
+    if let Some(email) = email {
+        return Ok(Json(two_factor::challenge(&st, id, &email, ver).await?));
+    }
+    Ok(Json(two_factor::open_session(&st, id, role, ver, must_change, req.device_id, &ip, &headers).await?))
 }
 
 pub async fn me(user: AuthUser, State(st): State<AppState>) -> AppResult<Json<Person>> {

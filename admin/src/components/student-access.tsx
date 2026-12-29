@@ -4,6 +4,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { CredentialsDialog } from "@/components/credentials-dialog"
+import { TwoFactorReset } from "@/components/two-factor-reset"
 import { LabelInfo } from "@/components/info-hint"
 import { StatusBadge } from "@/components/page"
 import { Button } from "@/components/ui/button"
@@ -78,6 +79,7 @@ export function StudentAccess({ student }: { student: Person }) {
       </CardContent>
       <CardFooter className="justify-between gap-2 border-t">
         <p className="text-sm text-muted-foreground">{canIssue ? t.access.hint : t.access.needLogin}</p>
+        <TwoFactorReset person={student} />
         <Button onClick={() => issue.mutate()} disabled={!canIssue || issue.isPending}>
           {issue.isPending ? <Spinner data-icon="inline-start" /> : <KeyRoundIcon data-icon="inline-start" />}
           {hasAccess ? t.access.reset : t.access.open}

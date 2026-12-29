@@ -6,13 +6,14 @@ import { toast } from "sonner"
 import { AppearanceMenu } from "@/components/appearance-menu"
 import { CaptchaField, useCaptcha } from "@/components/captcha-field"
 import { LabelInfo } from "@/components/info-hint"
+import { TwoFactorLogin } from "@/components/two-factor-login"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useI18n, type Lang } from "@/i18n"
-import { api, errorCode, errorMessage, type Person } from "@/lib/api"
+import { api, errorCode, errorMessage, type Person, type TwoFactorChallenge } from "@/lib/api"
 import { auth } from "@/lib/auth"
 
 export const Route = createFileRoute("/login")({
@@ -30,21 +31,35 @@ function LoginPage() {
   const [password, setPassword] = useState("")
   const [captchaError, setCaptchaError] = useState<string>()
   const [loading, setLoading] = useState(false)
+  const [challenge, setChallenge] = useState<TwoFactorChallenge>()
+
+  function signIn(token: string, user: Person) {
+    auth.login(token, user)
+    // Til: shu brauzerda tanlangan bo'lsa — profilga saqlaymiz; yangi qurilma bo'lsa — profildan tiklaymiz
+    if (localStorage.getItem("tc_lang")) {
+      if (lang !== user.language) api.post("/auth/language", { language: lang }).catch(() => {})
+    } else if (user.language) {
+      setLang(user.language as Lang)
+    }
+    navigate({ to: user.must_change_password ? "/account" : "/" })
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setLoading(true)
     setCaptchaError(undefined)
     try {
-      const { data } = await api.post<{ token: string; user: Person }>("/auth/login", { login, password, device_id: auth.deviceId(), ...captcha.payload })
-      auth.login(data.token, data.user)
-      // Til: shu brauzerda tanlangan bo'lsa — profilga saqlaymiz; yangi qurilma bo'lsa — profildan tiklaymiz
-      if (localStorage.getItem("tc_lang")) {
-        if (lang !== data.user.language) api.post("/auth/language", { language: lang }).catch(() => {})
-      } else if (data.user.language) {
-        setLang(data.user.language as Lang)
-      }
-      navigate({ to: data.user.must_change_password ? "/account" : "/" })
+      const { data } = await api.post<{ token: string; user: Person } | { two_factor: TwoFactorChallenge }>("/auth/login", {
+        login,
+        password,
+        device_id: auth.deviceId(),
+        ...captcha.payload,
+      })
+      if ("two_factor" in data) {
+        setChallenge(data.two_factor)
+        setPassword("")
+        void captcha.refresh()
+      } else signIn(data.token, data.user)
     } catch (err) {
       if (errorCode(err) === "captcha") setCaptchaError(errorMessage(err))
       else toast.error(errorMessage(err))
@@ -66,9 +81,12 @@ function LoginPage() {
             <GraduationCapIcon className="size-6" />
           </div>
           <CardTitle className="text-xl">{t.login.title}</CardTitle>
-          <CardDescription>{t.login.subtitle}</CardDescription>
+          <CardDescription>{challenge ? t.twoFactor.loginSubtitle : t.login.subtitle}</CardDescription>
         </CardHeader>
         <CardContent>
+          {challenge ? (
+            <TwoFactorLogin challenge={challenge} onDone={signIn} onBack={() => setChallenge(undefined)} />
+          ) : (
           <form onSubmit={onSubmit}>
             <FieldGroup>
               <Field>
@@ -105,6 +123,7 @@ function LoginPage() {
               </Button>
             </FieldGroup>
           </form>
+          )}
         </CardContent>
       </Card>
     </div>

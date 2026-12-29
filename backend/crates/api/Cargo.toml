@@ -33,6 +33,7 @@ regex = "1"
 pdf-extract = "0.9"
 object_store = { version = "0.14.3", features = ["aws"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+lettre = { version = "0.11.27", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"

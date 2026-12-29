@@ -1,3 +1,4 @@
+pub mod email_code;
 pub mod audio;
 pub mod llm;
 pub mod doc_text;

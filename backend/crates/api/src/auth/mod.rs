@@ -80,6 +80,12 @@ pub struct Claims {
     pub sid: Uuid,
 }
 
+/// Email himoyasi majburiy, lekin hali yoqilmagan xodimga ochiq yo'llar
+const ALLOWED_BEFORE_EMAIL: &[&str] = &[
+    "/api/auth/me", "/api/auth/credentials", "/api/auth/language", "/api/auth/logout",
+    "/api/auth/2fa", "/api/auth/2fa/email", "/api/auth/2fa/confirm",
+];
+
 /// `pwc` token bilan faqat shu yo'llarga ruxsat bor
 const ALLOWED_BEFORE_PASSWORD_CHANGE: &[&str] = &["/api/auth/me", "/api/auth/credentials", "/api/auth/language", "/api/auth/logout"];
 
@@ -131,14 +137,14 @@ impl FromRequestParts<AppState> for AuthUser {
             .map(|u| u.0.path().to_owned())
             .unwrap_or_else(|| parts.uri.path().to_owned());
         // Har so'rovda bitta PK so'rovi: o'chirilgan, nofaol yoki tokeni bekor qilingan foydalanuvchi kira olmaydi
-        let row: Option<(Role, String, i32, Option<Uuid>)> = sqlx::query_as(
-            "SELECT role, status, token_version, tenant_id FROM persons WHERE id = $1 AND deleted_at IS NULL",
+        let row: Option<(Role, String, i32, Option<Uuid>, bool)> = sqlx::query_as(
+            "SELECT role, status, token_version, tenant_id, two_factor_email IS NOT NULL FROM persons WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(data.claims.sub)
         .fetch_optional(&state.db)
         .await
         .map_err(|e| AppError::Other(e.into()))?;
-        let Some((role, status, ver, tenant)) = row else {
+        let Some((role, status, ver, tenant, two_factor)) = row else {
             return Err(AppError::Unauthorized);
         };
         if status != "active" || ver != data.claims.ver || role != data.claims.role {
@@ -152,6 +158,9 @@ impl FromRequestParts<AppState> for AuthUser {
         }
         if data.claims.pwc && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(&path.as_str()) {
             return Err(AppError::PasswordChangeRequired);
+        }
+        if !two_factor && state.mail.is_some() && STAFF.contains(&role) && !ALLOWED_BEFORE_EMAIL.contains(&path.as_str()) {
+            return Err(AppError::EmailRequired);
         }
         Ok(AuthUser {
             id: data.claims.sub,

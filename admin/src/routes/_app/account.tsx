@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ShieldAlertIcon } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -11,6 +11,7 @@ import { CaptchaField, useCaptcha } from "@/components/captcha-field"
 import { DevicesCard } from "@/components/devices-card"
 import { LabelInfo } from "@/components/info-hint"
 import { PageHeader } from "@/components/page"
+import { TwoFactorCard, twoFactorQuery } from "@/components/two-factor-card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -61,6 +62,9 @@ function AccountPage() {
   const forced = !!user?.must_change_password
   const forceLogin = forced && user?.role === "owner"
   const captcha = useCaptcha()
+  const twoFactor = useQuery({ ...twoFactorQuery, enabled: !forced })
+  // Email ulanmagan xodimga qolgan bo'limlar yopiq
+  const mustBindEmail = !!twoFactor.data?.required && !twoFactor.data.enabled
   const [captchaError, setCaptchaError] = useState<string>()
   const schema = useMemo(() => makeSchema(forced, forceLogin, t.account.v), [forced, forceLogin, t])
 
@@ -105,6 +109,15 @@ function AccountPage() {
       void captcha.refresh()
     },
   })
+
+  if (mustBindEmail) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title={t.twoFactor.requiredTitle} description={t.twoFactor.requiredBody} />
+        <TwoFactorCard />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -246,6 +259,7 @@ function AccountPage() {
           </CardFooter>
         </Card>
       </form>
+      {!forced && <TwoFactorCard />}
       {!forced && <DevicesCard />}
     </div>
   )

@@ -34,6 +34,8 @@ pub enum Policy {
     Telegram,
     /// Landing: yangi tashrif yozuvi ochish (IP bo'yicha; markaz Wi-Fi'si uchun keng)
     Visit,
+    /// Email kod yuborish: soatiga 10 ta (foydalanuvchi bo'yicha)
+    Email,
 }
 
 pub const TELEGRAM_LIMIT: u32 = 8;
@@ -42,6 +44,8 @@ pub const LOGIN_LIMIT: u32 = 10;
 pub const LOGIN_WINDOW: Duration = Duration::from_secs(300);
 pub const VISIT_LIMIT: u32 = 120;
 pub const VISIT_WINDOW: Duration = Duration::from_secs(600);
+pub const EMAIL_LIMIT: u32 = 10;
+pub const EMAIL_WINDOW: Duration = Duration::from_secs(3600);
 pub const CHAT_WINDOW: Duration = Duration::from_secs(60);
 
 impl Policy {
@@ -51,6 +55,7 @@ impl Policy {
             Policy::Login => "login",
             Policy::Telegram => "telegram",
             Policy::Visit => "visit",
+            Policy::Email => "email",
         }
     }
 }
@@ -76,6 +81,7 @@ pub struct Limits {
     login_mem: RateLimiter,
     telegram_mem: RateLimiter,
     visit_mem: RateLimiter,
+    email_mem: RateLimiter,
 }
 
 /// Login/telefon kabi qiymatlarni kalitda ochiq saqlamaslik uchun (barqaror, sozlamasiz xesh)
@@ -117,6 +123,7 @@ impl Limits {
             login_mem: RateLimiter::new(LOGIN_LIMIT, LOGIN_WINDOW),
             telegram_mem: RateLimiter::new(TELEGRAM_LIMIT, TELEGRAM_WINDOW),
             visit_mem: RateLimiter::new(VISIT_LIMIT, VISIT_WINDOW),
+            email_mem: RateLimiter::new(EMAIL_LIMIT, EMAIL_WINDOW),
         }
     }
 
@@ -155,6 +162,7 @@ impl Limits {
             Policy::Login => (LOGIN_LIMIT, LOGIN_WINDOW),
             Policy::Telegram => (TELEGRAM_LIMIT, TELEGRAM_WINDOW),
             Policy::Visit => (VISIT_LIMIT, VISIT_WINDOW),
+            Policy::Email => (EMAIL_LIMIT, EMAIL_WINDOW),
         }
     }
 
@@ -182,6 +190,7 @@ impl Limits {
             Policy::Login => self.login_mem.check(keys),
             Policy::Telegram => self.telegram_mem.check(keys),
             Policy::Visit => self.visit_mem.check(keys),
+            Policy::Email => self.email_mem.check(keys),
         }
     }
 

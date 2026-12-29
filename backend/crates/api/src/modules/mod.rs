@@ -33,6 +33,7 @@ pub mod public;
 pub mod rooms;
 pub mod students;
 pub mod telegram;
+pub mod two_factor;
 pub mod visits;
 pub mod voices;
 
@@ -44,6 +45,15 @@ pub fn router() -> Router<AppState> {
         .route("/auth/me", get(auth::me))
         .route("/auth/credentials", post(auth::update_credentials))
         .route("/auth/language", post(auth::set_language))
+        // emailga kelgan kod (ikki bosqichli kirish)
+        .route("/auth/2fa", get(two_factor::status))
+        .route("/auth/2fa/login", post(two_factor::verify_login))
+        .route("/auth/2fa/resend", post(two_factor::resend))
+        .route("/auth/2fa/current", post(two_factor::send_current))
+        .route("/auth/2fa/email", post(two_factor::bind))
+        .route("/auth/2fa/confirm", post(two_factor::confirm))
+        .route("/auth/2fa/disable", post(two_factor::disable))
+        .route("/persons/{id}/two-factor", delete(two_factor::reset))
         // xodimlar va umumiy odamlar
         .route("/persons", get(persons::list).post(persons::create))
         .route(

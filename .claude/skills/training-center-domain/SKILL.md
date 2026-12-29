@@ -36,6 +36,12 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
   o'quvchi → `POST /groups/{id}/students` (ko'p guruhga; o'quvchi sahifasi yoki guruh sahifasi); o'qituvchi → `PATCH /groups/{id} {teacher_id}` (faqat `draft` guruhda, bitta guruhda bitta o'qituvchi; menejer qiladi), o'qituvchi sahifasida uning guruhlari `GET /groups?teacher_id=`.
   Bir o'qituvchi ko'p guruhda dars beradi, bir o'quvchi ko'p kursda o'qiydi. Tugamagan guruhi bor o'qituvchini nofaol/o'chirib bo'lmaydi — avval guruhlarga boshqa o'qituvchi biriktiriladi.
 
+## Email kod (ikki bosqichli kirish, `modules/two_factor.rs`)
+
+- Xodimlar (`STAFF`) uchun majburiy (SMTP sozlangan bo'lsa): emailsiz xodim `403 email_required` oladi, faqat profil va `/auth/2fa*` ochiq. O'qituvchi/o'quvchi o'zi yoqadi.
+- Yoqilgan akkauntda `/auth/login` token o'rniga `two_factor.challenge` qaytaradi; kod 6 xonali, 5 daqiqa, 5 urinish, bir martalik; 10 ta zaxira kod. Yangi endpoint token bermasin — sessiyani faqat `two_factor::open_session` ochadi.
+- Tiklash: rahbar `DELETE /persons/{id}/two-factor` (`can_manage`, sessiyalar bekor bo'ladi); owner — serverda `api reset-2fa <login>`.
+
 ## Tenant (admin bo'yicha ajratish)
 
 - Har bir **admin = alohida biznes egasi (tenant)**. `persons/courses/rooms/groups.tenant_id` = shu admin id'si;

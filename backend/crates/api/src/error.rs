@@ -15,6 +15,8 @@ pub enum AppError {
     Forbidden,
     #[error("Davom etishdan oldin login va parolni yangilang")]
     PasswordChangeRequired,
+    #[error("Davom etishdan oldin emailingizni tasdiqlang")]
+    EmailRequired,
     /// Frontend `error == "captcha"` ni ko'rib, yangi captcha so'raydi
     #[error("{0}")]
     Captcha(&'static str),
@@ -50,6 +52,7 @@ impl IntoResponse for AppError {
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::PasswordChangeRequired => (StatusCode::FORBIDDEN, "password_change_required"),
+            AppError::EmailRequired => (StatusCode::FORBIDDEN, "email_required"),
             AppError::Captcha(_) => (StatusCode::BAD_REQUEST, "captcha"),
             AppError::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),

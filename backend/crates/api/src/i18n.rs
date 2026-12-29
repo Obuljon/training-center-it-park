@@ -73,6 +73,18 @@ pub async fn lang_layer(req: Request, next: Next) -> Response {
 
 /// (o'zbekcha, ruscha, inglizcha). `{}` — o'zgaruvchan qism (bitta).
 const MESSAGES: &[(&str, &str, &str)] = &[
+    ("Davom etishdan oldin emailingizni tasdiqlang", "Прежде чем продолжить, подтвердите email", "Confirm your email before continuing"),
+    ("Kod noto'g'ri", "Неверный код", "Wrong code"),
+    ("Kod muddati tugagan. Qaytadan urinib ko'ring", "Срок действия кода истёк. Попробуйте ещё раз", "The code has expired. Try again"),
+    ("Xat yuborib bo'lmadi. Birozdan so'ng qayta urinib ko'ring", "Не удалось отправить письмо. Попробуйте немного позже", "Could not send the email. Try again shortly"),
+    ("Juda ko'p kod so'raldi. Bir soatdan so'ng urinib ko'ring", "Слишком много запросов кода. Попробуйте через час", "Too many code requests. Try again in an hour"),
+    ("Xat yuborish sozlanmagan", "Отправка писем не настроена", "Email sending is not configured"),
+    ("Qayta yuborish uchun bir daqiqa kuting", "Подождите минуту перед повторной отправкой", "Wait a minute before resending"),
+    ("Email himoyasi yoqilmagan", "Защита по email не включена", "Email protection is not enabled"),
+    ("Joriy emailga kelgan kodni kiriting", "Введите код, отправленный на текущий email", "Enter the code sent to your current email"),
+    ("Email manzili noto'g'ri", "Неверный адрес email", "Invalid email address"),
+    ("Xodimlar uchun email himoyasi majburiy", "Для сотрудников защита по email обязательна", "Email protection is mandatory for staff"),
+    ("Juda ko'p urinish. 5 daqiqadan so'ng qayta urinib ko'ring", "Слишком много попыток. Повторите через 5 минут", "Too many attempts. Try again in 5 minutes"),
     (
         "Case bu holatda bu amalni qabul qilmaydi",
         "Кейс в этом состоянии не принимает это действие",
@@ -706,6 +718,7 @@ mod tests {
             include_str!("modules/agent/socket.rs"),
             include_str!("modules/api_keys.rs"),
             include_str!("modules/auth.rs"),
+            include_str!("modules/two_factor.rs"),
             include_str!("modules/captcha.rs"),
             include_str!("modules/cases/service.rs"),
             include_str!("modules/chat.rs"),

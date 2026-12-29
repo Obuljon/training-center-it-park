@@ -31,6 +31,8 @@ pub struct Config {
     pub secrets_key: [u8; 32],
     pub audio: AudioConfig,
     pub storage: StorageConfig,
+    /// Xat yuborish; `None` — email kod himoyasi majburiy emas
+    pub mail: Option<MailConfig>,
 }
 
 /// Dars audiosi: ovoz servisi (`tts/`) va tayyor fayllar joyi
@@ -91,6 +93,43 @@ fn storage_config(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<Storag
         Some(o) => anyhow::bail!("STORAGE_DRIVER noto'g'ri: {o} (local | s3)"),
     };
     Ok(StorageConfig { dir: get("STORAGE_DIR").unwrap_or_else(|| "./data/storage".into()).into(), s3 })
+}
+
+#[derive(Clone)]
+pub struct MailConfig {
+    pub host: String,
+    pub port: u16,
+    pub secure: bool,
+    pub user: String,
+    pub password: String,
+    /// SMTP xato kodini jurnalga yozish
+    pub log_codes: bool,
+}
+
+impl std::fmt::Debug for MailConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "MailConfig {{ host: {}, port: {}, .. }}", self.host, self.port)
+    }
+}
+
+fn mail_config(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<Option<MailConfig>> {
+    let (user, password) = (get("BOT_GMAIL_ACCOUNT"), get("BOT_GMAIL_APP_PASSWORD"));
+    let (user, password) = match (user, password) {
+        (Some(u), Some(p)) => (u.trim().to_string(), p.split_whitespace().collect()),
+        (None, None) => return Ok(None),
+        _ => anyhow::bail!("BOT_GMAIL_ACCOUNT va BOT_GMAIL_APP_PASSWORD birga berilishi kerak"),
+    };
+    Ok(Some(MailConfig {
+        host: get("SMTP_HOST").unwrap_or_else(|| "smtp.gmail.com".into()),
+        port: match get("SMTP_PORT") {
+            Some(v) => v.parse().map_err(|_| anyhow::anyhow!("SMTP_PORT noto'g'ri"))?,
+            None => 465,
+        },
+        secure: !matches!(get("SMTP_SECURE").as_deref(), Some("0" | "false" | "no")),
+        user,
+        password,
+        log_codes: matches!(get("NOTIFIER_DEBUG_LOG_CODES").as_deref(), Some("1" | "true" | "yes")),
+    }))
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -155,6 +194,7 @@ impl Config {
         Ok(Self {
             secrets_key,
             storage: storage_config(get)?,
+            mail: mail_config(get)?,
             audio: AudioConfig {
                 tts_url: get("TTS_URL").unwrap_or_else(|| "http://127.0.0.1:8090".into()).trim_end_matches('/').to_string(),
                 tts_token: get("TTS_TOKEN"),
@@ -240,6 +280,7 @@ impl Config {
             telegram_enabled: false,
             redis_url: String::new(),
             secrets_key: crate::secrets::master_key("test-secret"),
+            mail: None,
             storage: StorageConfig {
                 dir: std::env::temp_dir().join(format!("tc-storage-{}", uuid::Uuid::new_v4())),
                 s3: None,

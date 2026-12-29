@@ -23,6 +23,10 @@ api.interceptors.response.use(
     if (error.response?.data?.error === "password_change_required" && !location.pathname.startsWith("/account")) {
       location.href = "/account"
     }
+    // Xodim hali emailini tasdiqlamagan — profil sahifasida ulaydi
+    if (error.response?.data?.error === "email_required" && !location.pathname.startsWith("/account")) {
+      location.href = "/account"
+    }
     return Promise.reject(error)
   },
 )
@@ -59,6 +63,26 @@ export interface Person {
   last_login_at: string | null
   /** Admin o'chirishga qo'yilgan bo'lsa — arxivlanadigan vaqt */
   deletion_at: string | null
+  /** Email kod himoyasi yoqilgan */
+  two_factor: boolean
+}
+
+export interface TwoFactorChallenge {
+  challenge: string
+  /** Yashirilgan manzil */
+  email: string
+  /** Xat ketmagan bo'lsa — faqat zaxira kod ishlaydi */
+  sent: boolean
+  expires_in: number
+  resend_in: number
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean
+  email: string | null
+  required: boolean
+  available: boolean
+  backup_left: number
 }
 
 /** Sahifalangan ro'yxat (backend: `Page<T>`) */

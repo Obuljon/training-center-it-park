@@ -20,6 +20,7 @@ import { EmptyState, StatusBadge, TableSkeleton } from "@/components/page"
 import { TeacherGroups } from "@/components/assign-groups"
 import { DeletionBadge } from "@/components/deletion"
 import { DevicesCard } from "@/components/devices-card"
+import { TwoFactorReset } from "@/components/two-factor-reset"
 import { StaffSheet } from "@/components/staff-sheet"
 import {
   AlertDialog,
@@ -167,6 +168,7 @@ function StaffDetailPage() {
                   {t.staffDetail.activate}
                 </Button>
               )}
+              <TwoFactorReset person={p} />
               <Button variant="outline" onClick={() => setDialog("reset")}>
                 <KeyRoundIcon data-icon="inline-start" />
                 {t.staffDetail.resetPassword}

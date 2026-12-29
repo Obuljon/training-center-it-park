@@ -16,6 +16,8 @@ pub struct AppState {
     pub audio_gate: Arc<tokio::sync::Semaphore>,
     /// Fayllar (lokal papka yoki S3/R2)
     pub storage: crate::storage::Storage,
+    /// Xat yuborish (email kod). `None` — SMTP sozlanmagan
+    pub mail: Option<crate::mail::Mailer>,
     /// Admin agent chati: WebSocket biletlari va faol ulanishlar
     pub agent: Arc<crate::modules::agent::AgentHub>,
     /// AI kalitlar navbati (yuk taqsimlash va zaxira)
@@ -26,9 +28,11 @@ impl AppState {
     pub async fn new(db: PgPool, cfg: Config) -> anyhow::Result<Self> {
         let limits = Limits::connect(&cfg.redis_url, cfg.chat.rate_limit_per_minute).await;
         let storage = crate::storage::Storage::new(&cfg.storage)?;
+        let mail = cfg.mail.as_ref().map(|m| crate::mail::Mailer::smtp(m, &cfg.center_name)).transpose()?;
         Ok(Self {
             db,
             storage,
+            mail,
             cfg: Arc::new(cfg),
             limits: Arc::new(limits),
             http: reqwest::Client::builder()
@@ -60,6 +64,7 @@ impl AppState {
         let cfg = Config::for_test();
         Self {
             db,
+            mail: None,
             storage: crate::storage::Storage::new(&cfg.storage).unwrap(),
             cfg: Arc::new(cfg),
             limits: Arc::new(Limits::in_memory(100)),

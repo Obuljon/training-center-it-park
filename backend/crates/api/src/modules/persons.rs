@@ -30,7 +30,8 @@ use crate::{
 };
 
 pub const PERSON_COLS: &str = "id, full_name, phone, username, role, status, birth_date, photo_url, bio, \
-     show_on_landing, must_change_password, language, created_by, created_at, last_login_at, deletion_at";
+     show_on_landing, must_change_password, language, created_by, created_at, last_login_at, deletion_at, \
+     (two_factor_email IS NOT NULL) AS two_factor";
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Person {
@@ -52,6 +53,8 @@ pub struct Person {
     pub last_login_at: Option<DateTime<Utc>>,
     /// Admin o'chirishga qo'yilgan bo'lsa — qachon arxivlanadi
     pub deletion_at: Option<DateTime<Utc>>,
+    /// Email kod himoyasi yoqilgan
+    pub two_factor: bool,
 }
 
 /// Faol (hali tugamagan) guruh holatlari — menejer ketishidan oldin shular boshqaga o'tkaziladi

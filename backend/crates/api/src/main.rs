@@ -9,6 +9,7 @@ mod error;
 mod i18n;
 mod jobs;
 mod limits;
+mod mail;
 mod modules;
 mod secrets;
 mod state;
@@ -28,7 +29,12 @@ use crate::{auth::hash_password, config::Config, state::AppState};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
+    // Buzuq qator topilsa dotenvy undan keyingilarini o'qimaydi — jim o'tib ketmasin (qatorning o'zida sir bo'lishi mumkin)
+    if let Err(e) = dotenvy::dotenv()
+        && !e.not_found()
+    {
+        eprintln!("DIQQAT: .env to'liq o'qilmadi: bo'shliqli qiymatlarni qo'shtirnoqqa oling");
+    }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "api=info,tower_http=info".into()))
         .init();
@@ -43,6 +49,22 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("migratsiyalar bajarildi");
 
     let state = AppState::new(db, cfg).await?;
+    // Server buyrug'i: `api reset-2fa <login>` — emailga kira olmagan (masalan owner) uchun
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [cmd, login] = args.as_slice()
+        && cmd == "reset-2fa"
+    {
+        let id: Option<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM persons WHERE lower(username) = lower($1) AND deleted_at IS NULL")
+            .bind(login)
+            .fetch_optional(&state.db)
+            .await?;
+        let id = id.ok_or_else(|| anyhow::anyhow!("bunday login topilmadi"))?;
+        modules::two_factor::remove(&state.db, id).await?;
+        sqlx::query("UPDATE persons SET token_version = token_version + 1 WHERE id = $1").bind(id).execute(&state.db).await?;
+        modules::audit::log(&state.db, id, "two_factor_reset_cli", "person", id, serde_json::json!({})).await;
+        println!("Email himoyasi o'chirildi: {login}");
+        return Ok(());
+    }
     bootstrap_owner(&state).await?;
     modules::lesson_audio::import_local(&state).await;
     jobs::spawn(state.clone());

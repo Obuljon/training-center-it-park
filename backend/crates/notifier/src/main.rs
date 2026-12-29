@@ -24,7 +24,12 @@ use crate::{config::Config, telegram::Telegram, tts::Tts};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
+    // Buzuq qator topilsa dotenvy undan keyingilarini o'qimaydi — jim o'tib ketmasin (qatorning o'zida sir bo'lishi mumkin)
+    if let Err(e) = dotenvy::dotenv()
+        && !e.not_found()
+    {
+        eprintln!("DIQQAT: .env to'liq o'qilmadi: bo'shliqli qiymatlarni qo'shtirnoqqa oling");
+    }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "notifier=info".into()))
         .init();
