@@ -155,7 +155,7 @@ function AdminView({ d }: { d: AdminDashboard }) {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <AttendanceChart points={d.attendance_30d} />
         <CountBars
           title={x.leadsBySource}
@@ -169,7 +169,7 @@ function AdminView({ d }: { d: AdminDashboard }) {
 
       {d.overdue.total > 0 && <Overdue data={d.overdue} />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TodayLessons lessons={d.today_lessons} />
         <NewLeads data={d.new_leads} />
         <AtRisk items={d.at_risk} />
@@ -214,7 +214,7 @@ function ManagerView({ d }: { d: ManagerDashboard }) {
   return (
     <div className="flex flex-col gap-4">
       <Overdue data={d.overdue} />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Kpi label={x.activeGroups} value={d.active_groups} help={t.help.kpiActiveGroups} icon={UsersRoundIcon} to="/groups" />
         <Kpi label={x.activeStudents} value={d.active_students} help={t.help.kpiActiveStudents} icon={UsersIcon} to="/students" />
         <Kpi
@@ -225,7 +225,7 @@ function ManagerView({ d }: { d: ManagerDashboard }) {
           footer={<Trend week={d.attendance_week} />}
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TodayLessons lessons={d.today_lessons} />
         <NewLeads data={d.new_leads} />
         <Starting items={d.starting_groups} />
@@ -242,7 +242,7 @@ function TeacherView({ d }: { d: TeacherDashboard }) {
     <div className="flex flex-col gap-4">
       <TodayLessons lessons={d.today_lessons} teacherView />
       {d.overdue.total > 0 && <Overdue data={d.overdue} />}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ListCard title={x.groupsTitle} help={t.help.dashGroupRate}>
           {d.groups.length === 0 ? (
             <Muted icon={UsersRoundIcon}>{x.groupsEmpty}</Muted>
@@ -279,7 +279,7 @@ function StudentView({ d }: { d: StudentDashboard }) {
   const x = t.dashboard
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Kpi
           label={`${x.myAttendance} · ${x.last30}`}
           value={pct(d.attendance_30d.rate)}
@@ -295,7 +295,7 @@ function StudentView({ d }: { d: StudentDashboard }) {
           footer={x.absences(d.absent_all)}
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ListCard title={x.nextLessons}>
           {d.next_lessons.length === 0 ? (
             <Muted icon={CalendarDaysIcon}>{x.nextEmpty}</Muted>

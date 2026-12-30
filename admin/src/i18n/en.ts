@@ -3,6 +3,8 @@ import type { Dict } from "./uz"
 export const en: Dict = {
   lang: { uz: "O'zbekcha", ru: "Русский", en: "English" },
   common: {
+    showPassword: "Show password",
+    hidePassword: "Hide password",
     save: "Save",
     cancel: "Cancel",
     delete: "Delete",
@@ -58,7 +60,7 @@ export const en: Dict = {
   leadStatus: { new: "New", contacted: "Contacted", trial: "Trial lesson", enrolled: "Student", rejected: "Rejected" },
   devices: {
     title: "Signed-in devices",
-    desc: "Up to 2 devices can be open at the same time",
+    desc: "Up to 2 devices can be open at the same time. Ended sessions are deleted after 24 hours",
     empty: "No sign-ins yet",
     current: "This device",
     unknown: "Unknown",
@@ -742,6 +744,7 @@ export const en: Dict = {
     },
     methods: { cash: "cash", card: "card", transfer: "transfer" } as Record<string, string>,
     errors: {
+      rate_limit: "Too many requests. Try again in a minute.",
       llm_key: "The AI key is invalid or disabled. Check the key in Settings.",
       llm_limit: "Today's AI limit is used up. Try tomorrow or raise the limit.",
       llm_busy: "The AI service is busy or temporarily down. Try again shortly.",

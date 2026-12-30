@@ -36,6 +36,14 @@ pub enum Policy {
     Visit,
     /// Email kod yuborish: soatiga 10 ta (foydalanuvchi bo'yicha)
     Email,
+    /// Bitta sessiyadan barcha so'rovlar
+    Session,
+    /// Kirmagan so'rovlar (IP bo'yicha)
+    Anon,
+    /// Bitta IP'dan jami (markaz Wi-Fi'si uchun keng)
+    Ip,
+    /// AI, audio va fayl amallari (foydalanuvchi bo'yicha)
+    Heavy,
 }
 
 pub const TELEGRAM_LIMIT: u32 = 8;
@@ -47,6 +55,11 @@ pub const VISIT_WINDOW: Duration = Duration::from_secs(600);
 pub const EMAIL_LIMIT: u32 = 10;
 pub const EMAIL_WINDOW: Duration = Duration::from_secs(3600);
 pub const CHAT_WINDOW: Duration = Duration::from_secs(60);
+pub const SESSION_LIMIT: u32 = 100;
+pub const ANON_LIMIT: u32 = 200;
+pub const IP_LIMIT: u32 = 1000;
+pub const HEAVY_LIMIT: u32 = 15;
+pub const MINUTE: Duration = Duration::from_secs(60);
 
 impl Policy {
     fn name(self) -> &'static str {
@@ -56,6 +69,10 @@ impl Policy {
             Policy::Telegram => "telegram",
             Policy::Visit => "visit",
             Policy::Email => "email",
+            Policy::Session => "session",
+            Policy::Anon => "anon",
+            Policy::Ip => "ip",
+            Policy::Heavy => "heavy",
         }
     }
 }
@@ -82,6 +99,11 @@ pub struct Limits {
     telegram_mem: RateLimiter,
     visit_mem: RateLimiter,
     email_mem: RateLimiter,
+    session_limit: u32,
+    session_mem: RateLimiter,
+    anon_mem: RateLimiter,
+    ip_mem: RateLimiter,
+    heavy_mem: RateLimiter,
 }
 
 /// Login/telefon kabi qiymatlarni kalitda ochiq saqlamaslik uchun (barqaror, sozlamasiz xesh)
@@ -124,7 +146,19 @@ impl Limits {
             telegram_mem: RateLimiter::new(TELEGRAM_LIMIT, TELEGRAM_WINDOW),
             visit_mem: RateLimiter::new(VISIT_LIMIT, VISIT_WINDOW),
             email_mem: RateLimiter::new(EMAIL_LIMIT, EMAIL_WINDOW),
+            session_limit: SESSION_LIMIT,
+            session_mem: RateLimiter::new(SESSION_LIMIT, MINUTE),
+            anon_mem: RateLimiter::new(ANON_LIMIT, MINUTE),
+            ip_mem: RateLimiter::new(IP_LIMIT, MINUTE),
+            heavy_mem: RateLimiter::new(HEAVY_LIMIT, MINUTE),
         }
+    }
+
+    /// Sessiya limiti (`RATE_LIMIT_PER_MIN`)
+    pub fn with_session_limit(mut self, limit: u32) -> Self {
+        self.session_limit = limit;
+        self.session_mem = RateLimiter::new(limit, MINUTE);
+        self
     }
 
     async fn try_connect(url: &str) -> anyhow::Result<ConnectionManager> {
@@ -163,6 +197,10 @@ impl Limits {
             Policy::Telegram => (TELEGRAM_LIMIT, TELEGRAM_WINDOW),
             Policy::Visit => (VISIT_LIMIT, VISIT_WINDOW),
             Policy::Email => (EMAIL_LIMIT, EMAIL_WINDOW),
+            Policy::Session => (self.session_limit, MINUTE),
+            Policy::Anon => (ANON_LIMIT, MINUTE),
+            Policy::Ip => (IP_LIMIT, MINUTE),
+            Policy::Heavy => (HEAVY_LIMIT, MINUTE),
         }
     }
 
@@ -191,6 +229,10 @@ impl Limits {
             Policy::Telegram => self.telegram_mem.check(keys),
             Policy::Visit => self.visit_mem.check(keys),
             Policy::Email => self.email_mem.check(keys),
+            Policy::Session => self.session_mem.check(keys),
+            Policy::Anon => self.anon_mem.check(keys),
+            Policy::Ip => self.ip_mem.check(keys),
+            Policy::Heavy => self.heavy_mem.check(keys),
         }
     }
 

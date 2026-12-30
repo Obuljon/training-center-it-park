@@ -7,6 +7,8 @@
 export const uz = {
   lang: { uz: "O'zbekcha", ru: "Русский", en: "English" },
   common: {
+    showPassword: "Parolni ko'rsatish",
+    hidePassword: "Parolni yashirish",
     save: "Saqlash",
     cancel: "Bekor qilish",
     delete: "O'chirish",
@@ -62,7 +64,7 @@ export const uz = {
   leadStatus: { new: "Yangi", contacted: "Bog'lanildi", trial: "Sinov darsi", enrolled: "O'quvchi", rejected: "Rad etildi" },
   devices: {
     title: "Kirgan qurilmalar",
-    desc: "Bir vaqtda 2 tagacha qurilma ochiq turadi",
+    desc: "Bir vaqtda 2 tagacha qurilma ochiq turadi. Chiqilganlari 24 soatdan keyin o'chiriladi",
     empty: "Hozircha kirishlar yo'q",
     current: "Shu qurilma",
     unknown: "Noma'lum",
@@ -746,6 +748,7 @@ export const uz = {
     },
     methods: { cash: "naqd", card: "karta", transfer: "o'tkazma" } as Record<string, string>,
     errors: {
+      rate_limit: "Juda ko'p so'rov yuborildi. Bir daqiqadan so'ng urinib ko'ring.",
       llm_key: "AI kaliti noto'g'ri yoki o'chirilgan. Sozlamalarda kalitni tekshiring.",
       llm_limit: "AI uchun bugungi limit tugadi. Ertaga urinib ko'ring yoki limitni oshiring.",
       llm_busy: "AI xizmati band yoki vaqtincha ishlamayapti. Birozdan keyin qayta urinib ko'ring.",

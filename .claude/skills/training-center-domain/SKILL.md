@@ -189,7 +189,7 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 ## Panelga kirgan qurilmalar
 
 - `auth_sessions` (migratsiya `20261227000003`, `modules/sessions.rs`): har login — sessiya; JWT'dagi `sid` har so'rovda tekshiriladi. Bitta akkaunt bir vaqtda `MAX_ACTIVE` (2) qurilmada; uchinchisi kirsa eng uzoq ishlatilmagani yopiladi (`replaced`). Shu brauzerdan qayta kirish (`device_id`) o'z o'rnini oladi.
-- O'zi: "Profil" sahifasi. Rahbar: xodim sahifasida (`can_manage` + tenant). Parol tiklansa/o'zgarsa boshqa sessiyalar bekor (`token_version`). Saqlanadi: OS, brauzer, qurilma turi, IP (to'liq User-Agent emas).
+- O'zi: "Profil" sahifasi. Rahbar: xodim sahifasida (`can_manage` + tenant). Parol tiklansa/o'zgarsa boshqa sessiyalar bekor (`token_version`). Tugagan sessiya (chiqilgan, chiqarib yuborilgan, o'rni olingan, muddati o'tgan, parol o'zgargan) 24 soatdan keyin bazadan o'chiriladi (`sessions::cleanup`, fon vazifasi). Saqlanadi: OS, brauzer, qurilma turi, IP (to'liq User-Agent emas).
 
 ## Adminni o'chirish (24 soat muhlat)
 
@@ -201,6 +201,11 @@ Bu loyihadagi har qanday o'zgarish shu qoidalarga mos bo'lishi kerak. Qoida o'zg
 
 - `modules/llm_pool.rs`: doiradagi (admin tenant yoki owner umumiy) hamma kalit; har so'rov eng bo'sh (ustida eng kam so'rov turgan) kalitga boradi, teng bo'lsa paneldagi tartibda birinchisiga (`api_keys.priority`, `POST /api-keys/{id}/move`); xatoda keyingisiga o'tadi, xato bergan kalit dam oladi (limit 60 s, yaroqsiz 1 soat). Agent, landing chat, davomat ishlari va audio tahlili shu navbatdan foydalanadi. Ommaviy chat admin kalitlarini ishlatmaydi.
 - Agentlar owner, admin va menejerga. Yozuvchi vositalar (`update_lead`, `convert_lead`, `send_debt_reminders`, `send_case_message`, ...) har doim tasdiq so'raydi. Yaratilgan login-parol LLM'ga va suhbat tarixiga yozilmaydi (`credentials` hodisasi).
+
+## So'rov limitlari (`guard.rs`, `limits.rs`)
+
+- Barcha `/api` so'rovlari daqiqalik limitda (429 + `Retry-After`): sessiya 100 (`RATE_LIMIT_PER_MIN`), kirmagan so'rov IP bo'yicha 200, bitta IP'dan jami 1000. `/api/public/files/*` sanalmaydi.
+- Qimmat amallar (AI prompt, audio, fayl ishlovi, agent chat xabari) — foydalanuvchi bo'yicha 15 (`HEAVY_LIMIT`). Yangi shunday endpoint qo'shsangiz `guard::is_heavy` ga yozing.
 
 ## Keyingi bosqichlar (hali yo'q)
 

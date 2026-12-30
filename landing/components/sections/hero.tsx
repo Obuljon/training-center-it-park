@@ -104,7 +104,7 @@ export function Hero({ lang, t, courses }: { lang: Lang; t: Content; courses: Co
       <Pattern />
       <HeroHologram />
       <HeroFloaters lang={lang} t={t} courses={courses} />
-      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.15fr_1fr]">
+      <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.15fr_1fr]">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-medium">
             <span aria-hidden className="size-2 rounded-full bg-brand-300" />

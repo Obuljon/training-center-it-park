@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { PasswordInput } from "@/components/password-input"
 import { CaptchaField, useCaptcha } from "@/components/captcha-field"
 import { DevicesCard } from "@/components/devices-card"
 import { LabelInfo } from "@/components/info-hint"
@@ -189,9 +190,8 @@ function AccountPage() {
                 <LabelInfo htmlFor="current_password" help={t.help.currentPassword}>
                   {t.account.currentPassword}
                 </LabelInfo>
-                <Input
+                <PasswordInput
                   id="current_password"
-                  type="password"
                   autoComplete="current-password"
                   aria-invalid={!!errors.current_password}
                   {...form.register("current_password")}
@@ -205,9 +205,8 @@ function AccountPage() {
                   <LabelInfo htmlFor="new_password" help={t.help.newPassword}>
                     {t.account.newPassword}
                   </LabelInfo>
-                  <Input
+                  <PasswordInput
                     id="new_password"
-                    type="password"
                     autoComplete="new-password"
                     aria-invalid={!!errors.new_password}
                     {...form.register("new_password")}
@@ -219,9 +218,8 @@ function AccountPage() {
                   <LabelInfo htmlFor="confirm" help={t.help.newPassword}>
                     {t.account.confirm}
                   </LabelInfo>
-                  <Input
+                  <PasswordInput
                     id="confirm"
-                    type="password"
                     autoComplete="new-password"
                     aria-invalid={!!errors.confirm}
                     {...form.register("confirm")}

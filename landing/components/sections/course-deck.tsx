@@ -114,7 +114,7 @@ export function CourseDeck({ lang, courses }: { lang: Lang; courses: Course[] })
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="mx-auto w-full max-w-3xl [--step:1.1rem] sm:[--step:2.4rem]"
+      className="mx-auto w-full max-w-3xl overflow-x-clip pt-10 [--step:0.5rem] sm:[--step:2.4rem]"
     >
       <p aria-live="polite" className="sr-only">
         {front ? `${t.courses.deckCount(frontNo, n)}: ${front.name}` : ""}
@@ -161,7 +161,7 @@ export function CourseDeck({ lang, courses }: { lang: Lang; courses: Course[] })
                 <p className="mt-3 line-clamp-3 flex-1 opacity-90">{c.short_desc}</p>
                 <div className="mt-4 flex items-end justify-between gap-3 border-t border-current/20 pt-4">
                   <div>
-                    <div className="text-xl font-bold tabular-nums">{money(lang, c.price)}</div>
+                    <div className="text-xl font-bold whitespace-nowrap tabular-nums">{money(lang, c.price)}</div>
                     <div className="text-xs opacity-80">{t.courses.perMonth}</div>
                   </div>
                   {c.next_start && <div className="text-sm font-semibold">{t.courses.start(fmtDate(t, c.next_start))}</div>}

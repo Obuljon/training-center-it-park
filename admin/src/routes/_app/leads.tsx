@@ -55,7 +55,7 @@ function Leads() {
   return (
     <>
       <PageHeader title={t.leads.title} description={t.leads.desc} />
-      <ToggleGroup type="single" variant="outline" value={filter} onValueChange={(v) => v && setFilter(v)}>
+      <ToggleGroup type="single" variant="outline" spacing={1} className="flex-wrap" value={filter} onValueChange={(v) => v && setFilter(v)}>
         <ToggleGroupItem value="all">{t.leads.all}</ToggleGroupItem>
         {STATUSES.map((k) => (
           <ToggleGroupItem key={k} value={k}>

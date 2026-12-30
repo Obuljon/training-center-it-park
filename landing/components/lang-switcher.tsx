@@ -24,8 +24,8 @@ export function LangSwitcher({ current, label }: { current: Lang; label: string 
           aria-current={l === current ? "page" : undefined}
           className={
             l === current
-              ? "rounded-full bg-brand-700 px-2.5 py-1.5 text-white"
-              : "rounded-full px-2.5 py-1.5 text-ink/75 hover:text-brand-800 dark:text-white/75 dark:hover:text-white"
+              ? "rounded-full bg-brand-700 px-2.5 py-1.5 max-[359px]:px-1.5 text-white"
+              : "rounded-full px-2.5 py-1.5 max-[359px]:px-1.5 text-ink/75 hover:text-brand-800 dark:text-white/75 dark:hover:text-white"
           }
         >
           {l.toUpperCase()}

@@ -21,6 +21,8 @@ pub struct Config {
     pub contacts: Contacts,
     pub chat: ChatConfig,
     /// API reverse proxy (Next rewrite, nginx) ortida bo'lsa — mijoz IP'si `X-Forwarded-For` dan olinadi
+    /// Bitta sessiyadan daqiqalik API so'rovlari (`RATE_LIMIT_PER_MIN`)
+    pub session_rate_limit: u32,
     pub trust_proxy: bool,
     /// Ota-onaga Telegram xabarnomalari yoqilganmi (TELEGRAM_ENABLED, default false).
     /// O'chiq bo'lsa ham yo'qlama xabarlarni navbatga yozaveradi — faqat yuborilmaydi.
@@ -244,6 +246,10 @@ impl Config {
                 daily_limit: get("CHAT_DAILY_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(500).max(0),
             },
             redis_url: get("REDIS_URL").unwrap_or_else(|| "redis://127.0.0.1:6379".into()),
+            session_rate_limit: get("RATE_LIMIT_PER_MIN")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(crate::limits::SESSION_LIMIT)
+                .max(1),
             trust_proxy: matches!(get("TRUST_PROXY").as_deref(), Some("1" | "true" | "yes")),
             telegram_enabled: matches!(get("TELEGRAM_ENABLED").as_deref(), Some("1" | "true" | "yes")),
         })
@@ -276,6 +282,7 @@ impl Config {
                 rate_limit_per_minute: 100,
                 daily_limit: 0,
             },
+            session_rate_limit: crate::limits::SESSION_LIMIT,
             trust_proxy: false,
             telegram_enabled: false,
             redis_url: String::new(),

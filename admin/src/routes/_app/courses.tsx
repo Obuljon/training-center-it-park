@@ -194,7 +194,7 @@ function CourseSheet({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>{isNew ? t.courses.newTitle : t.courses.editTitle}</SheetTitle>
           <SheetDescription>{t.courses.sheetDesc}</SheetDescription>

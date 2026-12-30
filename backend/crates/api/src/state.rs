@@ -26,7 +26,9 @@ pub struct AppState {
 
 impl AppState {
     pub async fn new(db: PgPool, cfg: Config) -> anyhow::Result<Self> {
-        let limits = Limits::connect(&cfg.redis_url, cfg.chat.rate_limit_per_minute).await;
+        let limits = Limits::connect(&cfg.redis_url, cfg.chat.rate_limit_per_minute)
+            .await
+            .with_session_limit(cfg.session_rate_limit);
         let storage = crate::storage::Storage::new(&cfg.storage)?;
         let mail = cfg.mail.as_ref().map(|m| crate::mail::Mailer::smtp(m, &cfg.center_name)).transpose()?;
         Ok(Self {

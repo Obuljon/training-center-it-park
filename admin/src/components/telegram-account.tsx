@@ -3,6 +3,7 @@ import { LogOutIcon, SendIcon } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { PasswordInput } from "@/components/password-input"
 import { InfoHint, LabelInfo } from "@/components/info-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -179,9 +180,8 @@ export function TelegramAccount() {
                     <LabelInfo htmlFor="tg-password" help={t.help.tgPassword}>
                       {t.tg.password}
                     </LabelInfo>
-                    <Input
+                    <PasswordInput
                       id="tg-password"
-                      type="password"
                       autoComplete="off"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}

@@ -22,6 +22,8 @@ use crate::{
 
 pub const MAX_ACTIVE: i64 = 2;
 const HISTORY: i64 = 30;
+/// Tugagan sessiya (chiqilgan, chiqarib yuborilgan, muddati o'tgan...) shuncha vaqtdan keyin o'chiriladi
+const KEEP_ENDED_HOURS: i32 = 24;
 
 /// Faol sessiya sharti (`s` — auth_sessions, `p` — persons)
 const ACTIVE: &str = "s.ended_at IS NULL AND s.expires_at > now() AND s.token_version = p.token_version";
@@ -135,6 +137,22 @@ pub async fn alive(db: &PgPool, sid: Uuid, person: Uuid) -> sqlx::Result<bool> {
         sqlx::query("UPDATE auth_sessions SET last_seen_at = now() WHERE id = $1").bind(sid).execute(db).await?;
     }
     Ok(row.is_some())
+}
+
+/// Fon vazifasi: tugaganiga `KEEP_ENDED_HOURS` soatdan oshgan sessiyalarni bazadan o'chiradi
+pub async fn cleanup(db: &PgPool) -> sqlx::Result<u64> {
+    // Parol o'zgarganda `ended_at` yozilmaydi — 24 soat shu belgidan boshlab sanaladi
+    sqlx::query(
+        "UPDATE auth_sessions s SET ended_at = now(), ended_reason = 'password' FROM persons p
+         WHERE p.id = s.person_id AND s.ended_at IS NULL AND s.token_version <> p.token_version",
+    )
+    .execute(db)
+    .await?;
+    let r = sqlx::query("DELETE FROM auth_sessions WHERE COALESCE(ended_at, expires_at) < now() - make_interval(hours => $1)")
+        .bind(KEEP_ENDED_HOURS)
+        .execute(db)
+        .await?;
+    Ok(r.rows_affected())
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -284,6 +302,27 @@ mod tests {
         assert!(!works(&st, &user, second).await);
         let _ = logout(me, State(st.clone())).await.unwrap();
         assert!(!works(&st, &user, again).await);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn ended_sessions_are_deleted_after_a_day(db: PgPool) {
+        let user = ts::person(&db, Role::Admin, "adm-c").await;
+        let [fresh, old, expired, reset, active] = [
+            ts::session(&db, user.id).await,
+            ts::session(&db, user.id).await,
+            ts::session(&db, user.id).await,
+            ts::session(&db, user.id).await,
+            user.sid,
+        ];
+        let set = |sql: &'static str, id: Uuid| sqlx::query(sql).bind(id).execute(&db);
+        set("UPDATE auth_sessions SET ended_at = now() - interval '23 hours', ended_reason = 'logout' WHERE id = $1", fresh).await.unwrap();
+        set("UPDATE auth_sessions SET ended_at = now() - interval '25 hours', ended_reason = 'logout' WHERE id = $1", old).await.unwrap();
+        set("UPDATE auth_sessions SET expires_at = now() - interval '25 hours' WHERE id = $1", expired).await.unwrap();
+        set("UPDATE auth_sessions SET token_version = token_version + 1 WHERE id = $1", reset).await.unwrap();
+
+        assert_eq!(cleanup(&db).await.unwrap(), 2, "faqat bir kundan eski tugaganlar");
+        let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM auth_sessions").fetch_all(&db).await.unwrap();
+        assert!([fresh, reset, active].iter().all(|id| left.contains(id)) && left.len() == 3);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

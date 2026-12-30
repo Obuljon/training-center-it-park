@@ -168,7 +168,7 @@ function CreateGroupSheet() {
           {t.groups.open}
         </Button>
       </SheetTrigger>
-      <SheetContent className="overflow-y-auto sm:max-w-lg">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <form onSubmit={onSubmit} className="flex h-full flex-col">
           <SheetHeader>
             <SheetTitle>{t.groups.newTitle}</SheetTitle>

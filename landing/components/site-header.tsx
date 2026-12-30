@@ -13,7 +13,7 @@ export function SiteHeader({ lang, t }: { lang: Lang; t: Content }) {
   const links = SECTIONS.map((s) => ({ href: `/${lang}#${s}`, label: t.nav[s] }))
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur dark:border-white/10 dark:bg-brand-950/90">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 max-[359px]:gap-2 max-[359px]:px-3 sm:px-6">
         <Link href={`/${lang}`} className="shrink-0 rounded-lg" aria-label={`IT Park ${t.brandSub} — ${t.nav.home}`}>
           <BrandMark sub={t.brandSub} showSub subClassName="max-xl:hidden" />
         </Link>
@@ -28,7 +28,7 @@ export function SiteHeader({ lang, t }: { lang: Lang; t: Content }) {
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-[359px]:gap-1">
           <LangSwitcher current={lang} label={t.lang} />
           <ThemeToggle labels={t.theme} />
           <Link href={`/${lang}#apply`} className="btn-primary hidden px-4 py-2 text-sm sm:inline-flex">

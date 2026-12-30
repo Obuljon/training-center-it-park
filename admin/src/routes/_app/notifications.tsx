@@ -59,7 +59,7 @@ function Notifications() {
           <AlertDescription>{t.notifications.disabledDesc}</AlertDescription>
         </Alert>
       )}
-      <ToggleGroup type="single" variant="outline" value={filter} onValueChange={(v) => v && setFilter(v)}>
+      <ToggleGroup type="single" variant="outline" spacing={1} className="flex-wrap" value={filter} onValueChange={(v) => v && setFilter(v)}>
         <ToggleGroupItem value="all">{t.notifications.all}</ToggleGroupItem>
         {(["pending", "sent", "failed", "cancelled", "expired"] as const).map((s) => (
           <ToggleGroupItem key={s} value={s}>

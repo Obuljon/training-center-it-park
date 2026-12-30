@@ -78,6 +78,9 @@ pub(super) async fn on_client(st: &AppState, user: &AuthUser, c: Client) {
                 return err("auth");
             }
             let Ok(a) = load_agent(st, user, agent).await else { return err("no_agent") };
+            if !st.limits.check(crate::limits::Policy::Heavy, &[&user.id.to_string()]).await {
+                return err("rate_limit");
+            }
             let keys = agent_llms(st, user.scope(), &a).await;
             if keys.is_empty() {
                 return err("llm_key");

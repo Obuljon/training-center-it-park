@@ -3,6 +3,7 @@ import { GraduationCapIcon } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { PasswordInput } from "@/components/password-input"
 import { AppearanceMenu } from "@/components/appearance-menu"
 import { CaptchaField, useCaptcha } from "@/components/captcha-field"
 import { LabelInfo } from "@/components/info-hint"
@@ -107,9 +108,8 @@ function LoginPage() {
                 <LabelInfo htmlFor="password" help={t.help.passwordField}>
                   {t.login.password}
                 </LabelInfo>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"

@@ -3,6 +3,8 @@ import type { Dict } from "./uz"
 export const ru: Dict = {
   lang: { uz: "O'zbekcha", ru: "Русский", en: "English" },
   common: {
+    showPassword: "Показать пароль",
+    hidePassword: "Скрыть пароль",
     save: "Сохранить",
     cancel: "Отмена",
     delete: "Удалить",
@@ -58,7 +60,7 @@ export const ru: Dict = {
   leadStatus: { new: "Новая", contacted: "Связались", trial: "Пробное", enrolled: "Ученик", rejected: "Отказ" },
   devices: {
     title: "Устройства входа",
-    desc: "Одновременно открыто до 2 устройств",
+    desc: "Одновременно открыто до 2 устройств. Завершённые сеансы удаляются через 24 часа",
     empty: "Входов пока нет",
     current: "Это устройство",
     unknown: "Неизвестно",
@@ -742,6 +744,7 @@ export const ru: Dict = {
     },
     methods: { cash: "наличные", card: "карта", transfer: "перевод" } as Record<string, string>,
     errors: {
+      rate_limit: "Слишком много запросов. Повторите через минуту.",
       llm_key: "Ключ AI неверен или отключён. Проверьте ключ в настройках.",
       llm_limit: "Дневной лимит AI исчерпан. Попробуйте завтра или увеличьте лимит.",
       llm_busy: "Сервис AI занят или временно недоступен. Попробуйте чуть позже.",

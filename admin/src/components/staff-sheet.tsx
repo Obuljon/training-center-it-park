@@ -163,7 +163,7 @@ export function StaffSheet({
     <>
       <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-lg">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="flex h-full flex-col" noValidate>
           <SheetHeader>
             <SheetTitle>{mode === "create" ? t.staff.newTitle : t.staff.editTitle}</SheetTitle>

@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ExternalLinkIcon, PlusIcon } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { PasswordInput } from "@/components/password-input"
 import { LabelInfo } from "@/components/info-hint"
 import { PROVIDER_NAMES } from "@/components/key-chat"
 import { PageHeader } from "@/components/page"
@@ -146,9 +147,8 @@ function NewApiKey() {
                       <LabelInfo htmlFor="k-key" help={t.help.apiKeyField}>
                         {t.settings.keyLabel}
                       </LabelInfo>
-                      <Input
+                      <PasswordInput
                         id="k-key"
-                        type="password"
                         autoComplete="new-password"
                         spellCheck={false}
                         placeholder={t.settings.keyPlaceholder}

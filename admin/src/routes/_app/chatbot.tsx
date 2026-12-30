@@ -267,7 +267,7 @@ function Transcript({ session, onClose }: { session: ChatSession; onClose: () =>
   })
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="overflow-y-auto sm:max-w-lg">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{c.transcript}</SheetTitle>
           <SheetDescription>
@@ -492,7 +492,7 @@ function FaqSheet({ item, nextPosition, onClose }: { item: FaqItem | null; nextP
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>{item ? c.faqEdit : c.faqNew}</SheetTitle>
           <SheetDescription>{c.faqSheetDesc}</SheetDescription>

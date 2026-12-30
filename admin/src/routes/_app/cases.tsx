@@ -73,7 +73,7 @@ function Cases() {
         </Alert>
       )}
       <div className="flex items-center gap-1">
-        <ToggleGroup type="single" variant="outline" value={filter} onValueChange={(v) => v && setFilter(v)}>
+        <ToggleGroup type="single" variant="outline" spacing={1} className="flex-wrap" value={filter} onValueChange={(v) => v && setFilter(v)}>
           <ToggleGroupItem value="all">{t.cases.all}</ToggleGroupItem>
           {STATUSES.map((s) => (
             <ToggleGroupItem key={s} value={s}>

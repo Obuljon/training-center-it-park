@@ -6,6 +6,7 @@ mod auth;
 mod config;
 mod domain;
 mod error;
+mod guard;
 mod i18n;
 mod jobs;
 mod limits;
@@ -84,6 +85,8 @@ async fn main() -> anyhow::Result<()> {
 
     let app = modules::router()
         .with_state(state.clone())
+        // Tezlik chegarasi (til qatlamidan ichkarida — 429 xabari ham tarjima qilinadi)
+        .layer(axum::middleware::from_fn_with_state(state.clone(), guard::rate_limit))
         // Accept-Language / ?lang= → xabarlar tili (uz | ru | en)
         .layer(axum::middleware::from_fn(i18n::lang_layer))
         .layer(cors)
