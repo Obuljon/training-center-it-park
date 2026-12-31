@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""Lokal o'zbekcha TTS (internetsiz, bepul) — notifier uchun TTS_PROVIDER=command.
+"""Lokal TTS (internetsiz, bepul) — notifier uchun TTS_PROVIDER=command. Tillar: uz, ru, en.
 
-Matnni stdin'dan oladi, WAV faylni argv[1] ga yozadi:
-    echo "Assalomu alaykum" | python3 scripts/mms_tts.py /tmp/out.wav
+Matnni stdin'dan oladi, WAV faylni argv[1] ga yozadi, argv[2] — til (default uz):
+    echo "Assalomu alaykum" | python3 scripts/mms_tts.py /tmp/out.wav uz
+    echo "Здравствуйте" | python3 scripts/mms_tts.py /tmp/out.wav ru
 
 .env:
     TTS_PROVIDER=command
-    TTS_COMMAND=python3 scripts/mms_tts.py {out}
+    TTS_COMMAND=python3 scripts/mms_tts.py {out} {lang}
 
 O'rnatish (bir marta):
     pip install torch transformers scipy --break-system-packages
-Model birinchi ishga tushganda Hugging Face'dan yuklanadi (~145 MB):
-    facebook/mms-tts-uzb-script_cyrillic
+Modellar birinchi ishga tushganda Hugging Face'dan yuklanadi (har biri ~145 MB):
+    uz: facebook/mms-tts-uzb-script_cyrillic, ru: facebook/mms-tts-rus, en: facebook/mms-tts-eng
 
 DIQQAT: MMS modellari CC-BY-NC-4.0 litsenziyasida (notijorat foydalanish). Pullik o'quv markazi
 production'i uchun Azure Speech (TTS_PROVIDER=azure, uz-UZ-MadinaNeural) tavsiya etiladi.
-Model faqat kirill yozuvini tushunadi, shuning uchun lotin matn avval kirillga o'giriladi.
+O'zbek modeli faqat kirill yozuvini tushunadi, shuning uchun lotin matn avval kirillga o'giriladi.
 """
 
 import re
@@ -48,18 +49,28 @@ def latin_to_cyrillic(text: str) -> str:
     return "".join(out)
 
 
+MODELS = {
+    "uz": "facebook/mms-tts-uzb-script_cyrillic",
+    "ru": "facebook/mms-tts-rus",
+    "en": "facebook/mms-tts-eng",
+}
+
+
 def main() -> None:
     if len(sys.argv) < 2:
-        sys.exit("Foydalanish: echo 'matn' | mms_tts.py OUT.wav")
-    text = latin_to_cyrillic(sys.stdin.read().strip())
-    # Raqamlar va belgilarni model yaxshi o'qimaydi — oddiy tozalash
+        sys.exit("Foydalanish: echo 'matn' | mms_tts.py OUT.wav [uz|ru|en]")
+    lang = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in MODELS else "uz"
+    text = sys.stdin.read().strip()
+    if lang == "uz":
+        text = latin_to_cyrillic(text)
+    # Belgilarni model yaxshi o'qimaydi — oddiy tozalash
     text = text.replace("«", "").replace("»", "").replace(":", " ")
 
     import scipy.io.wavfile
     import torch
     from transformers import AutoTokenizer, VitsModel
 
-    name = "facebook/mms-tts-uzb-script_cyrillic"
+    name = MODELS[lang]
     model = VitsModel.from_pretrained(name)
     tok = AutoTokenizer.from_pretrained(name)
     with torch.no_grad():

@@ -19,15 +19,20 @@ pub struct Config {
 
 #[derive(Clone, Debug)]
 pub enum TtsConfig {
-    /// Azure Speech: o'zbek neural ovozlari (uz-UZ-MadinaNeural / uz-UZ-SardorNeural)
+    /// Azure Speech neural ovozlari — har til uchun alohida
+    /// (default: uz-UZ-MadinaNeural, ru-RU-SvetlanaNeural, en-US-JennyNeural)
     Azure {
         key: String,
         region: String,
-        voice: String,
+        voice_uz: String,
+        voice_ru: String,
+        voice_en: String,
     },
-    /// Istalgan lokal TTS dasturi: matnni stdin'dan oladi, `{out}` ga WAV yozadi.
+    /// Istalgan lokal TTS dasturi: matnni stdin'dan oladi, `{out}` ga WAV yozadi, `{lang}` — uz | ru | en.
     /// Masalan: `python3 scripts/mms_tts.py {out}` (facebook/mms-tts-uzb-script_latin)
     Command { cmd: String },
+    /// Loyihadagi lokal ovoz servisi (`tts/`, edge-tts — bepul): `POST {url}/say` mp3 qaytaradi
+    Service { url: String, token: Option<String> },
     /// Ovozli xabar yuborilmaydi, faqat matn
     None,
 }
@@ -40,34 +45,32 @@ impl Config {
             "azure" => TtsConfig::Azure {
                 key: req("AZURE_SPEECH_KEY")?,
                 region: req("AZURE_SPEECH_REGION")?,
-                voice: get("AZURE_VOICE").unwrap_or_else(|| "uz-UZ-MadinaNeural".into()),
+                voice_uz: get("AZURE_VOICE_UZ")
+                    .or_else(|| get("AZURE_VOICE"))
+                    .unwrap_or_else(|| "uz-UZ-MadinaNeural".into()),
+                voice_ru: get("AZURE_VOICE_RU").unwrap_or_else(|| "ru-RU-SvetlanaNeural".into()),
+                voice_en: get("AZURE_VOICE_EN").unwrap_or_else(|| "en-US-JennyNeural".into()),
             },
             "command" => TtsConfig::Command {
                 cmd: req("TTS_COMMAND")?,
             },
+            "service" => TtsConfig::Service {
+                url: get("TTS_URL").unwrap_or_else(|| "http://127.0.0.1:8090".into()),
+                token: get("TTS_TOKEN"),
+            },
             "none" => TtsConfig::None,
-            other => anyhow::bail!("TTS_PROVIDER noma'lum: {other} (azure | command | none)"),
+            other => anyhow::bail!("TTS_PROVIDER noma'lum: {other} (service | azure | command | none)"),
         };
         Ok(Self {
             database_url: req("DATABASE_URL")?,
             api_id: req("TG_API_ID")?.parse()?,
             api_hash: req("TG_API_HASH")?,
-            tdlib_dir: get("TDLIB_DIR")
-                .unwrap_or_else(|| "./data/tdlib".into())
-                .into(),
-            voice_dir: get("VOICE_DIR")
-                .unwrap_or_else(|| "./data/voice".into())
-                .into(),
+            tdlib_dir: get("TDLIB_DIR").unwrap_or_else(|| "./data/tdlib".into()).into(),
+            voice_dir: get("VOICE_DIR").unwrap_or_else(|| "./data/voice".into()).into(),
             tts,
-            send_interval_secs: get("SEND_INTERVAL_SECS")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(3),
-            max_attempts: get("MAX_ATTEMPTS")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(5),
-            poll_interval_secs: get("POLL_INTERVAL_SECS")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(5),
+            send_interval_secs: get("SEND_INTERVAL_SECS").and_then(|v| v.parse().ok()).unwrap_or(3),
+            max_attempts: get("MAX_ATTEMPTS").and_then(|v| v.parse().ok()).unwrap_or(5),
+            poll_interval_secs: get("POLL_INTERVAL_SECS").and_then(|v| v.parse().ok()).unwrap_or(5),
         })
     }
 }

@@ -1,0 +1,20 @@
+[Unit]
+Description=IT Park — Telegram notifier
+After=network-online.target tc-api.service tc-tts.service
+Wants=network-online.target
+
+[Service]
+User=trainingcenter
+WorkingDirectory=/opt/training-center/backend
+ExecStart=/opt/training-center/backend/target/release/notifier run
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/training-center/backend/data
+
+[Install]
+WantedBy=multi-user.target

@@ -12,18 +12,30 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppAgentRouteImport } from './routes/_app/agent'
+import { Route as AppCasesRouteImport } from './routes/_app/cases'
+import { Route as AppChatbotRouteImport } from './routes/_app/chatbot'
 import { Route as AppCoursesRouteImport } from './routes/_app/courses'
+import { Route as AppDebtorsRouteImport } from './routes/_app/debtors'
 import { Route as AppLeadsRouteImport } from './routes/_app/leads'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppStaffRouteImport } from './routes/_app/staff'
+import { Route as AppAdminsIndexRouteImport } from './routes/_app/admins/index'
 import { Route as AppAttendanceIndexRouteImport } from './routes/_app/attendance/index'
 import { Route as AppAttendanceLessonIdRouteImport } from './routes/_app/attendance/$lessonId'
 import { Route as AppGroupsIndexRouteImport } from './routes/_app/groups/index'
 import { Route as AppGroupsIdRouteImport } from './routes/_app/groups/$id'
+import { Route as AppMyLessonsIndexRouteImport } from './routes/_app/my-lessons/index'
+import { Route as AppStaffIndexRouteImport } from './routes/_app/staff/index'
+import { Route as AppStaffIdRouteImport } from './routes/_app/staff/$id'
 import { Route as AppStudentsIndexRouteImport } from './routes/_app/students/index'
 import { Route as AppStudentsIdRouteImport } from './routes/_app/students/$id'
 import { Route as AppStudentsNewRouteImport } from './routes/_app/students/new'
+import { Route as AppTeachersIndexRouteImport } from './routes/_app/teachers/index'
+import { Route as AppMyLessonsGroupIdLessonRouteImport } from './routes/_app/my-lessons/$groupId.$lesson'
+import { Route as AppSettingsApiKeysNewRouteImport } from './routes/_app/settings_.api-keys.new'
+import { Route as AppGroupsIdLessonsPositionRouteImport } from './routes/_app/groups/$id_.lessons.$position'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -39,9 +51,34 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAgentRoute = AppAgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCasesRoute = AppCasesRouteImport.update({
+  id: '/cases',
+  path: '/cases',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatbotRoute = AppChatbotRouteImport.update({
+  id: '/chatbot',
+  path: '/chatbot',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCoursesRoute = AppCoursesRouteImport.update({
   id: '/courses',
   path: '/courses',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDebtorsRoute = AppDebtorsRouteImport.update({
+  id: '/debtors',
+  path: '/debtors',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLeadsRoute = AppLeadsRouteImport.update({
@@ -59,9 +96,9 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppStaffRoute = AppStaffRouteImport.update({
-  id: '/staff',
-  path: '/staff',
+const AppAdminsIndexRoute = AppAdminsIndexRouteImport.update({
+  id: '/admins/',
+  path: '/admins/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAttendanceIndexRoute = AppAttendanceIndexRouteImport.update({
@@ -84,6 +121,21 @@ const AppGroupsIdRoute = AppGroupsIdRouteImport.update({
   path: '/groups/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMyLessonsIndexRoute = AppMyLessonsIndexRouteImport.update({
+  id: '/my-lessons/',
+  path: '/my-lessons/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStaffIndexRoute = AppStaffIndexRouteImport.update({
+  id: '/staff/',
+  path: '/staff/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStaffIdRoute = AppStaffIdRouteImport.update({
+  id: '/staff/$id',
+  path: '/staff/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStudentsIndexRoute = AppStudentsIndexRouteImport.update({
   id: '/students/',
   path: '/students/',
@@ -99,107 +151,201 @@ const AppStudentsNewRoute = AppStudentsNewRouteImport.update({
   path: '/students/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTeachersIndexRoute = AppTeachersIndexRouteImport.update({
+  id: '/teachers/',
+  path: '/teachers/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyLessonsGroupIdLessonRoute =
+  AppMyLessonsGroupIdLessonRouteImport.update({
+    id: '/my-lessons/$groupId/$lesson',
+    path: '/my-lessons/$groupId/$lesson',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppSettingsApiKeysNewRoute = AppSettingsApiKeysNewRouteImport.update({
+  id: '/settings_/api-keys/new',
+  path: '/settings/api-keys/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGroupsIdLessonsPositionRoute =
+  AppGroupsIdLessonsPositionRouteImport.update({
+    id: '/groups/$id_/lessons/$position',
+    path: '/groups/$id/lessons/$position',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/account': typeof AppAccountRoute
+  '/agent': typeof AppAgentRoute
+  '/cases': typeof AppCasesRoute
+  '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
+  '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
-  '/staff': typeof AppStaffRoute
   '/attendance/$lessonId': typeof AppAttendanceLessonIdRoute
   '/groups/$id': typeof AppGroupsIdRoute
+  '/staff/$id': typeof AppStaffIdRoute
   '/students/$id': typeof AppStudentsIdRoute
   '/students/new': typeof AppStudentsNewRoute
+  '/admins/': typeof AppAdminsIndexRoute
   '/attendance/': typeof AppAttendanceIndexRoute
   '/groups/': typeof AppGroupsIndexRoute
+  '/my-lessons/': typeof AppMyLessonsIndexRoute
+  '/staff/': typeof AppStaffIndexRoute
   '/students/': typeof AppStudentsIndexRoute
+  '/teachers/': typeof AppTeachersIndexRoute
+  '/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/settings/api-keys/new': typeof AppSettingsApiKeysNewRoute
+  '/groups/$id/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/account': typeof AppAccountRoute
+  '/agent': typeof AppAgentRoute
+  '/cases': typeof AppCasesRoute
+  '/chatbot': typeof AppChatbotRoute
   '/courses': typeof AppCoursesRoute
+  '/debtors': typeof AppDebtorsRoute
   '/leads': typeof AppLeadsRoute
   '/notifications': typeof AppNotificationsRoute
   '/settings': typeof AppSettingsRoute
-  '/staff': typeof AppStaffRoute
   '/': typeof AppIndexRoute
   '/attendance/$lessonId': typeof AppAttendanceLessonIdRoute
   '/groups/$id': typeof AppGroupsIdRoute
+  '/staff/$id': typeof AppStaffIdRoute
   '/students/$id': typeof AppStudentsIdRoute
   '/students/new': typeof AppStudentsNewRoute
+  '/admins': typeof AppAdminsIndexRoute
   '/attendance': typeof AppAttendanceIndexRoute
   '/groups': typeof AppGroupsIndexRoute
+  '/my-lessons': typeof AppMyLessonsIndexRoute
+  '/staff': typeof AppStaffIndexRoute
   '/students': typeof AppStudentsIndexRoute
+  '/teachers': typeof AppTeachersIndexRoute
+  '/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/settings/api-keys/new': typeof AppSettingsApiKeysNewRoute
+  '/groups/$id/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/account': typeof AppAccountRoute
+  '/_app/agent': typeof AppAgentRoute
+  '/_app/cases': typeof AppCasesRoute
+  '/_app/chatbot': typeof AppChatbotRoute
   '/_app/courses': typeof AppCoursesRoute
+  '/_app/debtors': typeof AppDebtorsRoute
   '/_app/leads': typeof AppLeadsRoute
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/settings': typeof AppSettingsRoute
-  '/_app/staff': typeof AppStaffRoute
   '/_app/': typeof AppIndexRoute
   '/_app/attendance/$lessonId': typeof AppAttendanceLessonIdRoute
   '/_app/groups/$id': typeof AppGroupsIdRoute
+  '/_app/staff/$id': typeof AppStaffIdRoute
   '/_app/students/$id': typeof AppStudentsIdRoute
   '/_app/students/new': typeof AppStudentsNewRoute
+  '/_app/admins/': typeof AppAdminsIndexRoute
   '/_app/attendance/': typeof AppAttendanceIndexRoute
   '/_app/groups/': typeof AppGroupsIndexRoute
+  '/_app/my-lessons/': typeof AppMyLessonsIndexRoute
+  '/_app/staff/': typeof AppStaffIndexRoute
   '/_app/students/': typeof AppStudentsIndexRoute
+  '/_app/teachers/': typeof AppTeachersIndexRoute
+  '/_app/my-lessons/$groupId/$lesson': typeof AppMyLessonsGroupIdLessonRoute
+  '/_app/settings_/api-keys/new': typeof AppSettingsApiKeysNewRoute
+  '/_app/groups/$id_/lessons/$position': typeof AppGroupsIdLessonsPositionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/login'
+    | '/account'
+    | '/agent'
+    | '/cases'
+    | '/chatbot'
     | '/courses'
+    | '/debtors'
     | '/leads'
     | '/notifications'
     | '/settings'
-    | '/staff'
     | '/attendance/$lessonId'
     | '/groups/$id'
+    | '/staff/$id'
     | '/students/$id'
     | '/students/new'
+    | '/admins/'
     | '/attendance/'
     | '/groups/'
+    | '/my-lessons/'
+    | '/staff/'
     | '/students/'
+    | '/teachers/'
+    | '/my-lessons/$groupId/$lesson'
+    | '/settings/api-keys/new'
+    | '/groups/$id/lessons/$position'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/account'
+    | '/agent'
+    | '/cases'
+    | '/chatbot'
     | '/courses'
+    | '/debtors'
     | '/leads'
     | '/notifications'
     | '/settings'
-    | '/staff'
     | '/'
     | '/attendance/$lessonId'
     | '/groups/$id'
+    | '/staff/$id'
     | '/students/$id'
     | '/students/new'
+    | '/admins'
     | '/attendance'
     | '/groups'
+    | '/my-lessons'
+    | '/staff'
     | '/students'
+    | '/teachers'
+    | '/my-lessons/$groupId/$lesson'
+    | '/settings/api-keys/new'
+    | '/groups/$id/lessons/$position'
   id:
     | '__root__'
     | '/_app'
     | '/login'
+    | '/_app/account'
+    | '/_app/agent'
+    | '/_app/cases'
+    | '/_app/chatbot'
     | '/_app/courses'
+    | '/_app/debtors'
     | '/_app/leads'
     | '/_app/notifications'
     | '/_app/settings'
-    | '/_app/staff'
     | '/_app/'
     | '/_app/attendance/$lessonId'
     | '/_app/groups/$id'
+    | '/_app/staff/$id'
     | '/_app/students/$id'
     | '/_app/students/new'
+    | '/_app/admins/'
     | '/_app/attendance/'
     | '/_app/groups/'
+    | '/_app/my-lessons/'
+    | '/_app/staff/'
     | '/_app/students/'
+    | '/_app/teachers/'
+    | '/_app/my-lessons/$groupId/$lesson'
+    | '/_app/settings_/api-keys/new'
+    | '/_app/groups/$id_/lessons/$position'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -230,11 +376,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/agent': {
+      id: '/_app/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AppAgentRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/cases': {
+      id: '/_app/cases'
+      path: '/cases'
+      fullPath: '/cases'
+      preLoaderRoute: typeof AppCasesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chatbot': {
+      id: '/_app/chatbot'
+      path: '/chatbot'
+      fullPath: '/chatbot'
+      preLoaderRoute: typeof AppChatbotRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/courses': {
       id: '/_app/courses'
       path: '/courses'
       fullPath: '/courses'
       preLoaderRoute: typeof AppCoursesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/debtors': {
+      id: '/_app/debtors'
+      path: '/debtors'
+      fullPath: '/debtors'
+      preLoaderRoute: typeof AppDebtorsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/leads': {
@@ -258,11 +439,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/staff': {
-      id: '/_app/staff'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof AppStaffRouteImport
+    '/_app/admins/': {
+      id: '/_app/admins/'
+      path: '/admins'
+      fullPath: '/admins/'
+      preLoaderRoute: typeof AppAdminsIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/attendance/': {
@@ -293,6 +474,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGroupsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/my-lessons/': {
+      id: '/_app/my-lessons/'
+      path: '/my-lessons'
+      fullPath: '/my-lessons/'
+      preLoaderRoute: typeof AppMyLessonsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/staff/': {
+      id: '/_app/staff/'
+      path: '/staff'
+      fullPath: '/staff/'
+      preLoaderRoute: typeof AppStaffIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/staff/$id': {
+      id: '/_app/staff/$id'
+      path: '/staff/$id'
+      fullPath: '/staff/$id'
+      preLoaderRoute: typeof AppStaffIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/students/': {
       id: '/_app/students/'
       path: '/students'
@@ -314,39 +516,91 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStudentsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/teachers/': {
+      id: '/_app/teachers/'
+      path: '/teachers'
+      fullPath: '/teachers/'
+      preLoaderRoute: typeof AppTeachersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-lessons/$groupId/$lesson': {
+      id: '/_app/my-lessons/$groupId/$lesson'
+      path: '/my-lessons/$groupId/$lesson'
+      fullPath: '/my-lessons/$groupId/$lesson'
+      preLoaderRoute: typeof AppMyLessonsGroupIdLessonRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/api-keys/new': {
+      id: '/_app/settings_/api-keys/new'
+      path: '/settings/api-keys/new'
+      fullPath: '/settings/api-keys/new'
+      preLoaderRoute: typeof AppSettingsApiKeysNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/groups/$id_/lessons/$position': {
+      id: '/_app/groups/$id_/lessons/$position'
+      path: '/groups/$id/lessons/$position'
+      fullPath: '/groups/$id/lessons/$position'
+      preLoaderRoute: typeof AppGroupsIdLessonsPositionRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
+  AppAgentRoute: typeof AppAgentRoute
+  AppCasesRoute: typeof AppCasesRoute
+  AppChatbotRoute: typeof AppChatbotRoute
   AppCoursesRoute: typeof AppCoursesRoute
+  AppDebtorsRoute: typeof AppDebtorsRoute
   AppLeadsRoute: typeof AppLeadsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAttendanceLessonIdRoute: typeof AppAttendanceLessonIdRoute
   AppGroupsIdRoute: typeof AppGroupsIdRoute
+  AppStaffIdRoute: typeof AppStaffIdRoute
   AppStudentsIdRoute: typeof AppStudentsIdRoute
   AppStudentsNewRoute: typeof AppStudentsNewRoute
+  AppAdminsIndexRoute: typeof AppAdminsIndexRoute
   AppAttendanceIndexRoute: typeof AppAttendanceIndexRoute
   AppGroupsIndexRoute: typeof AppGroupsIndexRoute
+  AppMyLessonsIndexRoute: typeof AppMyLessonsIndexRoute
+  AppStaffIndexRoute: typeof AppStaffIndexRoute
   AppStudentsIndexRoute: typeof AppStudentsIndexRoute
+  AppTeachersIndexRoute: typeof AppTeachersIndexRoute
+  AppMyLessonsGroupIdLessonRoute: typeof AppMyLessonsGroupIdLessonRoute
+  AppSettingsApiKeysNewRoute: typeof AppSettingsApiKeysNewRoute
+  AppGroupsIdLessonsPositionRoute: typeof AppGroupsIdLessonsPositionRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
+  AppAgentRoute: AppAgentRoute,
+  AppCasesRoute: AppCasesRoute,
+  AppChatbotRoute: AppChatbotRoute,
   AppCoursesRoute: AppCoursesRoute,
+  AppDebtorsRoute: AppDebtorsRoute,
   AppLeadsRoute: AppLeadsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppAttendanceLessonIdRoute: AppAttendanceLessonIdRoute,
   AppGroupsIdRoute: AppGroupsIdRoute,
+  AppStaffIdRoute: AppStaffIdRoute,
   AppStudentsIdRoute: AppStudentsIdRoute,
   AppStudentsNewRoute: AppStudentsNewRoute,
+  AppAdminsIndexRoute: AppAdminsIndexRoute,
   AppAttendanceIndexRoute: AppAttendanceIndexRoute,
   AppGroupsIndexRoute: AppGroupsIndexRoute,
+  AppMyLessonsIndexRoute: AppMyLessonsIndexRoute,
+  AppStaffIndexRoute: AppStaffIndexRoute,
   AppStudentsIndexRoute: AppStudentsIndexRoute,
+  AppTeachersIndexRoute: AppTeachersIndexRoute,
+  AppMyLessonsGroupIdLessonRoute: AppMyLessonsGroupIdLessonRoute,
+  AppSettingsApiKeysNewRoute: AppSettingsApiKeysNewRoute,
+  AppGroupsIdLessonsPositionRoute: AppGroupsIdLessonsPositionRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

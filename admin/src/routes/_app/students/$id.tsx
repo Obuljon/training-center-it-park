@@ -1,13 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { AssignStudentToGroups } from "@/components/assign-groups"
 import { PageHeader, StatusBadge, TableSkeleton } from "@/components/page"
-import { ParentsFields, parentSchema } from "@/components/parents-fields"
+import { StudentAccess } from "@/components/student-access"
+import { StudentBilling } from "@/components/student-billing"
+import { ParentsFields, makeParentSchema } from "@/components/parents-fields"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,21 +18,27 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, errorMessage, type AttendanceStatus, type StudentDetail } from "@/lib/api"
+import { useT } from "@/i18n"
 import { auth, isStaff } from "@/lib/auth"
-import { ATTENDANCE_LABEL, RELATION_LABEL, date, hhmm } from "@/lib/format"
+import { hhmm, useFmt } from "@/lib/format"
 
 export const Route = createFileRoute("/_app/students/$id")({ component: StudentPage })
 
-const schema = z.object({ parents: z.array(parentSchema) })
-type FormValues = z.infer<typeof schema>
+type FormValues = { parents: z.infer<ReturnType<typeof makeParentSchema>>[] }
 
 type HistoryRow = { lesson_id: string; date: string; start_time: string; group_name: string; status: AttendanceStatus | null }
 
 function StudentPage() {
+  const t = useT()
+  const { date } = useFmt()
+  const schema = useMemo(() => z.object({ parents: z.array(makeParentSchema(t.parents.v)) }), [t])
   const { id } = Route.useParams()
   const qc = useQueryClient()
   const staff = isStaff(auth.getUser()?.role)
-  const student = useQuery({ queryKey: ["student", id], queryFn: () => api.get<StudentDetail>(`/students/${id}`).then((r) => r.data) })
+  const student = useQuery({
+    queryKey: ["student", id],
+    queryFn: () => api.get<StudentDetail>(`/students/${id}`).then((r) => r.data),
+  })
   const history = useQuery({
     queryKey: ["student", id, "attendance"],
     queryFn: () => api.get<HistoryRow[]>(`/students/${id}/attendance`).then((r) => r.data),
@@ -46,6 +55,7 @@ function StudentPage() {
           telegram_username: p.telegram_username ?? "",
           notify_text: p.notify_text,
           notify_voice: p.notify_voice,
+          language: p.language,
         })),
       })
     }
@@ -53,9 +63,12 @@ function StudentPage() {
 
   const save = useMutation({
     mutationFn: (v: FormValues) =>
-      api.put(`/students/${id}/parents`, v.parents.map((p) => ({ ...p, telegram_username: p.telegram_username || null }))),
+      api.put(
+        `/students/${id}/parents`,
+        v.parents.map((p) => ({ ...p, telegram_username: p.telegram_username || null })),
+      ),
     onSuccess: () => {
-      toast.success("Ota-ona ma'lumotlari saqlandi")
+      toast.success(t.students.parentsSaved)
       qc.invalidateQueries({ queryKey: ["student", id] })
       qc.invalidateQueries({ queryKey: ["students"] })
     },
@@ -69,23 +82,23 @@ function StudentPage() {
 
   return (
     <>
-      <PageHeader title={s.full_name} description={s.phone ?? "Telefon kiritilmagan"} />
+      <PageHeader title={s.full_name} description={s.phone ?? t.students.noPhone} />
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardDescription>Guruhlar</CardDescription>
+            <CardDescription>{t.students.statGroups}</CardDescription>
             <CardTitle className="text-2xl">{s.groups.filter((g) => g.enrollment_status === "active").length}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Davomat</CardDescription>
+            <CardDescription>{t.students.statAttendance}</CardDescription>
             <CardTitle className="text-2xl">{total ? Math.round(((total - absences) / total) * 100) : 0}%</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Qoldirgan darslar</CardDescription>
+            <CardDescription>{t.students.statAbsences}</CardDescription>
             <CardTitle className="text-2xl">{absences}</CardTitle>
           </CardHeader>
         </Card>
@@ -93,18 +106,32 @@ function StudentPage() {
 
       <Tabs defaultValue="parents">
         <TabsList>
-          <TabsTrigger value="parents">Ota-ona nazorati</TabsTrigger>
-          <TabsTrigger value="groups">Guruhlar</TabsTrigger>
-          <TabsTrigger value="attendance">Davomat tarixi</TabsTrigger>
+          <TabsTrigger value="parents">{t.students.tabParents}</TabsTrigger>
+          <TabsTrigger value="groups">{t.students.tabGroups}</TabsTrigger>
+          <TabsTrigger value="attendance">{t.students.tabAttendance}</TabsTrigger>
+          {staff && <TabsTrigger value="billing">{t.pay.tab}</TabsTrigger>}
+          {staff && <TabsTrigger value="access">{t.access.tab}</TabsTrigger>}
         </TabsList>
+
+        {staff && (
+          <TabsContent value="billing">
+            <StudentBilling studentId={s.id} />
+          </TabsContent>
+        )}
+
+        {staff && (
+          <TabsContent value="access" className="max-w-3xl">
+            <StudentAccess student={s} />
+          </TabsContent>
+        )}
 
         <TabsContent value="parents">
           {staff ? (
             <form onSubmit={form.handleSubmit((v) => save.mutate(v))}>
               <Card className="max-w-3xl">
                 <CardHeader>
-                  <CardTitle>Ota-ona nazorati</CardTitle>
-                  <CardDescription>Dars qoldirilganda xabar oladigan kontaktlar</CardDescription>
+                  <CardTitle>{t.students.parentControl}</CardTitle>
+                  <CardDescription>{t.students.parentsCardDesc}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ParentsFields
@@ -116,7 +143,7 @@ function StudentPage() {
                 <CardFooter className="justify-end border-t">
                   <Button type="submit" disabled={save.isPending || !form.formState.isDirty}>
                     {save.isPending && <Spinner data-icon="inline-start" />}
-                    Saqlash
+                    {t.common.save}
                   </Button>
                 </CardFooter>
               </Card>
@@ -126,7 +153,8 @@ function StudentPage() {
               <CardContent className="flex flex-col gap-2">
                 {s.parents.map((p) => (
                   <div key={p.id} className="text-sm">
-                    <span className="font-medium">{p.full_name}</span> ({RELATION_LABEL[p.relation]}) · {p.phone}
+                    <span className="font-medium">{p.full_name}</span> ({t.relation[p.relation]}) · {p.language.toUpperCase()} ·{" "}
+                    {p.phone}
                     {p.telegram_username && ` · @${p.telegram_username}`}
                   </div>
                 ))}
@@ -136,15 +164,23 @@ function StudentPage() {
         </TabsContent>
 
         <TabsContent value="groups">
+          {staff && (
+            <div className="mb-3 flex justify-end">
+              <AssignStudentToGroups
+                studentId={id}
+                enrolled={s.groups.filter((g) => g.enrollment_status === "active").map((g) => g.group_id)}
+              />
+            </div>
+          )}
           <Card className="py-0">
             <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-4">Guruh</TableHead>
-                    <TableHead>Kurs</TableHead>
-                    <TableHead>Qo'shilgan</TableHead>
-                    <TableHead className="pr-4">Holat</TableHead>
+                    <TableHead className="pl-4">{t.groups.group}</TableHead>
+                    <TableHead>{t.students.course}</TableHead>
+                    <TableHead>{t.students.joined}</TableHead>
+                    <TableHead className="pr-4">{t.students.status}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -154,7 +190,9 @@ function StudentPage() {
                       <TableCell>{g.course_name}</TableCell>
                       <TableCell>{date(g.joined_at)}</TableCell>
                       <TableCell className="pr-4">
-                        <StatusBadge status={g.enrollment_status} />
+                        <StatusBadge status={g.enrollment_status}>
+                          {t.enrollmentStatus[g.enrollment_status as keyof typeof t.enrollmentStatus] ?? g.enrollment_status}
+                        </StatusBadge>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -170,9 +208,9 @@ function StudentPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-4">Sana</TableHead>
-                    <TableHead>Guruh</TableHead>
-                    <TableHead className="pr-4">Holat</TableHead>
+                    <TableHead className="pl-4">{t.students.date}</TableHead>
+                    <TableHead>{t.groups.group}</TableHead>
+                    <TableHead className="pr-4">{t.students.status}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -184,9 +222,9 @@ function StudentPage() {
                       <TableCell>{h.group_name}</TableCell>
                       <TableCell className="pr-4">
                         {h.status ? (
-                          <StatusBadge status={h.status}>{ATTENDANCE_LABEL[h.status]}</StatusBadge>
+                          <StatusBadge status={h.status}>{t.attendanceStatus[h.status]}</StatusBadge>
                         ) : (
-                          <Badge variant="outline">Belgilanmagan</Badge>
+                          <Badge variant="outline">{t.students.notMarked}</Badge>
                         )}
                       </TableCell>
                     </TableRow>

@@ -11,14 +11,15 @@ pub async fn log<'e>(
     entity_id: impl ToString,
     payload: Value,
 ) {
-    let res = sqlx::query("INSERT INTO audit_log (actor_id, action, entity, entity_id, payload) VALUES ($1,$2,$3,$4,$5)")
-        .bind(actor)
-        .bind(action)
-        .bind(entity)
-        .bind(entity_id.to_string())
-        .bind(payload)
-        .execute(db)
-        .await;
+    let res =
+        sqlx::query("INSERT INTO audit_log (actor_id, action, entity, entity_id, payload) VALUES ($1,$2,$3,$4,$5)")
+            .bind(actor)
+            .bind(action)
+            .bind(entity)
+            .bind(entity_id.to_string())
+            .bind(payload)
+            .execute(db)
+            .await;
     if let Err(e) = res {
         tracing::warn!(error = ?e, "audit log yozilmadi");
     }

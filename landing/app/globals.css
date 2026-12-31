@@ -1,11 +1,201 @@
 @import "tailwindcss";
 
+/* Qorong'i rejim: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * IT Park yashili. Shkala OKLCH'da, yorqinlik bo'yicha tekis.
+ * Matn uchun ishlatiladigan juftliklar (WCAG AA ≥ 4.5:1):
+ *   oq matn  ← brand-700 / 800 / 900 fon (tugmalar, hero)
+ *   brand-700/800 matn ← oq va brand-50 fon
+ *   brand-200/300 matn ← brand-950 fon (dark)
+ * brand-500 = logo yashili #7eba27: tugma foni (matn — ink #323232, 5.5:1), ikon, chegara. Mayda matn rangi sifatida emas;
+ * eski izoh: brand-500 — faqat ikon, chegara va katta yuzalar uchun, mayda matn foni emas.
+ */
 @theme {
-  --color-brand: oklch(0.55 0.16 250);
-  --color-brand-dark: oklch(0.42 0.14 250);
-  --color-ink: oklch(0.2 0.02 260);
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* Logotip ranglari: yashil #7eba27 (brand-500), matn #323232 (ink), chiziq #d9d9d9 (line). */
+  --color-brand-50: oklch(0.982 0.03 130);
+  --color-brand-100: oklch(0.962 0.06 130);
+  --color-brand-200: oklch(0.93 0.11 130);
+  --color-brand-300: oklch(0.88 0.16 130);
+  --color-brand-400: oklch(0.8 0.19 130);
+  --color-brand-500: #7eba27;
+  --color-brand: #7eba27;
+  --color-brand-600: oklch(0.62 0.15 130);
+  --color-brand-700: oklch(0.52 0.125 130);
+  --color-brand-800: oklch(0.44 0.1 130);
+  --color-brand-900: oklch(0.37 0.08 130);
+  --color-brand-950: oklch(0.27 0.055 130);
+  --color-ink: #323232;
+  --color-line: #d9d9d9;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+
+  /* Jonli fon va suzuvchi elementlar */
+  --animate-blob-a: blob-a 22s ease-in-out infinite;
+  --animate-blob-b: blob-b 28s ease-in-out infinite;
+  --animate-blob-c: blob-c 25s ease-in-out infinite;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-pop-in: pop-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-panel-in: panel-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-ring: ring 2.4s ease-out infinite;
+  --animate-sheen: sheen 9s linear infinite;
+  --animate-teaser: teaser 0.5s 2.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-marquee: marquee 60s linear infinite;
+  --animate-holo: holo 14s ease-in-out infinite;
+  --animate-orbit: orbit 24s linear infinite;
+  --animate-orbit-rev: orbit 34s linear infinite reverse;
+  --animate-scan: scan 5s linear infinite;
+  --animate-rise: rise 7s ease-in infinite;
+  --animate-flicker: flicker 6s steps(1) infinite;
+  --animate-bob: bob 6s ease-in-out infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes holo {
+    0%, 100% { transform: perspective(900px) rotateY(-14deg) rotateX(4deg) translateY(0); }
+    50% { transform: perspective(900px) rotateY(14deg) rotateX(-2deg) translateY(-14px); }
+  }
+  @keyframes orbit {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes scan {
+    from { transform: translateY(-10%); opacity: 0; }
+    10%, 90% { opacity: 1; }
+    to { transform: translateY(560px); opacity: 0; }
+  }
+  @keyframes rise {
+    0% { transform: translateY(0); opacity: 0; }
+    15% { opacity: 0.9; }
+    100% { transform: translateY(-260px); opacity: 0; }
+  }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    92% { opacity: 0.55; }
+    94% { opacity: 1; }
+    97% { opacity: 0.7; }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+
+  @keyframes blob-a {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(14vw, 8vh) scale(1.25); }
+  }
+  @keyframes blob-b {
+    0%, 100% { transform: translate(0, 0) scale(1.1); }
+    50% { transform: translate(-16vw, 12vh) scale(0.85); }
+  }
+  @keyframes blob-c {
+    0%, 100% { transform: translate(0, 0) scale(0.9); }
+    50% { transform: translate(-6vw, -14vh) scale(1.2); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
+    33% { transform: translate3d(10px, -16px, 0) rotate(1deg); }
+    66% { transform: translate3d(-8px, -6px, 0) rotate(-0.5deg); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes panel-in {
+    from { opacity: 0; transform: translateY(18px) scale(0.94); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes ring {
+    0% { transform: scale(1); opacity: 0.55; }
+    80%, 100% { transform: scale(1.7); opacity: 0; }
+  }
+  @keyframes sheen {
+    from { background-position: 0% 50%; }
+    to { background-position: 200% 50%; }
+  }
+  @keyframes teaser {
+    from { opacity: 0; transform: translateY(8px) scale(0.95); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
-html { scroll-behavior: smooth; }
-body { @apply bg-white text-ink antialiased; }
+/*
+ * Qorong'i rejim: yashil emas, yengil yashil tusli to'q grafit (to'liq qora emas).
+ * Yashil faqat urg'u uchun qoladi (tugma, chiziq, gologramma, nurlar).
+ */
+.dark {
+  --color-brand-950: oklch(0.2 0.014 160);
+  --color-brand-900: oklch(0.255 0.02 155);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+body {
+  @apply bg-white text-ink antialiased dark:bg-brand-950 dark:text-brand-50;
+}
+
+/* Ko'rinadigan klaviatura fokusi — hamma interaktiv elementlarda */
+:focus-visible {
+  outline: 3px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Bo'limlar navbat bilan: oq ↔ juda och yashil. Bo'sh bo'lim (masalan, o'qituvchilar yo'q)
+     ko'rsatilmasa ham navbat buzilmaydi — :nth-of-type faqat chizilganlarini sanaydi.
+     1-section — hero (o'z foni), shuning uchun toq raqamlilar och yashil. */
+  .band {
+    @apply bg-white dark:bg-brand-950;
+  }
+  main > section.band:nth-of-type(odd) {
+    @apply bg-brand-50 dark:bg-[oklch(0.235_0.016_158)];
+  }
+  /* O'qituvchilar tasmasi: ustiga borilsa yoki fokus tushsa to'xtaydi; harakat kamaytirilganda qo'lda aylantiriladi */
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .marquee {
+      overflow-x: auto;
+      mask-image: none;
+    }
+    .marquee-track [aria-hidden="true"] {
+      display: none;
+    }
+  }
+  /* Kartalar sahifani aylantirganda silliq paydo bo'ladi (qo'llab-quvvatlanmasa — oddiy ko'rinadi) */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: pop-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-3 font-semibold text-ink transition-colors hover:bg-brand-400 disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-brand-700 bg-white px-5 py-3 font-semibold text-brand-800 transition-colors hover:bg-brand-50 dark:border-brand-300 dark:bg-transparent dark:text-brand-200 dark:hover:bg-white/5;
+  }
+  .field {
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-ink placeholder:text-ink/55 focus:border-brand-700 dark:border-white/20 dark:bg-brand-950 dark:text-white dark:placeholder:text-white/55;
+  }
+  .muted {
+    @apply text-ink/75 dark:text-brand-100/80;
+  }
+}
